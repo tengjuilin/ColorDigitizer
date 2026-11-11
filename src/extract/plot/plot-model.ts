@@ -6,6 +6,7 @@
 
 import { axisValueFn } from '../../core/axis.ts';
 import type {
+  AxisTick,
   ErrorResult,
   Orientation,
   Panel,
@@ -34,6 +35,28 @@ export function axisDir(axis: PlotAxis): 'x' | 'y' | null {
   if (axis.points.length < 2) return null;
   const [a, b] = axis.points;
   return Math.abs(b.x - a.x) > Math.abs(b.y - a.y) ? 'x' : 'y';
+}
+
+/** Values a new axis point gets: 0 for the first, 1 for the second (0 at the low end once both are placed). */
+export const AXIS_DEFAULTS = [0, 1] as const;
+
+/** An axis' points with the low end first (left to right, or bottom to top); placement order before two. */
+export function axisPointsLowFirst(axis: PlotAxis): AxisTick[] {
+  const dir = axisDir(axis);
+  if (!dir) return [...axis.points];
+  return [...axis.points].sort((a, b) => (dir === 'x' ? a.x - b.x : b.y - a.y));
+}
+
+/**
+ * After the second point is placed: when both still have their defaults (0, 1), 0 goes to the low end and 1 to
+ * the high end, so an axis whose top tick was clicked first still reads up. Values the user typed stay.
+ */
+export function settleAxisDefaults(axis: PlotAxis): void {
+  const [a, b] = axis.points;
+  if (axis.points.length !== 2 || a.value !== AXIS_DEFAULTS[0] || b.value !== AXIS_DEFAULTS[1]) return;
+  const [lo, hi] = axisPointsLowFirst(axis);
+  lo.value = AXIS_DEFAULTS[0];
+  hi.value = AXIS_DEFAULTS[1];
 }
 
 /** Why `key`'s axis gives no values, or null. */

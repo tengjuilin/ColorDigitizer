@@ -1,11 +1,12 @@
 // The Plot tool's Axes card: the plot type, then its axes. A bar or box plot has one value axis, a scatter or
-// line plot an x and a y axis; each is two points placed on labelled ticks (Place … points), their typed
-// values and a scale. The Hint says which way a bar plot's bars stand and how many axes groups (categories) its
-// points form (they are named in the Datasets card).
-// Rows are keyed by point id so an input keeps its draft and focus; handlers look the point up in the live
-// project by id. Read in render, write in handlers (docs/react.md, "The card pattern").
+// line plot an x and a y axis; each is two points placed on labelled ticks (Place … points), a scale and
+// the two points' values on one row (low end first; a placed point starts at 0 or 1, so there is nothing to
+// remove: placing again starts the axis over). The Hint says which way a bar plot's bars stand and how many
+// axes groups (categories) its points form (they are named in the Datasets card).
+// Value fields are keyed by point id so an input keeps its draft and focus; handlers look the point up in the
+// live project by id. Read in render, write in handlers (docs/react.md, "The card pattern").
 import { useLayoutEffect, useRef } from 'react';
-import type { AxisTick, ChartAxisScale, PlotKind, WorkspaceContext } from '../../../types/index.ts';
+import type { AxisTick, ChartAxisScale, PlotAxis, PlotKind, WorkspaceContext } from '../../../types/index.ts';
 import {
   BoundInput,
   BoundSelect,
@@ -14,6 +15,7 @@ import {
   Field,
   Fields,
   Hint,
+  InputPair,
   MainStep,
   Notice,
   parseNumber,
@@ -22,8 +24,11 @@ import {
 import { useWorkspace } from '../../react/use-workspace.ts';
 import { joinSummary } from '../../results-summary.ts';
 import {
+  AXIS_DEFAULTS,
   AXIS_NAMES,
   axesOf,
+  axisDir,
+  axisPointsLowFirst,
   axisProblem,
   categoriesOf,
   orientationOf,
@@ -46,58 +51,60 @@ const SCALES = [
 const MODE: Record<PlotAxisKey, PlotMode> = { value: 'vtick', x: 'xtick', y: 'ytick' };
 const HOTKEY: Record<PlotAxisKey, string> = { value: 'plotValueAxis', x: 'plotXtick', y: 'plotYtick' };
 
-function PointRow({ w, axis, tick: k }: { w: WorkspaceContext; axis: PlotAxisKey; tick: AxisTick }) {
+// One axis point's value. Undo takes the whole edit as one step (history is pushed on the first keystroke).
+function PointValue({
+  w,
+  axis,
+  tick: k,
+  end,
+}: {
+  w: WorkspaceContext;
+  axis: PlotAxisKey;
+  tick: AxisTick;
+  end: string;
+}) {
   const pushed = useRef(false);
   const live = () => w.activePanel().plot[axis].points.find((x) => x.id === k.id);
-  const name = AXIS_NAMES[axis];
   return (
-    <tr data-id={k.id} className={Number.isFinite(k.value) ? undefined : 'invalid'}>
-      <td>
-        <BoundInput
-          kind="number"
-          step="any"
-          placeholder="0"
-          aria-label={`Value of the ${name} axis point`}
-          value={Number.isFinite(k.value) ? k.value : ''}
-          onFocus={() => {
-            pushed.current = false;
-          }}
-          onInput={(text) => {
-            const tick = live();
-            if (!tick) return;
-            if (!pushed.current) w.pushHistory();
-            pushed.current = true;
-            tick.value = parseNumber(text) ?? Number.NaN;
-            w.changed({ light: true });
-          }}
-          onCommit={() => w.changed()}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur();
-          }}
-        />
-      </td>
-      <td>
-        <Btn
-          variant="subtle"
-          icon="close"
-          className="icon-only"
-          title="Remove the point"
-          aria-label={`Remove the ${name} axis point`}
-          onClick={() =>
-            w.commit((p) => {
-              const a = p.plot[axis];
-              a.points = a.points.filter((x) => x.id !== k.id);
-            })
-          }
-        />
-      </td>
-    </tr>
+    <BoundInput
+      kind="number"
+      step="any"
+      aria-invalid={!Number.isFinite(k.value) || undefined}
+      data-id={k.id}
+      aria-label={`Value of the ${AXIS_NAMES[axis]} axis point at the ${end}`}
+      title={`Value of the ${AXIS_NAMES[axis]} axis point at the ${end}`}
+      value={Number.isFinite(k.value) ? k.value : ''}
+      onFocus={() => {
+        pushed.current = false;
+      }}
+      onInput={(text) => {
+        const tick = live();
+        if (!tick) return;
+        if (!pushed.current) w.pushHistory();
+        pushed.current = true;
+        tick.value = parseNumber(text) ?? Number.NaN;
+        w.changed({ light: true });
+      }}
+      onCommit={() => w.changed()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+    />
   );
+}
+
+// Where an axis' two points lie, low end first, for the value fields' labels.
+function endNames(axis: PlotAxis): [string, string] {
+  const dir = axisDir(axis);
+  return dir === 'x' ? ['left', 'right'] : dir === 'y' ? ['bottom', 'top'] : ['first point', 'second point'];
 }
 
 function AxisBlock({ w, axis: key }: { w: WorkspaceContext; axis: PlotAxisKey }) {
   const axis = w.activePanel().plot[key];
   const label = key === 'value' ? 'Value' : key.toUpperCase();
+  // Both values on one row, low end first. A point not placed yet shows its default, greyed out.
+  const points = axisPointsLowFirst(axis);
+  const ends = endNames(axis);
   return (
     <div className="axis-block">
       <Fields>
@@ -109,20 +116,28 @@ function AxisBlock({ w, axis: key }: { w: WorkspaceContext; axis: PlotAxisKey })
             onChange={(v) => w.commit((p) => (p.plot[key].scale = v as ChartAxisScale))}
           />
         </Field>
+        <Field
+          as="div"
+          label={key === 'value' ? 'Values' : `${label} values`}
+          title={`Values of the two ${AXIS_NAMES[key]} axis points, low end first; placed points start at 0 and 1`}
+        >
+          <InputPair id={`plot-${key}-values`}>
+            {AXIS_DEFAULTS.map((d, i) =>
+              points[i] ? (
+                <PointValue key={points[i].id} w={w} axis={key} tick={points[i]} end={ends[i]} />
+              ) : (
+                <input
+                  key={`empty-${d}`}
+                  type="number"
+                  disabled
+                  placeholder={String(d)}
+                  aria-label={`Value of the ${ends[i]} of the ${AXIS_NAMES[key]} axis (place it first)`}
+                />
+              ),
+            )}
+          </InputPair>
+        </Field>
       </Fields>
-      <table className="ticks" hidden={!axis.points.length}>
-        <thead>
-          <tr>
-            <th>{label} value</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody id={`plot-${key}-points`}>
-          {axis.points.map((k) => (
-            <PointRow key={k.id} w={w} axis={key} tick={k} />
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

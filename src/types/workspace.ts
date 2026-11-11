@@ -8,7 +8,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { Box, PixelImage, Point } from './image.ts';
 import type { Panel, PanelSettings, Project, ReviewStatus, RoiGeom, RoiOffset, ToolKind } from './project.ts';
 import type { PanelResult } from './results.ts';
-import type { ColorValue, Settings, SettingsSource } from './settings.ts';
+import type { ColorValue, Settings, SettingsSource, ViewSettings } from './settings.ts';
 
 /**
  * What `$` returns. Sidebar code reads value, checked, options and max on
@@ -159,6 +159,8 @@ export interface ViewerCallbacks {
   onHover?: (p: Point | null) => void;
   drawOverlay?: (ctx: CanvasRenderingContext2D, v: ViewerApi) => void;
   wantsLoupe?: () => boolean;
+  /** The zoom (loupe) and crosshair settings; the Viewer's defaults without it. */
+  view?: () => ViewSettings;
   handlePoint?: (handle: Handle, p: Point) => Point | null | undefined;
   wantsDrag?: () => boolean;
   onDragStart?: (p: Point, e: PointerEvent) => void;

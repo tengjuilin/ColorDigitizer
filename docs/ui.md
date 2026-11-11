@@ -160,7 +160,7 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 
 - **Top bar** (both pages): brand (logo + name, linking to the landing page, with `title`), the tool switch, then page actions. On the extract page: Open file… (primary), the file name, then Undo, Redo, Export project (.zip), Settings, each with an icon.
 - **View bar**: page flips, zoom − / % / +, Fit, Crosshair, Overlay; size and page count on the left. The file name is shown once, in the top bar.
-- **Settings dialog**: a nav of sections (Agent, Matching, Hotkeys, Colors, Import and export), each pane a column of `Field`s with the same rules as the sidebar. Reset buttons read "Reset all X" and are danger, last. Export and Import pair up: "Export settings (.zip)" / "Import settings (.zip)".
+- **Settings dialog**: a nav of sections (Agent, Matching, View, Hotkeys, Colors, Import and export), each pane a column of `Field`s with the same rules as the sidebar. Reset buttons read "Reset all X" and are danger, last. Export and Import pair up: "Export settings (.zip)" / "Import settings (.zip)".
 - **Landing page**: one card per tool, titled with the tool's name as in the tool switch (Heatmap, ROI, Map), a one-line description, three bullets and an "Open the X tool →" link.
 
 ## 10. Checklist for a new or changed card

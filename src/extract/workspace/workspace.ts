@@ -355,6 +355,7 @@ export function createWorkspace(): Workspace {
       w.showZoom(v);
     },
     wantsLoupe: () => !!app.mode,
+    view: () => ws.settings.view,
     handlePoint: (handle, p) => w.handlePoint(handle, p),
     wantsDrag: () => !!tool.wantsDrag?.(),
     onDragStart: (p, e) => tool.onDragStart?.(p, e),

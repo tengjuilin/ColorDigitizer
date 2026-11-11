@@ -34,6 +34,7 @@ import { drawHandle, outlinedText, segmentPath, strokeDual } from '../workspace/
 import { setPlotToolContext } from './cards/plot-context.ts';
 import { focusPlotField } from './cards/plot-focus.ts';
 import {
+  AXIS_DEFAULTS,
   AXIS_NAMES,
   axesOf,
   axisDir,
@@ -44,6 +45,7 @@ import {
   plotResult,
   sameGroupPoint,
   seriesHex,
+  settleAxisDefaults,
 } from './plot-model.ts';
 
 // 432 dpi: twice the heatmap default (216 dpi), so 1 px lines and 5 px markers are 2 and 10 px.
@@ -277,16 +279,20 @@ export function setupPlotTool(ws: Workspace) {
     if (mode && key) {
       const at = snap(p, e?.altKey);
       const tick = createAxisTick(at);
-      // The first click of the mode starts the axis over when it already has both points.
+      // The first click of the mode starts the axis over when it already has both points. A new point
+      // starts at 0 (first) or 1 (second), so the axis gives values before anything is typed.
       ws.commit((pn) => {
         const axis = pn.plot[key];
         if (mode.points.length === 0 && axis.points.length >= 2) axis.points = [];
+        tick.value = AXIS_DEFAULTS[Math.min(axis.points.length, 1)];
         axis.points.push(tick);
+        settleAxisDefaults(axis);
       });
       mode.points.push(at);
       if (ws.activePanel().plot[key].points.length >= 2) ws.setMode(null);
       else ws.updateModebar();
-      focusPlotField(`#plot-${key}-points tr[data-id="${tick.id}"] input`, false);
+      // Selected, so typing replaces the default.
+      focusPlotField(`#plot-${key}-values input[data-id="${tick.id}"]`, true);
       return true;
     }
     if (mode?.type === 'pickColor') {

@@ -8,6 +8,7 @@ import type {
   Settings,
   SettingsGroup,
   ToolKind,
+  ViewSettings,
 } from '../../types/index.ts';
 
 // Untrusted JSON read field by field; every use below is checked at run time.
@@ -15,7 +16,7 @@ import type {
 type Raw = any;
 
 // App settings (pure): the agent connection, matching defaults per tool,
-// hotkeys and overlay colors. Kept in localStorage by settings-dialog.ts and
+// the zoom and crosshair, hotkeys and overlay colors. Kept in localStorage by settings-dialog.ts and
 // saved to or read from a settings zip (settings.json inside). Unlike
 // project.json these belong to the user, not to a figure.
 
@@ -128,6 +129,14 @@ export function hexToRgb(hex: string): Rgb {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+// The zoom (loupe) and crosshair; bounds keep the zoom useful and on screen.
+export const VIEW_DEFAULTS: ViewSettings = { zoom: 8, zoomSize: 132, zoomCrosshair: true, crosshairWidth: 1 };
+export const VIEW_LIMITS = {
+  zoom: [2, 32],
+  zoomSize: [64, 400],
+  crosshairWidth: [1, 5],
+} as const satisfies Record<string, readonly [number, number]>;
+
 // mode: "agent" (the LLM does everything) or "decision" (the LLM asks a
 // decision model, agent/decide.ts); `decision` is that model's id.
 const AGENT_DEFAULTS: AgentSettings = {
@@ -150,6 +159,7 @@ export function defaultSettings(): Settings {
     agent: { ...AGENT_DEFAULTS },
     matching: structuredClone(MATCHING_DEFAULTS),
     plot: { snap: true },
+    view: { ...VIEW_DEFAULTS },
     hotkeys: Object.fromEntries(HOTKEY_ACTIONS.map((a) => [a.id, [...a.keys]])),
     colors: structuredClone(COLOR_DEFAULTS),
   };
@@ -188,6 +198,13 @@ export function normalizeSettings(raw: Raw): Settings {
     if ('grayChroma' in defs) t.grayChroma = num(m.grayChroma, 0, 60, defs.grayChroma as number);
   }
   out.plot.snap = raw.plot?.snap !== false;
+  const v = raw.view || {};
+  for (const key of ['zoom', 'zoomSize', 'crosshairWidth'] as const) {
+    const [lo, hi] = VIEW_LIMITS[key];
+    out.view[key] = num(v[key], lo, hi, VIEW_DEFAULTS[key]);
+  }
+  out.view.zoomSize = Math.round(out.view.zoomSize);
+  out.view.zoomCrosshair = v.zoomCrosshair !== false;
   const hk = raw.hotkeys || {};
   for (const action of HOTKEY_ACTIONS) {
     const keys = hk[action.id];

@@ -20,6 +20,7 @@ import {
   parseSettings,
   readSettingsFile,
   serializeSettings,
+  VIEW_DEFAULTS,
 } from './settings.ts';
 
 // Tool-scoped actions may share a key with another tool's (X adds x ticks in Map and in Plot); a key of an
@@ -51,6 +52,12 @@ test('normalizeSettings fills defaults and clamps bad values', () => {
   assert.deepEqual(s.hotkeys.grid, ['Shift+G']);
   assert.equal('unknownAction' in s.hotkeys, false);
   assert.deepEqual(s.hotkeys.fit, ['F']);
+});
+
+test('normalizeSettings clamps the zoom and crosshair', () => {
+  const s = normalizeSettings({ view: { zoom: 100, zoomSize: 99.6, zoomCrosshair: false, crosshairWidth: 'x' } });
+  assert.deepEqual(s.view, { zoom: 32, zoomSize: 100, zoomCrosshair: false, crosshairWidth: 1 });
+  assert.deepEqual(normalizeSettings({}).view, VIEW_DEFAULTS);
 });
 
 test('normalizeCombo orders modifiers and refuses fixed keys', () => {

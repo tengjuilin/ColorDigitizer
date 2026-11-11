@@ -4,6 +4,7 @@ import type { Panel, PlotResult } from '../../types/index.ts';
 import { createPanel } from '../project/project.ts';
 import {
   axisDir,
+  axisPointsLowFirst,
   axisProblem,
   axisValue,
   categoriesOf,
@@ -14,6 +15,7 @@ import {
   plotResult,
   sameGroupPoint,
   seriesHex,
+  settleAxisDefaults,
 } from './plot-model.ts';
 
 const tick = (x: number, y: number, value: number) => ({ id: `k${x}-${y}`, x, y, value });
@@ -221,4 +223,31 @@ test('series colors: picked, else the palette by place', () => {
   const p = barPanel();
   assert.equal(seriesHex(p.plot, 'up'), '#000000');
   assert.equal(seriesHex(p.plot, 'mean'), '#0072b2');
+});
+
+test('axis points: low end first, and the 0 / 1 defaults go to the low and high ends', () => {
+  // The top tick clicked first: its default 0 moves to the bottom point.
+  const y = { scale: 'linear' as const, points: [tick(50, 100, 0), tick(50, 400, 1)] };
+  settleAxisDefaults(y);
+  assert.deepEqual(
+    axisPointsLowFirst(y).map((k) => [k.y, k.value]),
+    [
+      [400, 0],
+      [100, 1],
+    ],
+  );
+  // A typed value stays, and so does the other point's.
+  const x = { scale: 'linear' as const, points: [tick(300, 50, 5), tick(100, 50, 1)] };
+  settleAxisDefaults(x);
+  assert.deepEqual(
+    axisPointsLowFirst(x).map((k) => [k.x, k.value]),
+    [
+      [100, 1],
+      [300, 5],
+    ],
+  );
+  // One point: placement order, unchanged.
+  const one = { scale: 'linear' as const, points: [tick(50, 100, 0)] };
+  settleAxisDefaults(one);
+  assert.deepEqual(axisPointsLowFirst(one), one.points);
 });

@@ -41,6 +41,18 @@ export interface PlotToolSettings {
   snap: boolean;
 }
 
+/** The zoom that follows the pointer while placing or dragging points (the loupe), and the crosshair lines. */
+export interface ViewSettings {
+  /** Magnification of the zoom (screen px per page px). */
+  zoom: number;
+  /** Diameter of the zoom, screen px. */
+  zoomSize: number;
+  /** Crosshair lines through the middle of the zoom. */
+  zoomCrosshair: boolean;
+  /** Width of the crosshair lines (the zoom's and the view's), screen px. */
+  crosshairWidth: number;
+}
+
 /** Overlay color: #rrggbb, or a palette that items take in turn. */
 export type ColorValue = string | string[];
 
@@ -48,6 +60,7 @@ export interface Settings {
   agent: AgentSettings;
   matching: Record<ToolKind, MatchingSettings>;
   plot: PlotToolSettings;
+  view: ViewSettings;
   /** Action id → combos such as "G" or "Mod+Shift+Z". */
   hotkeys: Record<string, string[]>;
   /** COLOR_ITEMS id → color. */
