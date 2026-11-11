@@ -9,6 +9,7 @@
 import { axisMisfit } from '../core/axis.ts';
 import { axisTicks, findAxisLines, findAxisTickLabels } from '../core/chart/axis-find.ts';
 import { boxPlotPoints } from '../core/chart/box-plot.ts';
+import { findGridlines, labelRows, virtualAxis } from '../core/chart/grid-ticks.ts';
 import { snapChartPoint } from '../core/chart/snap-point.ts';
 import { sampleRgb } from '../core/polar/circle.ts';
 import { setSeriesColor } from '../extract/plot/plot-edit.ts';
@@ -199,24 +200,57 @@ export function createChartDecisionTools(
     const lines = findAxisLines(img(), tight);
     const ticks: TickMark[] = [];
     const found: string[] = [];
-    for (const side of ['left', 'bottom', 'right', 'top'] as AxisSide[]) {
-      const line = lines[side];
-      if (!line) continue;
-      const { marks } = axisTicks(img(), line);
-      const labelled = findAxisTickLabels(img(), line, marks);
+    const add = (side: AxisSide, labelled: { pos: Point; box: Box | null }[], how: string) => {
       const prefix = horizontal(side) ? 'x' : 'y';
       const own = ticks.filter((t) => t.label[0] === prefix).length;
       labelled.forEach((t, i) => {
         ticks.push({ label: `${prefix}${own + i + 1}`, side, at: t.pos, box: t.box });
       });
-      found.push(`${side} axis (${labelled.length} numbered tick${labelled.length === 1 ? '' : 's'})`);
+      found.push(`${side} ${how} (${labelled.length} numbered tick${labelled.length === 1 ? '' : 's'})`);
+    };
+    for (const side of ['left', 'bottom', 'right', 'top'] as AxisSide[]) {
+      const line = lines[side];
+      if (!line) continue;
+      const { marks } = axisTicks(img(), line);
+      let labelled = findAxisTickLabels(img(), line, marks);
+      let how = 'axis';
+      // An axis line without tick marks: its labels' middles are the ticks.
+      if (labelled.length < 2 && (side === 'left' || side === 'bottom')) {
+        const rows = labelRows(img(), line).map((pos) => ({ pos, major: true }));
+        const byText = findAxisTickLabels(img(), line, rows);
+        if (byText.length >= 2) [labelled, how] = [byText, 'axis, ticks at the label middles'];
+      }
+      add(side, labelled, how);
+    }
+    // No value axis line with ticks (spreadsheet charts): gridlines at the labelled values, on a virtual axis
+    // at the plot area's edge.
+    for (const side of ['left', 'bottom'] as AxisSide[]) {
+      if (ticks.filter((t) => t.side === side).length >= 2) continue;
+      const grid = findGridlines(img(), tight, horizontal(side) ? 'x' : 'y');
+      if (grid.length < 2) continue;
+      const starts = grid.map((g) => g.from).sort((u, v) => u - v);
+      const ends = grid.map((g) => g.to).sort((u, v) => u - v);
+      const edge = side === 'left' ? starts[starts.length >> 1] : ends[ends.length >> 1];
+      const area = horizontal(side) ? { ...tight, y1: edge } : { ...tight, x0: edge };
+      const line = virtualAxis(area, side);
+      const labelled = findAxisTickLabels(
+        img(),
+        line,
+        grid.map((g) => ({ pos: g.pos, major: true })),
+      );
+      if (labelled.length >= 2) {
+        for (let i = ticks.length - 1; i >= 0; i--) if (ticks[i].side === side) ticks.splice(i, 1);
+        const at = found.findIndex((f) => f.startsWith(`${side} `));
+        if (at >= 0) found.splice(at, 1);
+        add(side, labelled, 'gridlines');
+      }
     }
     const find: ChartFind = { chart: union([rough, tight]), area: tight, ticks };
     finds.set(panel.id, find);
     const head = `Panel ${panel.id} "${panel.name}" (${args.kind}): plot area ${boxText(tight)}.`;
     const axes = found.length
-      ? `Axis lines: ${found.join(', ')}. Read the printed value at each numbered tick you need and call set_axis_ticks (labels like "y1").`
-      : 'No axis lines found: read two tick positions off a zoomed view_page and use set_plot_axis instead.';
+      ? `Ticks from: ${found.join(', ')}. Read the printed value at each numbered tick you need and call set_axis_ticks (labels like "y1").`
+      : 'No axis ticks found: read two tick positions off a zoomed view_page and use set_plot_axis instead.';
     return { ok: true, result: [head, axes, ...notes].join(' '), image: await chartImage(find) };
   }
 

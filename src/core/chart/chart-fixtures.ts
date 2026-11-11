@@ -11,12 +11,14 @@ import type { PixelImage } from '../../types/index.ts';
 // From the repo root (vitest's working directory): under jsdom, import.meta.url is not a file URL.
 const dir = join(process.cwd(), 'src/testing/fixtures/charts');
 
-/** Decodes an 8-bit RGB or RGBA non-interlaced PNG. */
+/** Decodes an 8-bit RGB, RGBA or palette non-interlaced PNG (real figures converted with sips may be palettes). */
 export function decodePng(buf: Buffer): PixelImage {
   let pos = 8;
   let width = 0;
   let height = 0;
   let channels = 0;
+  let palette: Buffer | null = null;
+  let alpha: Buffer | null = null;
   const idat: Buffer[] = [];
   while (pos < buf.length) {
     const len = buf.readUInt32BE(pos);
@@ -26,9 +28,12 @@ export function decodePng(buf: Buffer): PixelImage {
       width = body.readUInt32BE(0);
       height = body.readUInt32BE(4);
       const [depth, color, , , interlace] = body.subarray(8, 13);
-      if (depth !== 8 || interlace !== 0 || (color !== 2 && color !== 6)) throw new Error('unsupported PNG');
-      channels = color === 2 ? 3 : 4;
-    } else if (type === 'IDAT') idat.push(body);
+      if (depth !== 8 || interlace !== 0 || (color !== 2 && color !== 6 && color !== 3))
+        throw new Error('unsupported PNG');
+      channels = color === 2 ? 3 : color === 6 ? 4 : 1;
+    } else if (type === 'PLTE') palette = body;
+    else if (type === 'tRNS') alpha = body;
+    else if (type === 'IDAT') idat.push(body);
     else if (type === 'IEND') break;
     pos += 12 + len;
   }
@@ -58,6 +63,16 @@ export function decodePng(buf: Buffer): PixelImage {
     }
   }
   const data = new Uint8ClampedArray(width * height * 4);
+  if (channels === 1 && palette) {
+    for (let i = 0; i < width * height; i++) {
+      const k = rows[i];
+      data[4 * i] = palette[3 * k];
+      data[4 * i + 1] = palette[3 * k + 1];
+      data[4 * i + 2] = palette[3 * k + 2];
+      data[4 * i + 3] = alpha && k < alpha.length ? alpha[k] : 255;
+    }
+    return { width, height, data };
+  }
   for (let i = 0, j = 0; i < width * height; i++, j += channels) {
     data[4 * i] = rows[j];
     data[4 * i + 1] = rows[j + 1];
