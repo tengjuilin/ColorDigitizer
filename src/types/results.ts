@@ -3,6 +3,7 @@
 // the workspace, the exports and the agent, so their shapes live here.
 
 import type { ColorbarSample } from 'colormeris';
+import type { PlotResult, PolarResult } from './chart.ts';
 import type { Lab, Point, Rgb } from './image.ts';
 import type { ColorbarScale, Roi, ScaleUnit } from './project.ts';
 
@@ -175,4 +176,4 @@ export type MapResult = (MapField | ErrorResult) & {
 };
 
 /** Any tool's result, as returned by ws.resultFor. Tools cast to their own type. */
-export type PanelResult = HeatmapResult | RoiResult | MapResult | ErrorResult;
+export type PanelResult = HeatmapResult | RoiResult | MapResult | PlotResult | PolarResult | ErrorResult;

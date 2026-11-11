@@ -34,6 +34,8 @@ export const HOTKEY_GROUPS: SettingsGroup[] = [
   { id: 'calibration', label: 'Calibration (all tools)' },
   { id: 'roi', label: 'ROI' },
   { id: 'map', label: 'Map' },
+  { id: 'plot', label: 'Plot' },
+  { id: 'polar', label: 'Polar' },
 ];
 export const HOTKEY_ACTIONS: HotkeyAction[] = [
   { id: 'undo', group: 'general', label: 'Undo', keys: ['Mod+Z'], always: true },
@@ -56,6 +58,15 @@ export const HOTKEY_ACTIONS: HotkeyAction[] = [
   { id: 'copyProfiles', group: 'map', label: 'Copy selected profiles', keys: ['Mod+C'], tool: 'map' },
   { id: 'pasteProfiles', group: 'map', label: 'Paste profiles', keys: ['Mod+V'], tool: 'map' },
   { id: 'sweepProfile', group: 'map', label: 'Sweep profile', keys: ['K'], tool: 'map' },
+  { id: 'plotValueAxis', group: 'plot', label: 'Place value axis points', keys: ['V'], tool: 'plot' },
+  { id: 'plotXtick', group: 'plot', label: 'Place x axis points', keys: ['X'], tool: 'plot' },
+  { id: 'plotYtick', group: 'plot', label: 'Place y axis points', keys: ['Y'], tool: 'plot' },
+  { id: 'plotAddPoints', group: 'plot', label: 'Add points', keys: ['A'], tool: 'plot' },
+  { id: 'plotPickColor', group: 'plot', label: 'Pick legend group color', keys: ['P'], tool: 'plot' },
+  { id: 'polarCenter', group: 'polar', label: 'Place center', keys: ['O'], tool: 'polar' },
+  { id: 'polarRadiusTicks', group: 'polar', label: 'Add radius ticks', keys: ['R'], tool: 'polar' },
+  { id: 'polarAngleTicks', group: 'polar', label: 'Add angle ticks', keys: ['A'], tool: 'polar' },
+  { id: 'polarDetect', group: 'polar', label: 'Detect', keys: ['D'], tool: 'polar' },
 ];
 // Keys with a fixed meaning: cancel, pan, and finishing or editing a polygon.
 export const RESERVED_KEYS = ['Escape', 'Space', 'Enter', 'Backspace', 'Delete', 'Tab'];
@@ -65,6 +76,9 @@ export const MATCHING_DEFAULTS: Record<ToolKind, MatchingSettings> = {
   // IVIS photos carry JPEG color noise up to about chroma 20 (see project.ts).
   roi: { distance: 'de2000', maxDeltaE: 20, grayChroma: 20 },
   map: { distance: 'de2000', maxDeltaE: 10 },
+  // (not used yet: the Plot tool reads no colors; kept so every tool has matching settings)
+  plot: { distance: 'de2000', maxDeltaE: 12 },
+  polar: { distance: 'de2000', maxDeltaE: 12 },
 };
 
 // Overlay colors drawn over figures, as #rrggbb. A palette is a list: items
@@ -135,6 +149,7 @@ export function defaultSettings(): Settings {
   return {
     agent: { ...AGENT_DEFAULTS },
     matching: structuredClone(MATCHING_DEFAULTS),
+    plot: { snap: true },
     hotkeys: Object.fromEntries(HOTKEY_ACTIONS.map((a) => [a.id, [...a.keys]])),
     colors: structuredClone(COLOR_DEFAULTS),
   };
@@ -172,6 +187,7 @@ export function normalizeSettings(raw: Raw): Settings {
     t.maxDeltaE = num(m.maxDeltaE, 0, 1000, defs.maxDeltaE);
     if ('grayChroma' in defs) t.grayChroma = num(m.grayChroma, 0, 60, defs.grayChroma as number);
   }
+  out.plot.snap = raw.plot?.snap !== false;
   const hk = raw.hotkeys || {};
   for (const action of HOTKEY_ACTIONS) {
     const keys = hk[action.id];

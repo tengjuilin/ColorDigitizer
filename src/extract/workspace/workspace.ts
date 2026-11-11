@@ -297,7 +297,7 @@ export function createWorkspace(): Workspace {
       else a.removeAttribute('aria-current');
     }
     if (tool.title) document.title = tool.title;
-    // Keep the URL (#heatmap / #roi / #map) in step, e.g. when undo switches tools.
+    // Keep the URL (#heatmap / #roi / #map / #plot / #polar) in step, e.g. when undo switches tools.
     if (location.hash !== `#${kind}`) history.replaceState(null, '', `#${kind}`);
     app.tableCell = null;
     app.hoverCell = null;
@@ -308,6 +308,7 @@ export function createWorkspace(): Workspace {
     }
     notify({ light: true }); // after `tool` and the active panel are switched; changed() below renders in full
     if (!quiet) changed();
+    if (tool.minRenderScale) void w.ensureRenderScale(tool.minRenderScale);
   }
 
   // ---------------------------------------------------------------- modules

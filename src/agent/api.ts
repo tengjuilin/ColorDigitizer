@@ -37,16 +37,20 @@ import type {
   MapResult,
   Panel,
   PanelResult,
+  PlotResult,
   Point,
+  PolarResult,
   Question,
   QuestionType,
   ResultJson,
   RoiGeom,
   RoiResult,
   RunOptions,
+  ToolKind,
   Workspace,
 } from '../types/index.ts';
 import { averagePixel, colorbarNote, tickNote } from './action-notes.ts';
+import { plotResultJson, polarResultJson } from './chart-json.ts';
 import { round } from './round.ts';
 import {
   AGENT_ACTIONS,
@@ -111,6 +115,9 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
       panel.settings.maxDeltaE,
       panel.colorbar.scale,
       panel.tool === 'map' ? panel.map.profiles.map((l) => [l.id, l.name]) : null,
+      // Names and categories the chart JSON reads beside its values.
+      panel.tool === 'plot' ? [panel.plot.series, panel.plot.categoryNames] : null,
+      panel.tool === 'polar' ? [panel.polar.series, panel.polar.slices, panel.polar.spokes] : null,
     ]);
     const hit = resultMemo.get(res);
     if (hit && hit.sig === sig) return hit;
@@ -120,10 +127,25 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
     return entry;
   }
 
+  // One branch per tool: a new tool must say how its result reads, never fall through to another tool's shape.
   function toResultJson(panel: Panel, res: PanelResult): ResultJson {
-    if (panel.tool === 'heatmap') return heatmapResultJson(panel, res as HeatmapResult) as ResultJson;
-    if (panel.tool === 'map') return mapResultJson(panel, res as MapResult) as ResultJson;
-    return roiResultJson(panel, res as RoiResult, (r, c) => boxLabel(panel.grid, r, c)) as ResultJson;
+    const tool: ToolKind = panel.tool;
+    switch (tool) {
+      case 'heatmap':
+        return heatmapResultJson(panel, res as HeatmapResult) as ResultJson;
+      case 'map':
+        return mapResultJson(panel, res as MapResult) as ResultJson;
+      case 'roi':
+        return roiResultJson(panel, res as RoiResult, (r, c) => boxLabel(panel.grid, r, c)) as ResultJson;
+      case 'plot':
+        return plotResultJson(panel, res as PlotResult) as ResultJson;
+      case 'polar':
+        return polarResultJson(panel, res as PolarResult) as ResultJson;
+      default: {
+        const never: never = tool;
+        throw new Error(`No result JSON for tool ${never}`);
+      }
+    }
   }
 
   // Hash of the panel's current values, or null while it has no result.
@@ -167,8 +189,10 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
   }
 
   function questions(panelId?: string): Question[] {
-    // The typed questions cover heatmaps and ROI; maps have none yet.
-    const panels = app.project.panels.filter((p) => p.tool !== 'map' && (!panelId || p.id === panelId));
+    // The typed questions cover heatmaps and ROI; maps and charts have none yet.
+    const panels = app.project.panels.filter(
+      (p) => (p.tool === 'heatmap' || p.tool === 'roi') && (!panelId || p.id === panelId),
+    );
     const results: Record<string, ResultJson> = {};
     const hashes: Record<string, string> = {};
     const detections: Record<string, ReturnType<typeof detectGridSize>> = {};
@@ -372,6 +396,11 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
       const w = Math.hypot(cs[1].x - cs[0].x, cs[1].y - cs[0].y);
       const h = Math.hypot(cs[3].x - cs[0].x, cs[3].y - cs[0].y);
       if (w < 2 || h < 2) throw new Error('Grid is too small.');
+      // A plot area (Map, Plot) is one cell: nothing to count.
+      if (ws.tool().plotArea) {
+        ws.commit((p) => (p.grid.corners = cs));
+        return null;
+      }
       let detected: ReturnType<typeof applyGridSize> = null;
       ws.commit((p) => {
         p.grid.corners = cs;

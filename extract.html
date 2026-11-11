@@ -20,6 +20,8 @@
       <a href="#heatmap" data-tool-link="heatmap">Heatmap</a>
       <a href="#roi" data-tool-link="roi">ROI</a>
       <a href="#map" data-tool-link="map">Map</a>
+      <a href="#plot" data-tool-link="plot">Plot</a>
+      <a href="#polar" data-tool-link="polar">Polar</a>
     </nav>
     <button id="btn-open" type="button" class="btn primary" data-icon="upload" title="Open a PDF, an image or a saved project (.zip)">Open file…</button>
     <input id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.bmp,.webp,.zip,image/*,application/pdf,application/zip" hidden>
@@ -58,7 +60,16 @@
           <li><b>Results</b>: bin size 1 gives one value per pixel; larger bins take the median and smooth out JPEG noise. <b>Profiles</b> give values along a line. Download CSVs or export the project zip.</li>
         </ol>
         <p class="muted" data-tool="map" hidden>Published images are usually compressed and contrast-adjusted: values are in the units of the colorbar as displayed, the colorbar limits how many levels can be told apart, and colors at its ends may be clipped (<i>Show flags</i>).</p>
-        <p class="muted">Switch tools at the top at any time: the file and all three tools' work stay, and one project zip holds everything. Scroll to zoom, drag to pan, ← → to flip PDF pages, drag handles to adjust. Esc cancels, Ctrl+Z (⌘Z on a Mac) undoes; change the hotkeys in <i>Settings</i>. Everything runs in your browser; files are never uploaded, except page images sent to OpenRouter when you run the agent.</p>
+        <ol data-tool="plot" hidden>
+          <li>Open a PDF, PNG or JPG with a bar, box, scatter or line plot (or drop / paste it). PDFs render at 432 dpi in this tool. Add one panel per plot.</li>
+          <li><b>Axes</b>: pick the plot type. A bar or box plot needs two points on its value axis, a scatter or line plot two on each axis: click a labelled tick (points snap to tick marks; Alt places them where you click), then type its value.</li>
+          <li><b>Datasets</b>: add a legend group per legend entry (<i>Pick color</i> takes its color from a click), then <i>Add points</i>: bar tops, error bar ends, dots, box lines or markers. Drag a point to move it; Delete removes the selected one.</li>
+          <li>Bar and box plots: points at about the same place along the category axis form one axes group. Name the axes groups in the Datasets card. Download the CSV or export the project zip.</li>
+        </ol>
+        <ol data-tool="polar" hidden>
+          <li>Open a PDF, PNG or JPG with a pie, donut, radar, rose or polar plot. PDFs render at 432 dpi in this tool.</li>
+        </ol>
+        <p class="muted">Switch tools at the top at any time: the file and every tool's work stay, and one project zip holds everything. Scroll to zoom, drag to pan, ← → to flip PDF pages, drag handles to adjust. Esc cancels, Ctrl+Z (⌘Z on a Mac) undoes; change the hotkeys in <i>Settings</i>. Everything runs in your browser; files are never uploaded, except page images sent to OpenRouter when you run the agent.</p>
       </details>
 
       <section class="card agent" id="sec-agent" hidden></section>
@@ -77,9 +88,15 @@
 
       <section class="card" id="sec-axes" hidden></section>
 
+      <section class="card" id="sec-plot-axes" hidden></section>
+
+      <section class="card" id="sec-plot-data" hidden></section>
+
       <section class="card" id="sec-profiles" hidden></section>
 
       <section class="card" id="sec-map-results" hidden></section>
+
+      <section class="card" id="sec-plot-results" hidden></section>
 
       <section class="card" id="sec-hm-results" hidden></section>
 

@@ -14,6 +14,8 @@ import * as m_heatmap_sampling from '../extract/heatmap/sampling.ts';
 import * as m_map_field from '../extract/map/field.ts';
 import { setupMapTool } from '../extract/map/map-tool.ts';
 import { preloadPdfjs } from '../extract/pdf-loader.ts';
+import { setupPlotTool } from '../extract/plot/plot-tool.ts';
+import { setupPolarTool } from '../extract/polar/polar-tool.ts';
 import * as m_project_project from '../extract/project/project.ts';
 import * as m_project_projectFiles from '../extract/project/project-files.ts';
 import * as m_roi_geometry from '../extract/roi/geometry.ts';
@@ -72,9 +74,11 @@ try {
   setupHeatmapTool(ws);
   setupRoiTool(ws);
   setupMapTool(ws);
+  setupPlotTool(ws);
+  setupPolarTool(ws);
 
-  const toolFromHash = () =>
-    (({ '#roi': 'roi', '#map': 'map' }) as const)[location.hash as '#roi' | '#map'] || 'heatmap';
+  const HASH_TOOLS = { '#roi': 'roi', '#map': 'map', '#plot': 'plot', '#polar': 'polar' } as const;
+  const toolFromHash = () => HASH_TOOLS[location.hash as keyof typeof HASH_TOOLS] || 'heatmap';
   // Quiet: no sidebar render yet, so imperative renderers never reach a migrated card's ids before it is mounted.
   ws.setTool(toolFromHash(), { quiet: true });
   // React cards (extract/react/mount-cards.tsx) go in before the first render and before anything reads their ids.

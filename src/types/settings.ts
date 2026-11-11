@@ -35,12 +35,19 @@ export interface MatchingSettings {
   grayChroma?: number;
 }
 
+/** Plot tool settings. */
+export interface PlotToolSettings {
+  /** Move clicked axis points onto the nearest tick mark (Alt places a point where clicked). */
+  snap: boolean;
+}
+
 /** Overlay color: #rrggbb, or a palette that items take in turn. */
 export type ColorValue = string | string[];
 
 export interface Settings {
   agent: AgentSettings;
   matching: Record<ToolKind, MatchingSettings>;
+  plot: PlotToolSettings;
   /** Action id → combos such as "G" or "Mod+Shift+Z". */
   hotkeys: Record<string, string[]>;
   /** COLOR_ITEMS id → color. */

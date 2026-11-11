@@ -65,6 +65,8 @@ Settings needed on every run stay visible, not in Options (the Agent card's Mode
 Known exceptions, which are the standard for their cards:
 
 - **Colorbar and Axes**: the tick pair (Add ticks + Type a tick, Add x ticks + Add y ticks) sits right after the main step, before the fields, because ticks are placed next.
+- **Plot's Axes**: the *Plot type* field comes first, before the main step, because it decides which axes the card shows: *Place value axis points* (bar or box) or the pair *Place x points* + *Place y points* (scatter, line). Each axis then has its Scale and a table of its two points' values.
+- **Plot's Datasets**: after the legend groups (chips, Add legend group + Pick color, Name), a bar plot shows the table of axes groups its points form (name, points) and their count in Options, so the grouping is checked where the points are added. *Delete point* (danger) is last.
 - **Grid**: *Detect rows and columns* is a second block button right after Rows and Columns, since it fills them. *Read labels with AI* lives in the *Row and column labels* disclosure.
 - **Results** (all tools, one layout): head with toggles → `Notice` → summary `Hint` → fields (the measurement shown) → table → *Download CSV* (`MainStep`, primary) → `SplitActions` *Long CSV* + *Copy table* → `Options` (rarely changed settings such as Map's bin size). Results cards have no badge.
 
@@ -124,6 +126,12 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 | How map x/y are reported | **Coordinates**: `Axis values`, `Pixels`, `Scale bar` | X axis, units |
 | The heatmap values painted back over the figure | **Show reconstruction** | Reconstruct |
 | The ROI statistic shown in the Results table | **Measurement** | Show, Metric |
+| One set of points of a chart, one per legend entry (Polar); Plot calls it a **Legend group** ("Add legend group", "Pick color" (the full "Pick legend group color" does not fit half the card; Settings uses it), "Delete the legend group"; user, 2026-11-10), in its *Datasets* card | **Series** ("Pick series color", "Delete the series") | dataset, group, trace |
+| The two clicked points of a Plot axis that carry typed values | **axis points** ("Place value axis points", "Place x points") | ticks, calibration |
+| Points at about the same place along a bar or box plot's category axis (Plot) | **Axes group** (user, 2026-11-10; *category* in code and in CSV and JSON keys) | category, group, label |
+| A gap in a Map axis | **Axis break** ("Add x break") | cut, split |
+| Values for evenly spaced ticks from two typed ones | **Fill values** | auto-fill, extrapolate |
+| Finding a chart's elements from its pixels (Polar) | **Detect** | find, scan |
 
 ## 7. Text
 

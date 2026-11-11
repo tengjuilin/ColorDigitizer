@@ -22,10 +22,16 @@ import {
   serializeSettings,
 } from './settings.ts';
 
-test('default hotkeys are unique and canonical', () => {
-  const all = HOTKEY_ACTIONS.flatMap((a) => a.keys);
-  assert.equal(new Set(all).size, all.length);
-  for (const k of all) assert.equal(normalizeCombo(k), k);
+// Tool-scoped actions may share a key with another tool's (X adds x ticks in Map and in Plot); a key of an
+// action for every tool must be unique, and so must the keys within one tool.
+test('default hotkeys are unique per tool and canonical', () => {
+  const global = HOTKEY_ACTIONS.filter((a) => !a.tool).flatMap((a) => a.keys);
+  const tools = [...new Set(HOTKEY_ACTIONS.map((a) => a.tool).filter(Boolean))];
+  for (const tool of tools) {
+    const keys = [...global, ...HOTKEY_ACTIONS.filter((a) => a.tool === tool).flatMap((a) => a.keys)];
+    assert.equal(new Set(keys).size, keys.length, String(tool));
+  }
+  for (const k of HOTKEY_ACTIONS.flatMap((a) => a.keys)) assert.equal(normalizeCombo(k), k);
 });
 
 test('normalizeSettings fills defaults and clamps bad values', () => {

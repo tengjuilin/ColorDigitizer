@@ -21,10 +21,26 @@ export type DomEl = HTMLInputElement & HTMLSelectElement;
 export type SharedModeType = 'grid' | 'colorbar' | 'tick';
 /** ROI tool: drawing regions. */
 export type RoiModeType = 'ellipse' | 'rect' | 'polygon';
-/** Map tool: axis ticks and profiles. */
-export type MapModeType = 'xtick' | 'ytick' | 'profile';
+/** Axis ticks of a plot area (Map tool, extract/axes/axis-edit.ts); the Plot tool's x and y calibration points. */
+export type AxisModeType = 'xtick' | 'ytick';
+/** Map tool: profiles. */
+export type MapModeType = 'profile';
+/**
+ * Plot tool: the value axis' calibration points (x and y ones are the shared AxisModeType), placing points,
+ * taking a series color from a click.
+ */
+export type PlotModeType = 'vtick' | 'point' | 'pickColor';
+/** Polar tool: the center, radial and angle ticks, spokes, slice boundaries, points and series colors. */
+export type PolarModeType = 'center' | 'rtick' | 'atick' | 'spoke' | 'boundary' | 'polarPoint' | 'polarPickSeries';
 /** Every placing or drawing mode; 'scale' (measuring a scale bar) belongs to the ROI and Map tools. */
-export type ModeType = SharedModeType | RoiModeType | MapModeType | 'scale';
+export type ModeType =
+  | SharedModeType
+  | RoiModeType
+  | AxisModeType
+  | MapModeType
+  | PlotModeType
+  | PolarModeType
+  | 'scale';
 
 /** A placing or drawing mode. */
 export interface Mode {
@@ -68,8 +84,20 @@ export type MapHandle =
   | { kind: 'profileMove'; id: string; start: Point; a: Point; b: Point; started?: boolean }
   | { kind: 'axisTick'; key: 'x' | 'y'; id: string };
 
+/** The Plot tool's handles (plot-tool.ts): a calibration point of an axis, a data point. */
+export type PlotHandle =
+  | { kind: 'plotCal'; axis: 'value' | 'x' | 'y'; id: string }
+  | { kind: 'chartPoint'; id: string };
+
+/** The Polar tool's handles (polar-tool.ts): the center, ticks, slice edges, points. */
+export type PolarHandle =
+  | { kind: 'polarCenter' }
+  | { kind: 'polarTick'; which: 'radial' | 'angle'; id: string }
+  | { kind: 'sliceEdge'; id: string }
+  | { kind: 'polarPoint'; id: string };
+
 /** A draggable handle from hitTest, told apart by `kind`. */
-export type Handle = SharedHandle | RoiHandle | MapHandle;
+export type Handle = SharedHandle | RoiHandle | MapHandle | PlotHandle | PolarHandle;
 
 /** What colorbar ticks do while an end of the bar is dragged (AppState.barTickMode). */
 export type BarTickMode = 'follow' | 'fixed';
@@ -218,6 +246,13 @@ export interface ToolHooks {
   gridTexts?: string[];
   /** The grid is one plot area (map tool): no size detection, inner lines or cell highlight. */
   plotArea?: boolean;
+  /** Fixed sections the tool does not use (sections.ts FIXED_SECTIONS): the chart tools have no colorbar. */
+  hiddenSections?: string[];
+  /**
+   * Least PDF render scale the tool needs: thin chart lines and markers are too thin to find at the default
+   * (source.ts re-renders when the tool becomes active).
+   */
+  minRenderScale?: number;
 }
 
 /** Overlay colors read at draw time from the settings. */
@@ -312,6 +347,8 @@ export interface WorkspaceContext {
   ensurePage: (page: number) => Promise<PageImage | null | undefined>;
   showZoom: (v: ViewerApi) => void;
   goToPage: (page: number, opts?: GoToPageOptions) => Promise<void>;
+  /** Re-renders a PDF at `min` when it is rendered at less (ToolHooks.minRenderScale). */
+  ensureRenderScale: (min: number) => Promise<void>;
 
   // ---- export.ts
   download: (blob: Blob, name: string) => void;
@@ -334,7 +371,7 @@ export type ColorbarCardMembers = Pick<WorkspaceContext, 'focusTick'>;
 export type PanelsMembers = Pick<WorkspaceContext, 'addPanel' | 'removePanel' | 'isEmptyPanel' | 'ensurePagePanel'>;
 export type SourceMembers = Pick<
   WorkspaceContext,
-  'openFile' | 'hasCalibration' | 'ensurePage' | 'showZoom' | 'goToPage'
+  'openFile' | 'hasCalibration' | 'ensurePage' | 'showZoom' | 'goToPage' | 'ensureRenderScale'
 >;
 export type ExportMembers = Pick<WorkspaceContext, 'download' | 'csvName' | 'exportZip'>;
 export type HotkeysMembers = Pick<WorkspaceContext, 'addHotkey'>;

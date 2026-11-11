@@ -6,10 +6,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { AgentCard } from '../../agent/ui/agent-card.tsx';
 import type { SettingsSource } from '../../types/index.ts';
 import { SettingsProvider } from '../../ui/index.ts';
+import { AxesCard } from '../axes/axes-card.tsx';
 import { HeatmapResultsCard } from '../heatmap/cards/heatmap-results-card.tsx';
-import { AxesCard } from '../map/cards/axes-card.tsx';
 import { MapResultsCard } from '../map/cards/map-results-card.tsx';
 import { ProfilesCard } from '../map/cards/profiles-card.tsx';
+import { DatasetsCard } from '../plot/cards/datasets-card.tsx';
+import { PlotAxesCard } from '../plot/cards/plot-axes-card.tsx';
+import { PlotResultsCard } from '../plot/cards/plot-results-card.tsx';
 import { RegionsCard } from '../roi/cards/regions-card.tsx';
 import { RoiResultsCard } from '../roi/cards/roi-results-card.tsx';
 import { ScaleCard } from '../scale-bar-card.tsx';
@@ -27,6 +30,9 @@ export const CARD_REGISTRY: [sectionId: string, Component: ComponentType][] = [
   ['sec-axes', AxesCard],
   ['sec-profiles', ProfilesCard],
   ['sec-map-results', MapResultsCard],
+  ['sec-plot-axes', PlotAxesCard],
+  ['sec-plot-data', DatasetsCard],
+  ['sec-plot-results', PlotResultsCard],
   ['sec-agent', AgentCard],
   ['sec-rois', RegionsCard],
   ['sec-scale', ScaleCard],

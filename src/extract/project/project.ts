@@ -1,7 +1,6 @@
 import { cmapData } from 'colormeris';
 import { projectT, SCALES, tickProblem } from '../../core/colorbar.ts';
 import type {
-  AxisScale,
   AxisTick,
   Colorbar,
   Grid,
@@ -22,6 +21,19 @@ import type {
   TickWithT,
   ToolKind,
 } from '../../types/index.ts';
+import {
+  createChartAxis,
+  createPlotSettings,
+  createPolarSettings,
+  readChartAxis,
+  readPlot,
+  readPolar,
+  rescalePlot,
+  rescalePolar,
+  serializeChartAxis,
+  serializePlot,
+  serializePolar,
+} from './chart-project.ts';
 
 // Untrusted JSON read field by field; every use below is checked at run time.
 // biome-ignore lint/suspicious/noExplicitAny: parsed project.json
@@ -31,8 +43,9 @@ export type Raw = any;
 // pixel space of the rendered source image (source.width × source.height).
 
 export const SCHEMA = 'figextract-project';
-// Version 2: each panel names its tool; version 1 had one tool per project (`kind`).
-export const SCHEMA_VERSION = 2;
+// Version 3: plot and polar panels (panel.plot, panel.polar). Version 2: each panel names its tool; version 1
+// had one tool per project (`kind`).
+export const SCHEMA_VERSION = 3;
 export const APP_VERSION = '0.1.0';
 
 let nextId = 1;
@@ -41,8 +54,7 @@ let nextRoiId = 1;
 const newRoiId = () => `r${nextRoiId++}`;
 let nextMarkId = 1;
 const newMarkId = (prefix: string) => `${prefix}${nextMarkId++}`;
-export const KINDS: ToolKind[] = ['heatmap', 'roi', 'map'];
-const AXIS_SCALES: AxisScale[] = ['linear', 'log10'];
+export const KINDS: ToolKind[] = ['heatmap', 'roi', 'map', 'plot', 'polar'];
 const SHAPES: RoiShape[] = ['ellipse', 'rect', 'polygon'];
 const SCALE_UNITS: ScaleUnit[] = ['cm', 'mm', 'µm', 'nm'];
 // How map coordinates are reported (map.units): axis values, pixels, or scale-bar lengths.
@@ -54,7 +66,7 @@ const MAP_UNITS: MapUnits[] = ['axis', 'px', 'length'];
 // Map tools; `settings.grayChroma` is the ROI
 // tool's background threshold (CIELAB chroma). `map` is used by the Map tool (see
 // map/field.ts): bin size in rendered pixels, units (see MAP_UNITS), axis ticks in page pixels, and
-// line profiles.
+// line profiles. `plot` and `polar` are the chart tools' (chart-project.ts).
 export function createPanel(name = 'Panel 1', page = 1, tool: ToolKind = 'heatmap'): Panel {
   const panel: Panel = {
     id: newId(),
@@ -78,7 +90,10 @@ export function createPanel(name = 'Panel 1', page = 1, tool: ToolKind = 'heatma
     settings: { distance: 'de2000', maxDeltaE: 10, grayChroma: 10 },
     rois: [],
     scale: null,
-    map: { bin: 1, units: 'axis', x: { ticks: [], scale: 'linear' }, y: { ticks: [], scale: 'linear' }, profiles: [] },
+    map: { bin: 1, units: 'axis', x: createChartAxis('bottom'), y: createChartAxis('left'), profiles: [] },
+    // Chart tools (chart-project.ts, types/chart.ts).
+    plot: createPlotSettings(),
+    polar: createPolarSettings(),
     // Review of the extraction: {status: 'accepted' | 'rejected', by,
     // confidence, note, resultHash, time}. It applies while the values
     // still hash to resultHash (see agent/schema.ts).
@@ -89,7 +104,8 @@ export function createPanel(name = 'Panel 1', page = 1, tool: ToolKind = 'heatma
   // the colorbar colors than heatmap cells do.
   if (tool === 'roi') Object.assign(panel.settings, { grayChroma: 20, maxDeltaE: 20 });
   // A map's grid is its plot area: one box, sampled in bins (map.bin).
-  if (tool === 'map') Object.assign(panel.grid, { rows: 1, cols: 1, sampleFraction: 1 });
+  // So is a plot's.
+  if (tool === 'map' || tool === 'plot') Object.assign(panel.grid, { rows: 1, cols: 1, sampleFraction: 1 });
   return panel;
 }
 
@@ -256,13 +272,15 @@ export function serializeProject(project: Project) {
             map: {
               bin: p.map.bin,
               units: p.map.units,
-              x: serializeAxis(p.map.x),
-              y: serializeAxis(p.map.y),
+              x: serializeChartAxis(p.map.x),
+              y: serializeChartAxis(p.map.y),
               profiles: p.map.profiles.map((l) => ({ name: l.name, a: pt(l.a), b: pt(l.b), halfWidth: l.halfWidth })),
             },
             scale: serializeScale(p.scale),
           }
         : {}),
+      ...(p.tool === 'plot' ? { plot: serializePlot(p.plot) } : {}),
+      ...(p.tool === 'polar' ? { polar: serializePolar(p.polar) } : {}),
     })),
   };
 }
@@ -272,28 +290,13 @@ function serializeScale(sc: ScaleBar | null) {
   return sc ? { p1: pt(sc.p1), p2: pt(sc.p2), length: sc.length, unit: sc.unit } : null;
 }
 
-function serializeAxis(axis: MapSettings['x']) {
-  return {
-    scale: axis.scale,
-    ticks: axis.ticks.map((k) => ({ x: k.x, y: k.y, value: Number.isFinite(k.value) ? k.value : null })),
-  };
-}
-
 function readMap(raw: Raw, where: string): MapSettings {
   const out = createPanel('', 1, 'map').map;
   if (!raw || typeof raw !== 'object') return out;
   if (Number.isFinite(raw.bin)) out.bin = Math.min(256, Math.max(1, Math.round(raw.bin)));
   if (MAP_UNITS.includes(raw.units)) out.units = raw.units;
-  for (const key of ['x', 'y'] as const) {
-    const a = raw[key];
-    if (!a || typeof a !== 'object') continue;
-    out[key].scale = AXIS_SCALES.includes(a.scale) ? a.scale : 'linear';
-    out[key].ticks = (Array.isArray(a.ticks) ? a.ticks : []).map((k: Raw) => {
-      const q = readPoint(k, `${where} ${key} axis`);
-      if (!q) fail(`bad tick in ${where} ${key} axis`);
-      return createAxisTick(q, k.value === null ? NaN : Number(k.value));
-    });
-  }
+  out.x = readChartAxis(raw.x, 'bottom', `${where} x axis`);
+  out.y = readChartAxis(raw.y, 'left', `${where} y axis`);
   out.profiles = (Array.isArray(raw.profiles) ? raw.profiles : []).map((l: Raw, j: number) => {
     const a = readPoint(l?.a, `${where} profile ${j + 1}`);
     const b = readPoint(l?.b, `${where} profile ${j + 1}`);
@@ -436,6 +439,8 @@ export function parseProject(json: Raw): Project {
       }
     }
     if (tool === 'map') p.map = readMap(raw.map, `panel ${i + 1}`);
+    if (tool === 'plot') p.plot = readPlot(raw.plot, `panel ${i + 1}`);
+    if (tool === 'polar') p.polar = readPolar(raw.polar, `panel ${i + 1}`);
     return p;
   });
   return {
@@ -463,6 +468,8 @@ export function rescalePanel(panel: Panel, factor: number) {
   // Map bins stay in rendered pixels, so a native-resolution map stays native.
   for (const axis of [panel.map.x, panel.map.y]) axis.ticks = axis.ticks.map((k) => ({ ...k, ...s(k) }));
   panel.map.profiles = panel.map.profiles.map((l) => ({ ...l, a: s(l.a), b: s(l.b), halfWidth: l.halfWidth * factor }));
+  rescalePlot(panel.plot, factor);
+  rescalePolar(panel.polar, factor);
   // Replicated regions are in box coordinates and follow the grid; the others are in pixels.
   for (const r of panel.rois) {
     if (r.replicate) continue;

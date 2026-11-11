@@ -1,4 +1,5 @@
 import type { Panel, PanelSettings, PanelsMembers, WorkspaceContext } from '../../types/index.ts';
+import { plotHasWork, polarHasWork } from '../project/chart-project.ts';
 import { createPanel } from '../project/project.ts';
 
 // Panels: adding and removing panels, and the rule that every page shown has
@@ -21,7 +22,9 @@ export function setupWorkspacePanels(w: WorkspaceContext): PanelsMembers {
       !p.rois.length &&
       !p.map.x.ticks.length &&
       !p.map.y.ticks.length &&
-      !p.map.profiles.length
+      !p.map.profiles.length &&
+      !plotHasWork(p.plot) &&
+      !polarHasWork(p.polar)
     );
   }
 

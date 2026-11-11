@@ -21,6 +21,8 @@ import { isFormField } from '../typing.ts';
 // w is the workspace's private context (workspace.ts). Other modules'
 // functions are called through it at call time (setMode, changed, ensurePagePanel, ...).
 export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
+  // The scale the browser's canvas limit allowed when the last render asked for more (MAX_CANVAS_PIXELS), else null.
+  let cappedAt: number | null = null;
   const { $, app } = w;
 
   async function openFile(file: File | null | undefined) {
@@ -61,8 +63,9 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
       if (kind === 'pdf') {
         doc = await openPdf(file);
         project.source.pageCount = doc.numPages;
-        const scale = Number($('scale-select').value);
+        const scale = Math.max(Number($('scale-select').value), w.tool().minRenderScale ?? 0);
         const r = await renderPdfPage(doc, 1, scale);
+        cappedAt = r.scale < scale - 1e-6 ? r.scale : null;
         canvas = r.canvas;
         project.source.renderScale = r.scale;
       } else {
@@ -137,7 +140,11 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
       $('page-count').textContent = `of ${s.pageCount}`;
       $('page-prev').disabled = s.page <= 1;
       $('page-next').disabled = s.page >= s.pageCount;
-      const opt = [...$('scale-select').options].find((o) => Math.abs(Number(o.value) - s.renderScale) < 1e-6);
+      // The nearest choice: a page the browser's canvas limit capped (5.8× for 6×) still shows what was asked.
+      const opts = [...$('scale-select').options];
+      const opt = opts.reduce((a, o) =>
+        Math.abs(Number(o.value) - s.renderScale) < Math.abs(Number(a.value) - s.renderScale) ? o : a,
+      );
       if (opt) $('scale-select').value = opt.value;
     }
   }
@@ -206,9 +213,12 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
     try {
       w.status('Rendering…');
       const r = await renderPdfPage(app.pdfDoc, s.page, scale);
+      cappedAt = r.scale < scale - 1e-6 ? r.scale : null;
       const factor = r.scale / s.renderScale;
       app.project.panels.forEach((p) => rescalePanel(p, factor));
-      w.clearHistory(); // coordinates changed space; older snapshots no longer apply
+      // Undo snapshots move to the new pixel space with the panels, so a re-render keeps the history.
+      for (const snap of [...app.history, ...app.future]) snap.panels.forEach((p) => rescalePanel(p, factor));
+      app.drag = null;
       s.renderScale = r.scale;
       app.pages = new Map([[s.page, { canvas: r.canvas, imageData: canvasImageData(r.canvas) }]]);
       app.cache.clear();
@@ -220,6 +230,17 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
       w.status('');
       w.toast(`Could not render page: ${(err as Error).message}`, true);
     }
+  }
+
+  // The chart tools need at least `min` (ToolHooks.minRenderScale): thin lines and small markers are a pixel
+  // or two at the default. Only PDFs re-render; images stay as they are.
+  async function ensureRenderScale(min: number) {
+    const s = app.project.source;
+    if (!app.pdfDoc || !s || s.renderScale >= min - 1e-9) return;
+    // Already as large as the browser's canvas allows: re-rendering would give the same page again.
+    if (cappedAt !== null && s.renderScale >= cappedAt - 1e-9) return;
+    await changeScale(min);
+    w.toast(`Rendered at ${Math.round(72 * s.renderScale)} dpi so thin chart lines and markers can be found.`);
   }
 
   async function openProjectZip(file: File) {
@@ -364,5 +385,5 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
     if (hasCalibration()) e.preventDefault();
   });
 
-  return { openFile, hasCalibration, ensurePage, showZoom, goToPage };
+  return { openFile, hasCalibration, ensurePage, showZoom, goToPage, ensureRenderScale };
 }

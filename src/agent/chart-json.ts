@@ -1,0 +1,58 @@
+// The chart tools' results as agent JSON (pure; api.ts toResultJson). `values` holds only numbers, as tuples per
+// series (or per ring), so resultKeyHash covers the measured values. Names, colors and category names sit
+// beside `values`, so renaming a series keeps a review valid (as heatmap labels do).
+
+import { rgbToHex } from 'colormeris';
+import { seriesHex } from '../extract/plot/plot-model.ts';
+import type { ErrorResult, Panel, PlotResult, PolarResult } from '../types/index.ts';
+
+// Rounded so a hash does not change with the last float digits of a recomputation.
+const r6 = (v: number | null) => (v === null || !Number.isFinite(v) ? null : Math.round(v * 1e6) / 1e6);
+
+// Plot values per series: bar plots [category index, value], scatter and line [x, y].
+export function plotResultJson(panel: Panel, res: PlotResult | ErrorResult) {
+  if (res.error) return { panelId: panel.id, error: res.error };
+  const r = res as PlotResult;
+  const plot = panel.plot;
+  const values: Record<string, (number | null)[][]> = {};
+  for (const p of r.points)
+    (values[p.seriesId] ??= []).push(r.kind === 'bar' ? [p.category, r6(p.value)] : [r6(p.x), r6(p.y)]);
+  return {
+    panelId: panel.id,
+    tool: 'plot',
+    kind: r.kind,
+    orientation: r.orientation,
+    columns: r.kind === 'bar' ? ['category', 'value'] : ['x', 'y'],
+    series: plot.series.map((s) => ({ id: s.id, name: s.name, color: seriesHex(plot, s.id) })),
+    categories: r.categories.map((c) => c.name),
+    values,
+    axisProblems: r.axisProblems,
+  };
+}
+
+export function polarResultJson(panel: Panel, res: PolarResult | ErrorResult) {
+  if (res.error) return { panelId: panel.id, error: res.error };
+  const r = res as PolarResult;
+  const values: Record<string, (number | null)[][]> = {};
+  if (r.kind === 'pie')
+    for (const s of r.slices) (values[s.ringId] ??= []).push([s.percent, s.startDeg, s.endDeg, s.value].map(r6));
+  else for (const p of r.points) (values[p.seriesId] ??= []).push([p.theta, p.r].map(r6));
+  return {
+    panelId: panel.id,
+    tool: 'polar',
+    kind: r.kind,
+    columns: r.kind === 'pie' ? ['percent', 'startDeg', 'endDeg', 'value'] : ['theta', 'r'],
+    angleUnit: panel.polar.angleUnit,
+    series: panel.polar.series.map((s) => ({ id: s.id, name: s.name, color: rgbToHex(s.rgb) })),
+    slices: r.slices.map((s) => ({
+      id: s.id,
+      ring: s.ringId,
+      name: s.name,
+      color: rgbToHex(s.rgb),
+      printed: s.printed,
+    })),
+    spokes: panel.polar.spokes.map((s) => s.name),
+    values,
+    axisProblems: r.axisProblems,
+  };
+}

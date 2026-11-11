@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { test } from 'vitest';
+import type { PlotResult } from '../../types/index.ts';
+import { plotPanelFiles, plotTable, plotWideTable, polarTable } from './chart-files.ts';
+import { createPanel } from './project.ts';
+
+// Two series: A with a bar top and two dots in PBS, B with a bar top in PBS and in LNP.
+function barPanel() {
+  const panel = createPanel('Fig 1', 1, 'plot');
+  panel.plot.series.push({ id: 'sa', name: 'A', rgb: null }, { id: 'sb', name: 'B', rgb: [255, 0, 0] });
+  const pt = (id: string, seriesId: string, category: number, value: number) => ({
+    id,
+    seriesId,
+    category,
+    value,
+    x: null,
+    y: null,
+  });
+  const result: PlotResult = {
+    tool: 'plot',
+    kind: 'bar',
+    orientation: 'vertical',
+    categories: [
+      { name: 'PBS', at: 100 },
+      { name: 'LNP', at: 200 },
+    ],
+    points: [pt('d1', 'sa', 0, 9), pt('d2', 'sa', 0, 11), pt('e2', 'sb', 0, 20), pt('e3', 'sb', 1, 30)],
+    axisProblems: [],
+  };
+  return { panel, result };
+}
+
+test('bar long table: one row per point, numbered within its category and series', () => {
+  const { panel, result } = barPanel();
+  assert.deepEqual(plotTable(panel, result), [
+    ['category', 'series', 'i', 'value'],
+    ['PBS', 'A', 1, '9'],
+    ['PBS', 'A', 2, '11'],
+    ['PBS', 'B', 1, '20'],
+    ['LNP', 'B', 1, '30'],
+  ]);
+});
+
+test('bar wide table: a row per category, a column per point of a series with several', () => {
+  const { panel, result } = barPanel();
+  assert.deepEqual(plotWideTable(panel, result), [
+    ['category', 'A 1', 'A 2', 'B'],
+    ['PBS', '9', '11', '20'],
+    ['LNP', '', '', '30'],
+  ]);
+  assert.deepEqual(
+    plotPanelFiles(panel, result, 'p1').map((f) => f.path),
+    ['data/p1_plot.csv', 'data/p1_long.csv'],
+  );
+});
+
+test('scatter tables: series, x, y; the wide one pairs columns per series', () => {
+  const panel = createPanel('S', 1, 'plot');
+  panel.plot.kind = 'scatter';
+  panel.plot.series.push({ id: 'sa', name: 'A', rgb: null }, { id: 'sb', name: 'B', rgb: null });
+  const pt = (id: string, seriesId: string, x: number, y: number) => ({
+    id,
+    seriesId,
+    category: null,
+    value: null,
+    x,
+    y,
+  });
+  const r: PlotResult = {
+    tool: 'plot',
+    kind: 'scatter',
+    orientation: null,
+    categories: [],
+    points: [pt('1', 'sa', 1, 2), pt('2', 'sa', 3, 4), pt('3', 'sb', 5, 6)],
+    axisProblems: [],
+  };
+  assert.deepEqual(plotTable(panel, r)[3], ['B', '5', '6']);
+  assert.deepEqual(plotWideTable(panel, r), [
+    ['x_A', 'y_A', 'x_B', 'y_B'],
+    ['1', '2', '5', '6'],
+    ['3', '4', '', ''],
+  ]);
+});
+
+test('pie table lists slices with ring number and color', () => {
+  const panel = createPanel('P', 1, 'polar');
+  panel.polar.rings.push({ id: 'g1', r0: 0, r1: 100, total: null });
+  const t = polarTable(panel, {
+    tool: 'polar',
+    kind: 'pie',
+    points: [],
+    axisProblems: [],
+    slices: [
+      {
+        id: 's',
+        ringId: 'g1',
+        name: 'A',
+        percent: 25,
+        value: null,
+        startDeg: 0,
+        endDeg: 90,
+        rgb: [255, 0, 0],
+        printed: 25,
+      },
+    ],
+  });
+  assert.deepEqual(t[1], [1, 'A', '25', '', '0', '90', '#ff0000', '25']);
+});

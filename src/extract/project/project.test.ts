@@ -177,7 +177,7 @@ test('ROI panels keep their tool, regions, nudges and scale', () => {
   );
   p.scale = { p1: { x: 0, y: 0 }, p2: { x: 100, y: 0 }, length: 1, unit: 'cm' };
   const json = JSON.parse(JSON.stringify(serializeProject(project)));
-  assert.equal(json.version, 2);
+  assert.equal(json.version, 3);
   assert.equal(json.panels[0].tool, 'roi');
   const back = parseProject(json);
   const q = back.panels[0];
@@ -243,7 +243,7 @@ test('version 1 files: kind applies to every panel, missing kind means heatmap',
     ['heatmap', 'heatmap'],
   );
   assert.throws(() => parseProject(v1({ kind: 'ivis' })), /unknown tool "ivis"/);
-  assert.throws(() => parseProject({ schema: 'figextract-project', version: 3, panels: [{}] }), /version/);
+  assert.throws(() => parseProject({ schema: 'figextract-project', version: 4, panels: [{}] }), /version/);
 });
 
 test('version 2 panels with an unknown tool are refused', () => {
