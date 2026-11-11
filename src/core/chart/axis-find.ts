@@ -306,15 +306,20 @@ interface LongLine {
   to: number;
 }
 
-/**
- * The plot area from the axes' L, searched over a whole rough chart box: for when the decision model's plot-area
- * box is wrong (real Jev boxed a fifth of bar-6's plot area, or a random spot of it). The longest vertical and
- * horizontal strokes (dark, page within the line width on both sides, or on one side where a tick mark leaves
- * it, gaps of 2 px bridged) at least 35% of
- * the box long; the pair meeting at the lower left (within 3% of the box and 6 px) with the most length makes
- * the box from the vertical's top to the horizontal's right end. Null without such a pair.
- */
+/** The plot area from the axes' L over a rough chart box (the longest of findAxisFrames), or null. */
 export function findAxisFrame(img: PixelImage, box: Box): Box | null {
+  return findAxisFrames(img, box)[0] ?? null;
+}
+
+/**
+ * Plot areas from the axes' L, searched over `box`: for when the decision model's plot-area box is wrong (real
+ * Jev boxed a fifth of bar-6's plot area, or a random spot of it). Per column and row the longest stroke (dark,
+ * page within the line width on both sides, or on one side where a tick mark leaves it, gaps of 2 px bridged)
+ * at least `minLen` long (35% of the box by default); each vertical and horizontal pair meeting at the lower left
+ * (within 3% of the box and 6 px) makes a box from the vertical's top to the horizontal's right end. Longest
+ * pairs first.
+ */
+export function findAxisFrames(img: PixelImage, box: Box, minLen?: { w: number; h: number }): Box[] {
   const x0 = clamp(Math.floor(box.x0), 0, img.width - 1);
   const y0 = clamp(Math.floor(box.y0), 0, img.height - 1);
   const x1 = clamp(Math.ceil(box.x1), x0 + 1, img.width);
@@ -354,7 +359,8 @@ export function findAxisFrame(img: PixelImage, box: Box): Box | null {
       }
       if (start >= 0 && (!best || u1 - gap - start > best.to - best.from))
         best = { at: a + 0.5, from: start, to: u1 - gap };
-      if (!best || best.to - best.from < 0.35 * (u1 - u0)) continue;
+      if (!best || best.to - best.from < (vertical ? (minLen?.h ?? 0.35 * (u1 - u0)) : (minLen?.w ?? 0.35 * (u1 - u0))))
+        continue;
       // A line 2–3 px wide: one line at its middle.
       const last = out.at(-1);
       if (
@@ -372,16 +378,14 @@ export function findAxisFrame(img: PixelImage, box: Box): Box | null {
     return out;
   };
   const vs = longest(true);
-  if (!vs.length) return null;
+  if (!vs.length) return [];
   const hs = longest(false);
   const tol = Math.max(6, 0.03 * Math.max(x1 - x0, y1 - y0));
-  let best: { v: LongLine; h: LongLine; len: number } | null = null;
+  const pairs: { b: Box; len: number }[] = [];
   for (const v of vs)
     for (const h of hs) {
       if (Math.abs(h.at - v.to) > tol || Math.abs(v.at - h.from) > tol) continue;
-      const len = v.to - v.from + h.to - h.from;
-      if (!best || len > best.len) best = { v, h, len };
+      pairs.push({ b: { x0: v.at, y0: v.from, x1: h.to, y1: h.at }, len: v.to - v.from + h.to - h.from });
     }
-  if (!best) return null;
-  return { x0: best.v.at, y0: best.v.from, x1: best.h.to, y1: best.h.at };
+  return pairs.sort((p, q) => q.len - p.len).map((p) => p.b);
 }

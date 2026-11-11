@@ -7,7 +7,7 @@
 //   createChartDecisionTools(tool, ws, api, deps) → {handles(name), call(name, args), prefetch(calls)}
 
 import { axisMisfit, axisPosFn } from '../core/axis.ts';
-import { axisTicks, findAxisFrame, findAxisLines, findAxisTickLabels, plotAreaOf } from '../core/chart/axis-find.ts';
+import { axisTicks, findAxisFrames, findAxisLines, findAxisTickLabels, plotAreaOf } from '../core/chart/axis-find.ts';
 import { barColors, findBars, segmentBoxes } from '../core/chart/bar-find.ts';
 import { boxPlotPoints } from '../core/chart/box-plot.ts';
 import { findGridlines, labelRows, virtualAxis } from '../core/chart/grid-ticks.ts';
@@ -203,10 +203,11 @@ export function createChartDecisionTools(
     await act('set_plot_kind', { panelId: panel.id, kind: args.kind });
     await new Promise((r) => setTimeout(r, 0));
     let lines = findAxisLines(img(), tight);
-    // Jev's plot-area box can be a fifth of the plot area or a random spot in it (real bar-6, bar-5): the axes'
-    // L over the whole chart box replaces an L from it that it holds and is over twice as large as, and stands
-    // in for none when it overlaps Jev's box (or that box is tiny). It never takes a neighbouring panel's L
-    // over a good one from Jev's box (real bar-20).
+    // Jev's plot-area box can be a fifth of the plot area or a random spot in it (real bar-6, bar-5), and its
+    // page box only the left quarter of a chart filling the page (bar-5, 9, 14, 17). So the axes' Ls are also
+    // searched over the whole page (lines at least 35% of the page box), and the one overlapping the page box
+    // most (the longest of those) replaces an L from the area box that it holds and is a third larger than, or stands in for none. A
+    // neighbouring panel's L overlaps the page box less (real bar-20).
     const sized = (b: Box | null) => (b ? Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0) : 0);
     const meet = (a: Box, b: Box) => ({
       x0: Math.max(a.x0, b.x0),
@@ -215,14 +216,20 @@ export function createChartDecisionTools(
       y1: Math.min(a.y1, b.y1),
     });
     const fromTight = plotAreaOf(lines);
-    if (!args.box && (!fromTight || sized(fromTight) < 0.3 * sized(rough))) {
+    if (!args.box) {
       await new Promise((r) => setTimeout(r, 0));
-      const frame = findAxisFrame(img(), grow(rough, 0.05, 8));
-      const takes = frame
-        ? fromTight
-          ? sized(meet(fromTight, frame)) >= 0.8 * sized(fromTight) && sized(frame) > 2 * sized(fromTight)
-          : sized(meet(tight, frame)) > 0 || sized(tight) < 0.3 * sized(rough)
-        : false;
+      const [w, h] = [rough.x1 - rough.x0, rough.y1 - rough.y0];
+      const frames = findAxisFrames(img(), { x0: 0, y0: 0, x1: size().W, y1: size().H }, { w: 0.35 * w, h: 0.35 * h });
+      const frame = frames.reduce<Box | null>(
+        (b, f) => (sized(meet(f, rough)) > sized(b && meet(b, rough)) ? f : b),
+        null,
+      );
+      const takes =
+        frame && sized(meet(frame, rough)) > 0
+          ? fromTight
+            ? sized(meet(fromTight, frame)) >= 0.8 * sized(fromTight) && sized(frame) > 1.3 * sized(fromTight)
+            : true
+          : false;
       if (frame && takes) {
         lines = findAxisLines(img(), frame);
         tight = plotAreaOf(lines) ?? frame;

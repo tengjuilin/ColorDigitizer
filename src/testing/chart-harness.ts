@@ -179,7 +179,8 @@ export interface JevSim {
   seed: number;
   /**
    * Answer like real Jev at its worst (real bar-5, bar-6, bar-17): a plot-area box covering a random part of the
-   * crop, every element box at one random spot, and a legend-swatch box over half the region.
+   * crop, every element box at one random spot, a legend-swatch box over half the region, and (odd seeds) a
+   * page box over the chart's left 30% only.
    */
   bad?: boolean;
 }
@@ -214,7 +215,10 @@ export function simulatedJev(charts: TruthChart[], sim: JevSim, frames: Map<stri
       }
       if (key === 'chart') {
         current = chartOf(text);
-        answers[key] = toAnswer(pad(chartBox(current), 2))!;
+        const b = pad(chartBox(current), 2);
+        // Worst case, odd seeds: only the left 30% of the chart (real bar-5, bar-9, bar-14).
+        if (sim.bad && sim.seed % 2 === 1 && current.tool === 'plot') b.x1 = b.x0 + 0.3 * (b.x1 - b.x0);
+        answers[key] = toAnswer(b)!;
       } else if (sim.bad && current.tool === 'plot' && key !== 'pie') {
         const r = () => Math.round(rand() * 100) / 100;
         if (key === 'swatch') answers[key] = { box: { left: 0.2, top: 0.1, right: 0.8, bottom: 0.7 } };
