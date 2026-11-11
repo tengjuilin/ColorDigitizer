@@ -552,6 +552,57 @@ export function createChartDecisionTools(
     if (!V) throw new Error('Calibrate the value axis first (set_axis_ticks).');
     const dir = axisDir(panel.plot.value) ?? 'y';
     const found = await askElements(find, args.items);
+    // Real Jev boxes some boxes at the wrong category or over several (fixtures page-2 and box-hollow: boxes from
+    // near the left edge to the right box). Across, such a box moves onto its category tick (plus the offset the
+    // good boxes have from theirs: grouped boxes), and keeps its extent along the value axis.
+    const across = (b: Box) => (dir === 'y' ? [b.x0, b.x1] : [b.y0, b.y1]);
+    const mid = (b: Box) => (across(b)[0] + across(b)[1]) / 2;
+    const catTicks = find.ticks
+      .filter((t) => (dir === 'y' ? horizontal(t.side) : !horizontal(t.side)))
+      .map((t) => (dir === 'y' ? t.at.x : t.at.y))
+      .sort((p, q) => p - q);
+    const steps = catTicks.slice(1).map((t, i) => t - catTicks[i]);
+    const step = [...steps].sort((p, q) => p - q)[steps.length >> 1] ?? 0;
+    const medianOf = (v: number[]) => [...v].sort((p, q) => p - q)[v.length >> 1];
+    const moveTo = (i: number, c: number, half: number) => {
+      const b = found[i]!;
+      found[i] = dir === 'y' ? { ...b, x0: c - half, x1: c + half } : { ...b, y0: c - half, y1: c + half };
+    };
+    if (step > 0) {
+      const wide = (b: Box) => across(b)[1] - across(b)[0] > step;
+      if (found.length === catTicks.length) {
+        // One item per category, in axis order (the prompt asks for it): item i is at tick i.
+        const good = found.flatMap((b, i) => (b && !wide(b) && Math.abs(mid(b) - catTicks[i]) < step / 2 ? [i] : []));
+        if (good.length) {
+          const offset = medianOf(good.map((i) => mid(found[i]!) - catTicks[i]));
+          const half = medianOf(good.map((i) => across(found[i]!)[1] - across(found[i]!)[0])) / 2;
+          for (const [i, b] of found.entries()) if (b && !good.includes(i)) moveTo(i, catTicks[i] + offset, half);
+        }
+      } else {
+        // Otherwise a box wider than one step takes the one tick inside it no narrower box stands on, the box
+        // with the fewest such ticks first.
+        const nearest = (c: number) => catTicks.reduce((b, t) => (Math.abs(t - c) < Math.abs(b - c) ? t : b));
+        const narrow = found.filter((b): b is Box => !!b && !wide(b));
+        const taken = new Set(narrow.map((b) => nearest(mid(b))));
+        const half = (narrow.length ? medianOf(narrow.map((b) => across(b)[1] - across(b)[0])) : 0.7 * step) / 2;
+        const todo = new Set(found.flatMap((b, i) => (b && wide(b) ? [i] : [])));
+        const free = (i: number) =>
+          catTicks.filter((t) => t > across(found[i]!)[0] && t < across(found[i]!)[1] && !taken.has(t));
+        while (todo.size) {
+          const i = [...todo].sort((p, q) => free(p).length - free(q).length)[0];
+          todo.delete(i);
+          const f = free(i);
+          if (f.length !== 1) continue;
+          taken.add(f[0]);
+          moveTo(i, f[0], half);
+        }
+      }
+    }
+    const span: [number, number] | undefined = find.area
+      ? dir === 'y'
+        ? [find.area.y0, find.area.y1]
+        : [find.area.x0, find.area.x1]
+      : undefined;
     const ids: Record<string, string> = {};
     for (const stat of BOX_STATS) {
       const name = `${args.name} ${stat}`;
@@ -566,7 +617,7 @@ export function createChartDecisionTools(
     const missed: string[] = [];
     const rough: string[] = [];
     found.forEach((b, i) => {
-      const r = b && boxPlotPoints(img(), b, dir);
+      const r = b && boxPlotPoints(img(), b, dir, span);
       if (!r) {
         missed.push(`"${args.items[i]}"`);
         return;

@@ -2,7 +2,7 @@
 // whisker ends, the box's two ends and the median line, which snapChartPoint then puts on the drawing exactly.
 // One box per element is all the decision model has to give: its thin edges are hard to box, the whole is not.
 //
-//   boxPlotPoints(img, box, valueDir) → {ends: [lo, hi], edges: [lo, hi], median, fill} | null
+//   boxPlotPoints(img, box, valueDir, reach?) → {ends: [lo, hi], edges: [lo, hi], median, fill} | null
 //
 // Positions are in chart coordinates (pixel i covers [i, i + 1)); "lo" is the smaller page coordinate, not the
 // smaller value. The caller orders them by value.
@@ -44,13 +44,19 @@ export function boxPlotPoints(
   img: PixelImage,
   box: { x0: number; y0: number; x1: number; y1: number },
   valueDir: 'x' | 'y',
+  reach?: [number, number],
 ): BoxPlotPoints | null {
   const vert = valueDir === 'y';
   // Along the value direction: v; across it: a.
   const [a0, a1, v0, v1] = vert ? [box.x0, box.x1, box.y0, box.y1] : [box.y0, box.y1, box.x0, box.x1];
+  // The whiskers are searched over `reach` (the plot area along the value axis) when given: the real decision
+  // model often boxes only the body (fixture page-2: whiskers 60 px past its box).
   const pad = Math.max(6, 0.08 * (v1 - v0));
-  const lo = Math.max(0, Math.floor(v0 - pad));
-  const hi = Math.min((vert ? img.height : img.width) - 1, Math.ceil(v1 + pad));
+  const lo = Math.max(0, Math.floor(Math.min(v0 - pad, reach ? reach[0] : Number.POSITIVE_INFINITY)));
+  const hi = Math.min(
+    (vert ? img.height : img.width) - 1,
+    Math.ceil(Math.max(v1 + pad, reach ? reach[1] : Number.NEGATIVE_INFINITY)),
+  );
   const at = (a: number, v: number) => (vert ? sampleRgb(img, a, v) : sampleRgb(img, v, a));
   const page = at(a0 - 4, lo);
   const profile = (a: number) => {

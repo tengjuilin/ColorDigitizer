@@ -36,3 +36,18 @@ for (const f of ['box', 'box-hollow'])
       }
     }
   });
+
+// The real decision model often boxes only the body: with the plot area as reach, the whiskers are found anyway.
+test('boxPlotPoints: whiskers past a body-only box, within the reach', () => {
+  const { img, truth } = loadChartFixture<Chart>('box');
+  for (const b of truth.boxes) {
+    const { center, halfWidth, q } = b.page;
+    const body = { x0: center - halfWidth, x1: center + halfWidth, y0: q[3] - 2, y1: q[1] + 2 };
+    const r = boxPlotPoints(img, body, 'y', [40, img.height - 40]);
+    assert.ok(r);
+    assert.ok(
+      Math.abs(r.ends[0].y - q[4]) < 2 && Math.abs(r.ends[1].y - q[0]) < 2,
+      `${r.ends[0].y}–${r.ends[1].y} vs ${q[4]}–${q[0]}`,
+    );
+  }
+});
