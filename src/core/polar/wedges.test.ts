@@ -157,6 +157,69 @@ test('detectWedges: two neighbouring slices of one color stay apart when a separ
   assert.ok(check(detectWedges(img, c, { r0: 0, r1: 120 }), bounds, [0.3, 0.3, 0.4]) < 0.5);
 });
 
+test('detectWedges: pale neighbours a few ΔE apart stay apart, touching or with a thin white separator', () => {
+  // pie-8's grays (#d5dbde, #e8eef0, #f7fdff: about 4 ΔE2000 apart) and donut-8's #f5f5f5 next to #dfdfdf.
+  const PALE: Rgb[] = [
+    [0x04, 0x4b, 0xe0],
+    [0xa6, 0xb0, 0xb6],
+    [0xd5, 0xdb, 0xde],
+    [0xe8, 0xee, 0xf0],
+    [0xf7, 0xfd, 0xff],
+  ];
+  const shares = [0.63, 0.2, 0.08, 0.06, 0.03];
+  for (const sep of [0, 1]) {
+    const img = makeImage(400, 400);
+    const c = { x: 200.5, y: 200.5 };
+    const bounds = paintRing(img, c, 0, 150, shares, { sep, colors: PALE });
+    assert.ok(check(detectWedges(img, c, { r0: 0, r1: 150 }), bounds, shares) < 0.7, `sep ${sep}`);
+  }
+});
+
+test('detectWedges: a slice shaded slowly across its sweep stays one slice', () => {
+  // Red from 120 to 150 over 120° (a shaded pie), painted per pixel: no flat step, so no split.
+  const img = makeImage(400, 400);
+  const c = { x: 200.5, y: 200.5 };
+  const start = -Math.PI / 2;
+  fillWedge(img, c, 0, 150, start, start + TAU, [44, 160, 44]);
+  fillWedge(img, c, 0, 150, start, start + 120 * DEG, [120, 40, 40]);
+  for (let y = 0; y < 400; y++)
+    for (let x = 0; x < 400; x++) {
+      const i = (y * 400 + x) * 4;
+      if (img.data[i] !== 120) continue;
+      const t = (((Math.atan2(y + 0.5 - c.y, x + 0.5 - c.x) - start) % TAU) + TAU) % TAU;
+      img.data[i] = 120 + Math.round((t / (120 * DEG)) * 30);
+    }
+  const w = detectWedges(img, c, { r0: 0, r1: 150 });
+  assert.equal(w.length, 2, JSON.stringify(slicePercents(w)));
+});
+
+test('detectWedges: an exploded pie’s gaps are not slices; a white slice drawn with outlines is', () => {
+  // As pie-4: each slice moved 6 px out along its middle, leaving parallel-sided white gaps about 10 px wide.
+  const img = makeImage(500, 500);
+  const c = { x: 250.5, y: 250.5 };
+  const shares = [0.3, 0.25, 0.2, 0.15, 0.1];
+  let a = -Math.PI / 2;
+  shares.forEach((s, i) => {
+    const mid = a + (s * TAU) / 2;
+    fillWedge(img, { x: c.x + 6 * Math.cos(mid), y: c.y + 6 * Math.sin(mid) }, 0, 200, a, a + s * TAU, COLORS[i]);
+    a += s * TAU;
+  });
+  const w = detectWedges(img, c, { r0: 0, r1: 206 });
+  assert.equal(w.length, 5, JSON.stringify(slicePercents(w)));
+  const pct = slicePercents(w).sort((p, q) => q - p);
+  shares.forEach((s, i) => assert.ok(Math.abs(pct[i] - s * 100) < 0.6, `${pct}`));
+
+  // A white slice between dark outlines widens with the radius: it stays a slice.
+  const img2 = makeImage(500, 500);
+  const white: Rgb = [255, 255, 255];
+  const bounds = paintRing(img2, c, 0, 200, [0.4, 0.25, 0.35], {
+    sep: 1,
+    sepRgb: [60, 60, 60],
+    colors: [COLORS[0], white, COLORS[2]],
+  });
+  assert.ok(check(detectWedges(img2, c, { r0: 0, r1: 200 }), bounds, [0.4, 0.25, 0.35]) < 0.7);
+});
+
 test('detectWedges: one color all round is a single slice; slicePercents', () => {
   const img = makeImage(200, 200);
   fillWedge(img, { x: 100, y: 100 }, 0, 80, 0, TAU, [200, 30, 30]);

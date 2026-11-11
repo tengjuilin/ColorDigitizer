@@ -591,8 +591,10 @@ export function setupPolarTool(ws: Workspace) {
     const ring = polar.rings[0];
     if (polar.kind !== 'pie' || !c || !ring) return null;
     const r = Math.hypot(p.x - c.x, p.y - c.y);
-    if (Math.abs(r - ring.r1) <= tol) return 'outer';
-    if (ring.r0 > 0 && Math.abs(r - ring.r0) <= tol) return 'hole';
+    // A thin circle is hard to grab with a handle's band (a drag a few px off panned the image instead): 1.5×.
+    const band = 1.5 * tol;
+    if (Math.abs(r - ring.r1) <= band) return 'outer';
+    if (ring.r0 > 0 && Math.abs(r - ring.r0) <= band) return 'hole';
     return null;
   }
 

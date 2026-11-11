@@ -19,6 +19,12 @@ export interface Wedge {
 const SEP_DIST = 25;
 // A run needs this many samples (about px of arc) to be a slice rather than part of a boundary's blend.
 const MIN_RUN = 2;
+// A step inside a run (ΔE2000 between the means of STEP_W samples on each side, STEP_GAP samples from the step,
+// each within STEP_FLAT of its mean) that splits it: see detectWedges.
+const STEP_DE = 2.5;
+const STEP_W = 4;
+const STEP_GAP = 2;
+const STEP_FLAT = 1.2;
 
 interface Run {
   start: number;
@@ -47,11 +53,12 @@ const projection = (c: Rgb, a: Rgb, b: Rgb) => {
  * between 30% and 78% of the way out and each angle takes the per-channel median, so text printed inside a slice
  * (on one or two of the circles) does not split it. Runs of one color (ΔE2000 < tol, default 7, of the run's mean,
  * and of both neighbours) are slices; a run of page color or dark gray shorter than `maxSep` px of arc (default 4)
- * is a separator. Between two slices the boundary is the separator's middle (weighted by how far each sample is
- * off the blend of the two colors) or, when they touch, where the blend is half way. Same-colored runs with no
- * separator between them are one slice, and so are same-colored runs split by a label (the gap leaves the ring's
- * inner and outer edges in their color, where a separator line crosses the whole ring). Each slice ends where the
- * next begins, so the angles add up to 2π.
+ * is a separator, and so is a page-colored gap as wide at every radius (an exploded pie). A sharp step of a few ΔE
+ * between two flat stretches splits a run (pale neighbours). Between two slices the boundary is the separator's
+ * middle (weighted by how far each sample is off the blend of the two colors) or, when they touch, where the blend
+ * is half way. Runs of nearly one color with no separator between them are one slice, and so are same-colored runs
+ * split by a label (the gap leaves the ring's inner and outer edges in their color, where a separator line crosses
+ * the whole ring). Each slice ends where the next begins, so the angles add up to 2π.
  */
 export function detectWedges(
   img: PixelImage,
@@ -114,14 +121,74 @@ export function detectWedges(
     cur = { start: j, end: j, lab: lab[i], rgb: rgb[i], n: 1 };
     runs.push(cur);
   }
+  // A sharp small step inside a run is a boundary between two pale slices that the tolerance joined (pie-8's
+  // #d5dbde | #e8eef0 | #f7fdff, donut-8's #f5f5f5 | #dfdfdf: about 4 ΔE apart): STEP_W flat samples on each side,
+  // STEP_GAP samples of blend between, and their means at least STEP_DE apart. A gradient changes too slowly and
+  // noise is not flat, so neither splits. The two halves are `hard`: the same-color merge below keeps them apart.
+  const hard = new Map<Run, Run>();
+  const labMean = (from: number, to: number): Lab => {
+    const s = [0, 0, 0];
+    for (let j = from; j <= to; j++) for (let k = 0; k < 3; k++) s[k] += lab[at(s0 + j)][k];
+    return s.map((v) => v / (to - from + 1)) as Lab;
+  };
+  const flat = (from: number, to: number, m: Lab) => {
+    for (let j = from; j <= to; j++) if (deltaE2000(lab[at(s0 + j)], m) > STEP_FLAT) return false;
+    return true;
+  };
+  for (let k = 0; k < runs.length; k++) {
+    const r = runs[k];
+    let best = { j: -1, d: 0 };
+    for (let j = r.start + STEP_W + STEP_GAP; j <= r.end - STEP_W - STEP_GAP; j++) {
+      const lo = labMean(j - STEP_GAP - STEP_W + 1, j - STEP_GAP);
+      const hi = labMean(j + STEP_GAP, j + STEP_GAP + STEP_W - 1);
+      const d = deltaE2000(lo, hi);
+      if (d >= STEP_DE && d > best.d && flat(j - STEP_GAP - STEP_W + 1, j - STEP_GAP, lo)) {
+        if (flat(j + STEP_GAP, j + STEP_GAP + STEP_W - 1, hi)) best = { j, d };
+      } else if (best.j >= 0 && d < best.d) break; // past the step's peak: split there, the rest is scanned next
+    }
+    if (best.j < 0) continue;
+    const left: Run = { ...r, end: best.j - 1, n: best.j - r.start };
+    const right: Run = { ...r, start: best.j + 1, n: r.end - best.j };
+    left.lab = labMean(left.start, left.end);
+    right.lab = labMean(right.start, right.end);
+    runs.splice(k, 1, left, right);
+    hard.set(left, right);
+  }
   for (const r of runs) r.rgb = mean(s0 + r.start, s0 + r.end);
 
+  // Page along the circle of radius R both ways from angle t, px (up to `limit`).
+  const pageRun = (R: number, t: number, limit: number) => {
+    let len = 0;
+    for (const dir of [-1, 1])
+      for (let d = dir > 0 ? 0.5 : -0.5; Math.abs(d) < limit; d += dir) {
+        const u = t + d / R;
+        if (deltaE2000(rgbToLab(sampleRgb(img, center.x + R * Math.cos(u), center.y + R * Math.sin(u))), bgLab) >= tol)
+          break;
+        len++;
+      }
+    return len;
+  };
+  // An exploded pie's gap: its sides are parallel (each slice moved out along its middle), so it is as wide in px
+  // at 30%, 54% and 78% of the ring (each within 35% of their median), where a page-colored slice widens with the
+  // radius and a label is page on only some of the circles and not at the ring's edges (pie-4: 14 gaps 8–10 px wide were slices of 0.6–1.4%;
+  // donut-10's three-line white labels and pie-8's near-white 3% slice must not pass). Needs a thick ring.
+  const gapRadii = [0.3, 0.54, 0.78].map((f) => ring.r0 + f * thick);
+  const edgeRadii = [ring.r0 + 0.12 * thick, ring.r0 + 0.92 * thick];
+  const parallelGap = (r: Run) => {
+    if (gapRadii[2] / gapRadii[0] < 1.5) return false;
+    const t = ((s0 + (r.start + r.end) / 2) * TAU) / N;
+    const w = gapRadii.map((R) => pageRun(R, t, R * Math.PI));
+    const m = [...w].sort((a, b) => a - b)[1];
+    const parallel = m >= maxSep && w.every((x) => Math.abs(x - m) <= 0.35 * m);
+    // Edge to edge, as a gap runs: a label's letter gaps leave the ring's edges in the slice color.
+    return parallel && edgeRadii.every((R) => pageRun(R, t, 2 * m) > 0);
+  };
   const isSeparator = (r: Run) => {
     const lab0 = rgbToLab(r.rgb);
     const chroma = Math.hypot(lab0[1], lab0[2]);
     const pageLike = deltaE2000(lab0, bgLab) < tol;
     const dark = lab0[0] < 35 && chroma < 12;
-    return (pageLike || dark) && r.n * arc < maxSep;
+    return ((pageLike || dark) && r.n * arc < maxSep) || (pageLike && parallelGap(r));
   };
   let slices = runs.filter((r) => r.n >= MIN_RUN && !isSeparator(r));
   if (!slices.length) return [];
@@ -139,7 +206,7 @@ export function detectWedges(
   // "49.4%" in a donut): drop it, and glue its neighbours together below. Two slices of one color side by side
   // with a thin pale one between them would be read the same way; palettes rarely repeat that closely.
   const glued = new Set<Run>();
-  const sameLab = (a: Run, b: Run) => deltaE2000(rgbToLab(a.rgb), rgbToLab(b.rgb)) < tol;
+  const sameLab = (a: Run, b: Run) => deltaE2000(rgbToLab(a.rgb), rgbToLab(b.rgb)) < STEP_DE;
   for (let k = 0; slices.length > 2 && k < slices.length; ) {
     const a = slices[k];
     const b = slices[(k + 1) % slices.length];
@@ -147,7 +214,8 @@ export function detectWedges(
     const short = b.n * arc < Math.max(maxSep, 0.25 * thick);
     const textLike =
       segmentDistance(b.rgb, a.rgb, bg) <= SEP_DIST || segmentDistance(b.rgb, a.rgb, [0, 0, 0]) <= SEP_DIST;
-    if (short && textLike && sameLab(a, c) && !sameLab(a, b)) {
+    // b may be close to a's color when the step split above cut it off a (donut-10's three-line white label).
+    if (short && textLike && sameLab(a, c) && (!sameLab(a, b) || hard.get(a) === b || hard.get(b) === c)) {
       slices.splice((k + 1) % slices.length, 1);
       glued.add(a);
       continue;
@@ -158,7 +226,6 @@ export function detectWedges(
   // color both near the inner and near the outer edge. A separator line (or a page gap) runs edge to edge; a label
   // printed in the slice covers its middle and leaves the edges in the slice's color (donut-1's white "49%" and
   // pie-5's boxed "15%" split their slices before this check).
-  const edgeRadii = [ring.r0 + 0.12 * thick, ring.r0 + 0.92 * thick];
   const crosses = (a: Run, b: Run) => {
     const { from, to } = gapOf(a, b);
     const ref = rgbToLab(a.rgb);
@@ -172,7 +239,11 @@ export function detectWedges(
   for (let k = 0; slices.length > 1 && k < slices.length; ) {
     const a = slices[k];
     const b = slices[(k + 1) % slices.length];
-    if (sameLab(a, b) && (glued.has(a) || gapOf(a, b).far <= SEP_DIST || !crosses(a, b))) {
+    // Halves of one slice split by a blip have its color; pale neighbours a few ΔE apart with a thin separator
+    // between (pie-8's Email and Webchat) are two slices, unless glued around a label above.
+    const close = deltaE2000(rgbToLab(a.rgb), rgbToLab(b.rgb)) < STEP_DE;
+    const blip = close && (gapOf(a, b).far <= SEP_DIST || !crosses(a, b));
+    if (hard.get(a) !== b && sameLab(a, b) && (glued.has(a) || blip)) {
       if (k + 1 === slices.length) {
         // The last run and the first are one slice across s0: it starts before index 0 (gapOf and `at` unwrap it).
         slices = [{ start: a.start - N, end: b.end, lab: b.lab, rgb: b.rgb, n: a.n + b.n }, ...slices.slice(1, -1)];
