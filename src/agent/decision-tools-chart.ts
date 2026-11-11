@@ -160,11 +160,17 @@ export function createChartDecisionTools(
     })();
   }
   const LOCATES = ['locate_chart', 'locate_pie', 'locate_polar_plot'];
+  // The LLM's own box is for a redo, after the decision model found the wrong chart. Real Sonnet sent rough
+  // boxes on the first locates of real bar-20 (the plot areas 40% too wide) and Jev was never asked: a box is
+  // used only with panelId or for a chart that already has a panel of its name.
+  const boxAllowed = (args: ActionArgs | null) =>
+    !!args?.box &&
+    (!!args.panelId || app.project.panels.some((p) => p.tool === tool && p.name === args.name && finds.has(p.id)));
   function prefetch(calls: { name: string; args: ActionArgs | null }[]) {
     pending.clear();
     if (calls.some((c) => c.name === 'go_to_page' || c.name === 'select_panel')) return;
     const locates = calls.filter(
-      (c) => LOCATES.includes(c.name) && c.args && !c.args.box && typeof c.args.description === 'string',
+      (c) => LOCATES.includes(c.name) && c.args && !boxAllowed(c.args) && typeof c.args.description === 'string',
     );
     if (locates.length < 2) return;
     for (const c of locates) {
@@ -175,8 +181,10 @@ export function createChartDecisionTools(
       pending.set(keyOf(d), p);
     }
   }
-  async function locate(toolName: string, description: string, box: Box | undefined, notes: string[]) {
-    if (box) return { rough: clip(box), tight: clip(box) };
+  async function locate(toolName: string, args: { description: string; box?: Box }, notes: string[]) {
+    const { description, box } = args;
+    if (box && boxAllowed(args as unknown as ActionArgs)) return { rough: clip(box), tight: clip(box) };
+    if (box) notes.push('The box was not used: the decision model locates a chart first; give a box only to redo it.');
     const p = pending.get(keyOf(description));
     pending.delete(keyOf(description));
     const r = await (p || jevBoxes(toolName, description));
@@ -203,7 +211,8 @@ export function createChartDecisionTools(
 
   async function locateChart(args: { name: string; description: string; kind: string; panelId?: string; box?: Box }) {
     const notes: string[] = [];
-    const located = await locate('locate_chart', args.description, args.box, notes);
+    const ownBox = boxAllowed(args as unknown as ActionArgs);
+    const located = await locate('locate_chart', args, notes);
     const rough = located.rough;
     let tight = located.tight;
     const panel = await targetPanel(args.name, args.panelId);
@@ -223,7 +232,7 @@ export function createChartDecisionTools(
       y1: Math.min(a.y1, b.y1),
     });
     const fromTight = plotAreaOf(lines);
-    if (!args.box) {
+    if (!ownBox) {
       await new Promise((r) => setTimeout(r, 0));
       const [w, h] = [rough.x1 - rough.x0, rough.y1 - rough.y0];
       const frames = findAxisFrames(img(), { x0: 0, y0: 0, x1: size().W, y1: size().H }, { w: 0.35 * w, h: 0.35 * h });
@@ -949,7 +958,7 @@ export function createChartDecisionTools(
 
   async function locatePie(args: { name: string; description: string; panelId?: string; box?: Box }) {
     const notes: string[] = [];
-    const { tight, rough } = await locate('locate_pie', args.description, args.box, notes);
+    const { tight, rough } = await locate('locate_pie', args, notes);
     const panel = await targetPanel(args.name, args.panelId);
     await act('set_polar_kind', { panelId: panel.id, kind: 'pie' });
     const placed = await pieCircle(tight, rough);
@@ -996,7 +1005,7 @@ export function createChartDecisionTools(
 
   async function locatePolarPlot(args: { name: string; description: string; panelId?: string; box?: Box }) {
     const notes: string[] = [];
-    const { tight } = await locate('locate_polar_plot', args.description, args.box, notes);
+    const { tight } = await locate('locate_polar_plot', args, notes);
     const panel = await targetPanel(args.name, args.panelId);
     await act('set_polar_kind', { panelId: panel.id, kind: 'polar-scatter' });
     const c = centerOf(tight);

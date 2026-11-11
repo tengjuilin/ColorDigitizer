@@ -57,7 +57,7 @@ const panelId: JsonSchema = { type: 'string', description: 'Panel to act on. Def
 export const PLOT_DECISION_TOOLS: Record<string, ActionSpec> = {
   locate_chart: {
     description:
-      'Find a plot with the decision model, make its Plot panel, find its axis lines and tick marks, and return an image with the tick labels numbered per axis (x1, x2, … and y1, y2, …). With panelId, redoes that panel; with box (rough page box of the plot with its axes), the decision model is not asked.',
+      'Find a plot with the decision model, make its Plot panel, find its axis lines and tick marks, and return an image with the tick labels numbered per axis (x1, x2, … and y1, y2, …). With panelId, redoes that panel; with panelId and box (rough page box of the plot with its axes), the decision model is not asked.',
     args: {
       type: 'object',
       properties: {
@@ -66,7 +66,7 @@ export const PLOT_DECISION_TOOLS: Record<string, ActionSpec> = {
         kind: { enum: ['bar', 'scatter', 'line'] },
         panelId,
         box: boxSchema(
-          'Rough page box of the plot with its axes and tick labels, only when the decision model found the wrong chart.',
+          'Rough page box of the plot with its axes and tick labels, only with panelId, to redo a chart the decision model found wrongly.',
         ),
       },
       required: ['name', 'description', 'kind'],
@@ -162,14 +162,14 @@ export const PLOT_DECISION_TOOLS: Record<string, ActionSpec> = {
 export const POLAR_DECISION_TOOLS: Record<string, ActionSpec> = {
   locate_pie: {
     description:
-      'Find a pie or donut with the decision model, make its Polar panel, fit its circle and hole, detect the slices and return an image with the slices numbered from 12 o’clock clockwise. With panelId, redoes that panel; with box (rough page box of the pie), the decision model is not asked.',
+      'Find a pie or donut with the decision model, make its Polar panel, fit its circle and hole, detect the slices and return an image with the slices numbered from 12 o’clock clockwise. With panelId, redoes that panel; with panelId and box (rough page box of the pie), the decision model is not asked.',
     args: {
       type: 'object',
       properties: {
         name,
         description,
         panelId,
-        box: boxSchema('Rough page box of the pie, only when the decision model found the wrong chart.'),
+        box: boxSchema('Rough page box of the pie, only with panelId, to redo a pie the decision model found wrongly.'),
       },
       required: ['name', 'description'],
     },

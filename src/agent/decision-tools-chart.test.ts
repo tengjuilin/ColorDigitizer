@@ -91,3 +91,37 @@ test('decision tools: two locate_chart calls in a row fill two panels', async ()
     ['bar-grouped', 'box'],
   );
 });
+
+// Real Sonnet sent its own rough boxes on the first locates of real bar-20: they are ignored until a redo.
+test('decision tools: a box on the first locate_chart still asks the decision model', async () => {
+  const { img, truth } = loadChartFixture<{ charts: TruthChart[] }>('page-2');
+  const { ws, api, project } = fakeWorkspace(img, 'plot');
+  const frames = new Map<string, RenderedView['frame']>();
+  const jev = simulatedJev(truth.charts, { jitter: 0, seed: 1 }, frames);
+  let asked = 0;
+  const tools = createChartDecisionTools('plot', ws, api, {
+    renderView: fakeRenderView(img, frames, []),
+    decide: (body, opts) => (asked++, jev(body, opts)),
+    usage: newUsage(),
+    kinds: ['bar'],
+  });
+  const box = { x0: 0, y0: 0, x1: 300, y1: 300 };
+  const first = await tools.call('locate_chart', {
+    name: 'bar-grouped',
+    description: 'the chart "bar-grouped"',
+    kind: 'bar',
+    box,
+  });
+  assert.ok(first.ok && String(first.result).includes('box was not used'));
+  assert.ok(asked > 0);
+  const n = asked;
+  const panelId = project.panels[0].id;
+  await tools.call('locate_chart', {
+    name: 'bar-grouped',
+    description: 'the chart "bar-grouped"',
+    kind: 'bar',
+    box,
+    panelId,
+  });
+  assert.equal(asked, n);
+});
