@@ -115,10 +115,13 @@ export function createChartDecisionTools(
     if (panel.tool !== tool) throw new Error(`Panel ${panel.id} is not a ${tool === 'plot' ? 'Plot' : 'Polar'} panel.`);
     return panel;
   }
+  // A panel a locate already took counts as started, though it has no axis points yet: two locates in one
+  // turn filled the same panel.
   const started = (p: Panel) =>
-    tool === 'plot'
+    finds.has(p.id) ||
+    (tool === 'plot'
       ? p.plot.series.length + p.plot.points.length + p.plot.value.points.length + p.plot.x.points.length > 0
-      : !!p.polar.center;
+      : !!p.polar.center);
   // The panel to fill: the one named, the active one while it is empty and on this page, or a new one.
   async function targetPanel(name: string, panelId?: string) {
     if (panelId) await act('select_panel', { panelId });

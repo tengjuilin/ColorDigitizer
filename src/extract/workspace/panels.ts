@@ -10,8 +10,11 @@ import { createPanel } from '../project/project.ts';
 export function setupWorkspacePanels(w: WorkspaceContext): PanelsMembers {
   const { app } = w;
 
+  // A renamed panel is kept too: the agent names a chart's panel before its first axis point (decision mode's
+  // locate_chart), and a switch of tool or page in between dropped it as a placeholder.
   function isEmptyPanel(p: Panel) {
     return (
+      /^Panel \d+$/.test(p.name) &&
       !p.grid.corners &&
       !p.colorbar.start &&
       !p.colorbar.colormap &&

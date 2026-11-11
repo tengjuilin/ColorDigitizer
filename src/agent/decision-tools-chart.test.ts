@@ -5,7 +5,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { loadChartFixture } from '../core/chart/chart-fixtures.ts';
-import { runChart, type TruthChart, type TruthPie, type TruthPlot } from '../testing/chart-harness.ts';
+import {
+  fakeRenderView,
+  fakeWorkspace,
+  runChart,
+  simulatedJev,
+  type TruthChart,
+  type TruthPie,
+  type TruthPlot,
+} from '../testing/chart-harness.ts';
+import type { RenderedView } from '../types/index.ts';
+import { createChartDecisionTools } from './decision-tools-chart.ts';
+import { newUsage } from './run-messages.ts';
 
 const BARS = [
   'bar-simple',
@@ -58,3 +69,25 @@ for (const page of ['page-1', 'page-2', 'page-3', 'page-4']) {
     }
   });
 }
+
+// Two locates in one turn (real Sonnet on page-2 sent both at once): each chart gets its own panel, though the
+// first has no axis points yet.
+test('decision tools: two locate_chart calls in a row fill two panels', async () => {
+  const { img, truth } = loadChartFixture<{ charts: TruthChart[] }>('page-2');
+  const { ws, api, project } = fakeWorkspace(img, 'plot');
+  const frames = new Map<string, RenderedView['frame']>();
+  const tools = createChartDecisionTools('plot', ws, api, {
+    renderView: fakeRenderView(img, frames, []),
+    decide: simulatedJev(truth.charts, { jitter: 0, seed: 1 }, frames),
+    usage: newUsage(),
+    kinds: ['bar'],
+  });
+  for (const name of ['bar-grouped', 'box']) {
+    const r = await tools.call('locate_chart', { name, description: `the chart "${name}"`, kind: 'bar' });
+    assert.ok(r.ok, r.ok ? '' : r.error);
+  }
+  assert.deepEqual(
+    project.panels.map((p) => p.name),
+    ['bar-grouped', 'box'],
+  );
+});
