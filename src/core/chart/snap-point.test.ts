@@ -270,3 +270,44 @@ test('agreeing: the largest group within 0.4 px', () => {
   assert.equal(agreeing([10, 10.1, 10.2, 13, 15.5, 10.15])?.n, 4);
   assert.equal(agreeing([]), null);
 });
+
+test('a stacked bar: the end of a segment under a thin one, with blurred edges (real bar-16)', () => {
+  // Low [120.4, 200), Medium [113.6, 120.4), High [100.3, 113.6) on white, columns 50–149; each column
+  // blurred over 4 px, as an upscaled figure is.
+  const [W, H] = [200, 220];
+  const low: Rgb = [222, 160, 161];
+  const medium: Rgb = [224, 114, 114];
+  const high: Rgb = [206, 61, 62];
+  const at = (y: number): Rgb => {
+    const parts: [number, number, Rgb][] = [
+      [100.3, 113.6, high],
+      [113.6, 120.4, medium],
+      [120.4, 200, low],
+    ];
+    const c = [0, 0, 0];
+    let k = 0;
+    for (const [a, b, rgb] of parts) {
+      const f = Math.max(0, Math.min(y + 1, b) - Math.max(y, a));
+      for (let ch = 0; ch < 3; ch++) c[ch] += f * rgb[ch];
+      k += f;
+    }
+    return c.map((v) => v + (1 - k) * 255) as Rgb;
+  };
+  const sharp = Array.from({ length: H }, (_, y) => at(y));
+  const blurred = sharp.map((_, y) => {
+    const c = [0, 0, 0];
+    for (let j = -2; j <= 1; j++)
+      for (let ch = 0; ch < 3; ch++) c[ch] += sharp[Math.min(H - 1, Math.max(0, y + j))][ch] / 4;
+    return c;
+  });
+  const data = new Uint8ClampedArray(W * H * 4).fill(255);
+  for (let y = 0; y < H; y++)
+    for (let x = 50; x < 150; x++)
+      for (let ch = 0; ch < 3; ch++) data[(y * W + x) * 4 + ch] = Math.round(blurred[y][ch]);
+  const hit = snapChartPoint(
+    { width: W, height: H, data },
+    { x: 100, y: 116 },
+    { rgb: low, role: 'bar-end', valueDir: 'y', reach: 16, end: -1 },
+  );
+  assert.ok(hit && Math.abs(hit.point.y - 120.4) < 0.6, JSON.stringify(hit));
+});

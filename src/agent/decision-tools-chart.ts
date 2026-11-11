@@ -300,8 +300,9 @@ export function createChartDecisionTools(
     if (args.swatch !== false && find) {
       const { answers, frame } = await askRegion(grow(find.chart, 0.6, 40), chartQuestions.swatch(args.name));
       const present = answers.present?.noul as number | undefined;
-      if (answers.swatch?.box && !(Number.isFinite(present) && present! < 0.3)) {
-        const b = boxToPage(answers.swatch.box, frame);
+      const b = answers.swatch?.box ? boxToPage(answers.swatch.box, frame) : null;
+      // A box under 2 px across is the region's edge: the swatch lies outside the region asked about.
+      if (b && Math.min(b.x1 - b.x0, b.y1 - b.y0) >= 2 && !(Number.isFinite(present) && present! < 0.3)) {
         const r = Math.max(1, Math.min(6, Math.round(Math.min(b.x1 - b.x0, b.y1 - b.y0) / 3)));
         color = swatchColor(img(), centerOf(b), r);
         note = ` Swatch at ${boxText(b)}, color rgb(${color.join(', ')}).`;
@@ -313,6 +314,20 @@ export function createChartDecisionTools(
 
   // The fill color of an element from Jev's box: the middle of a box that holds the whole element, else (a thin
   // box around an edge, such as a box plot's quartile) the more colored side of it. Null for white (hollow).
+  // The color of a thin box that one fill covers (a stacked bar's thin segment, real bar-16), else null (a box
+  // around an edge line).
+  function thinFill(b: Box, dir: 'x' | 'y'): Rgb | null {
+    const c = centerOf(b);
+    const along = dir === 'y' ? b.y1 - b.y0 : b.x1 - b.x0;
+    if (along < 4) return null;
+    const at = (f: number) =>
+      sampleRgb(img(), dir === 'y' ? c.x : c.x + f * along, dir === 'y' ? c.y + f * along : c.y) as Rgb;
+    const [m, p0, p1] = [at(0), at(-0.3), at(0.3)];
+    const same = (u: Rgb, w: Rgb) => Math.max(...u.map((v, k) => Math.abs(v - w[k]))) < 30;
+    const sum = m[0] + m[1] + m[2];
+    return same(m, p0) && same(m, p1) && 765 - sum >= 60 && sum >= 90 ? (m.map(Math.round) as Rgb) : null;
+  }
+
   function fillOf(b: Box, dir: 'x' | 'y'): Rgb | null {
     const im = img();
     const along = dir === 'y' ? b.y1 - b.y0 : b.x1 - b.x0;
@@ -330,6 +345,7 @@ export function createChartDecisionTools(
     const fromWhite = (q: Rgb) => 765 - q[0] - q[1] - q[2];
     let col: Rgb;
     if (along >= 8 && along >= 0.25 * across) col = window(c, ra, Math.max(1, Math.round(along * 0.15)));
+    else if (thinFill(b, dir)) col = window(c, ra, Math.max(1, Math.round(along * 0.15)));
     else {
       const off = along / 2 + 4;
       const sides = [-1, 1].map((k) =>
@@ -357,9 +373,10 @@ export function createChartDecisionTools(
     if (role === 'line')
       return dir === 'y' ? { x: c.x + (b.x1 - b.x0) / 4, y: c.y } : { x: c.x, y: c.y + (b.y1 - b.y0) / 4 };
     if (role !== 'bar-end') return c;
-    // A thin box is already at the end (a quartile edge).
+    // A thin box is already at the end (a quartile edge), unless one fill covers it (a stacked bar's thin
+    // segment, real bar-16): its middle is as far from both ends.
     const along = dir === 'y' ? b.y1 - b.y0 : b.x1 - b.x0;
-    if (along < 0.25 * (dir === 'y' ? b.x1 - b.x0 : b.y1 - b.y0)) return c;
+    if (along < 0.25 * (dir === 'y' ? b.x1 - b.x0 : b.y1 - b.y0) && !thinFill(b, dir)) return c;
     const V = axisValue(panel.plot, 'value');
     if (dir === 'y') {
       // Up is larger unless the axis says otherwise; a bar below zero ends at its bottom.
@@ -483,8 +500,19 @@ export function createChartDecisionTools(
     const series = panel.plot.series.find((s) => s.id === args.seriesId)!;
     const dir = axisDir(panel.plot.value) ?? 'y';
     const fills = args.role === 'bar-end' ? boxes.map((b) => fillOf(b, dir)) : boxes.map(() => null);
-    const common = commonColor(fills);
     const off = (a: Rgb, b: Rgb) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+    // The legend's color stands when some boxes hold it: boxes of thin stacked segments (a few px, while Jev's
+    // boxes step by ~1% of the chart) are centered on the next segment as often as on their own (real bar-16).
+    const legend = series.rgb;
+    const held = legend ? fills.filter((f) => f && off(f, legend) <= 45).length : 0;
+    // Else the fill of the longest boxes: a thin box's middle may be the next segment's.
+    const lengths = boxes.map((b) => (dir === 'y' ? b.y1 - b.y0 : b.x1 - b.x0));
+    const longest = Math.max(...lengths);
+    const long = fills.filter((f, i) => f && lengths[i] >= 0.5 * longest);
+    const common =
+      legend && held >= Math.max(1, fills.length / 4)
+        ? legend
+        : (commonColor(long.length >= 1 && long.length < fills.length / 2 ? long : fills) ?? commonColor(fills));
     if (common && (!series.rgb || off(common, series.rgb) > 45))
       ws.commit((p) => setSeriesColor(p.plot, args.seriesId, common));
     const snapOn = ws.settings.agent.snap !== false;
@@ -510,6 +538,10 @@ export function createChartDecisionTools(
         const near = fillOf({ x0: q.x - 3, y0: q.y - 3, x1: q.x + 3, y1: q.y + 3 }, dir);
         if (near && colors.every((c) => !c || off(c, near) > 20)) colors.push(near);
       }
+      // The rough point on the box's edge gives the bar's end: the snapped end goes that way from the box middle.
+      const mid = centerOf(boxes[i]);
+      const lean = dir === 'y' ? p.y - mid.y : p.x - mid.x;
+      const end: 1 | -1 | undefined = args.role !== 'bar-end' || Math.abs(lean) < 1 ? undefined : lean > 0 ? 1 : -1;
       // A box a little off the bar's end leaves the rough point out of reach: try again reaching twice as far,
       // from off the bar's middle across, where an error bar line runs through it.
       const b = boxes[i];
@@ -524,7 +556,13 @@ export function createChartDecisionTools(
           : [[p, reach]];
       for (const c of colors)
         for (const [q, r] of tries) {
-          const hit = snapChartPoint(img(), q, { rgb: c, role: args.role as ChartPointRole, valueDir: dir, reach: r });
+          const hit = snapChartPoint(img(), q, {
+            rgb: c,
+            role: args.role as ChartPointRole,
+            valueDir: dir,
+            reach: r,
+            ...(end ? { end } : {}),
+          });
           if (hit) return { at: hit.point, ok: true };
         }
       return { at: p, ok: false };

@@ -20,6 +20,10 @@ export interface SnapOptions {
   valueDir: 'x' | 'y';
   /** How far from `p` the element may be, px. */
   reach: number;
+  /** A bar's end along the value direction in page pixels (−1: up or left), when known from the box around the
+   * bar: the end that way is taken rather than the nearer one (a stacked bar's thin segment is shorter than the
+   * rough point is off). */
+  end?: 1 | -1;
 }
 
 export interface SnapResult {
@@ -179,12 +183,12 @@ const fromRun = (v0: number, d: number, s: number) => (d > 0 ? v0 + s : v0 + 1 -
 
 // --- bar ends ---
 
-function barEnd(px: Px, pa: number, pv: number, rgb: Rgb | null, reach: number, bg: Rgb) {
+function barEnd(px: Px, pa: number, pv: number, rgb: Rgb | null, reach: number, bg: Rgb, end?: 1 | -1) {
   const hollow = !rgb || dE(rgb, bg) < PAGE_LIKE;
-  return hollow ? hollowBarEnd(px, pa, pv, reach, bg) : filledBarEnd(px, pa, pv, rgb, reach, bg);
+  return hollow ? hollowBarEnd(px, pa, pv, reach, bg) : filledBarEnd(px, pa, pv, rgb, reach, bg, end);
 }
 
-function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number, bg: Rgb) {
+function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number, bg: Rgb, end?: 1 | -1) {
   const pv = Math.floor(pvf);
   const is = (a: number, v: number) => {
     const c = px(a, v);
@@ -244,7 +248,8 @@ function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number, 
     .filter((x): x is { d: number; e: number } => x.e !== null)
     .map((x) => ({ ...x, at: x.d > 0 ? x.e : x.e + 1 }));
   if (!ends.length) return null;
-  const { d, e: e0 } = ends.reduce((b, x) => (Math.abs(x.at - pvf) < Math.abs(b.at - pvf) ? x : b));
+  const { d, e: e0 } =
+    ends.find((x) => x.d === end) ?? ends.reduce((b, x) => (Math.abs(x.at - pvf) < Math.abs(b.at - pvf) ? x : b));
   // An error cap or a mean line drawn across the end covers most of it: the fill beside the cover goes on to
   // the true end (real bar-14: a navy bar's lower cap 8 px inside its end, three dots on top). Those columns,
   // when a few go on for 2 more lines, measure the end alone.
@@ -274,12 +279,32 @@ function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number, 
       if (!c) break;
       // Past the limit only while still inside a dark stroke: a thick outline (real bar-2: 7 px upscaled, with
       // a 3 px blend inside it) must end on the page to be read as a stroke.
-      if (k > lim && mean(c) >= mean(run[0]) - 15) break;
+      // A stacked bar's next segment is darker too, but a fill, not a stroke: only gray or near-black counts.
+      if (k > lim && (mean(c) >= mean(run[0]) - 15 || (Math.max(...c) - Math.min(...c) > 40 && mean(c) >= 70))) break;
       run.push(c);
       // The page past the end closes the run: a cap a few px further would be a second edge.
       if (k > 0 && diff(c, bg) < 20 && dE(run[0], rgb) <= MATCH) break;
     }
     if (!run.length || dE(run[0], rgb) > MATCH) continue;
+    // The run ends after 3 like pixels of another colored fill (a stacked bar's next segment, real bar-16): read
+    // further, a thin segment and the one past it look like a blend of the two. Not when a dark gray stroke
+    // follows: then they are the blend inside a thick outline (real bar-2).
+    const colored = (c: Rgb) => Math.max(...c) - Math.min(...c) > 40 && dE(c, rgb) > 1.5 * MATCH;
+    for (let q = 1; q + 2 < run.length; q++) {
+      const [c0, c1, c2] = [run[q], run[q + 1], run[q + 2]];
+      if (!colored(c0) || diff(c0, c1) > 8 || diff(c0, c2) > 8) continue;
+      // A stroke: a dark gray one further on, or this one when something lighter follows (a thick outline in a
+      // darker shade of the fill, real bar-2 and bar-21).
+      const stroke = run
+        .slice(q + 3)
+        .some(
+          (c) =>
+            (Math.max(...c) - Math.min(...c) <= 40 && mean(c) < mean(run[0]) - 40) ||
+            (mean(c0) < mean(run[0]) - 15 && mean(c) > mean(c0) + 10),
+        );
+      if (!stroke) run.length = q + 3;
+      break;
+    }
     const s = runStroke(run);
     if (s !== null) {
       est.push(fromRun(v0, d, s.at));
@@ -795,7 +820,7 @@ export function snapChartPoint(img: PixelImage, p: Point, opts: SnapOptions): Sn
   if (role === 'marker') {
     const m = marker(img, p, rgb, reach, bg);
     found = m && (valueDir === 'y' ? { a: m.x, v: m.y, why: m.why } : { a: m.y, v: m.x, why: m.why });
-  } else if (role === 'bar-end') found = barEnd(px, pa, pv0, rgb, reach, bg);
+  } else if (role === 'bar-end') found = barEnd(px, pa, pv0, rgb, reach, bg, opts.end);
   else if (role === 'error-end') found = errorEnd(px, pa, pv0, rgb, reach, bg);
   else found = lineAcross(px, pa, pv, rgb, reach, bg);
   if (!found) return null;
