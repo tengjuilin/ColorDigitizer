@@ -87,18 +87,24 @@ export function findBars(
   const at = (a: number, v: number) => (dir === 'y' ? px(img, a, v) : px(img, v, a));
   const [a0, a1] = dir === 'y' ? [area.x0, area.x1] : [area.y0, area.y1];
   const [v0, v1] = dir === 'y' ? [area.y0, area.y1] : [area.x0, area.x1];
-  // The plot area's own fill (real bar-8: a pale yellow box inside a white page): the most common color on a
-  // line near the far end from the baseline, which few bars reach, when it holds 30% of that line.
-  const far = signs.includes(-1) ? v0 + 0.05 * (v1 - v0) : v1 - 0.05 * (v1 - v0);
-  const bins = new Map<string, Rgb[]>();
-  let total = 0;
-  for (let a = Math.ceil(a0 + inset); a < Math.floor(a1 - inset); a++, total++) {
-    const c = at(a + 0.5, far);
-    const key = c.map((u) => u >> 4).join();
-    bins.set(key, [...(bins.get(key) ?? []), c]);
-  }
-  const common = [...bins.values()].sort((p, q) => q.length - p.length)[0];
-  const fill = common && common.length >= 0.3 * total ? median(common) : null;
+  // The plot area's own fill (real bar-8: a pale yellow box inside a white page): the most common color on
+  // lines 5% and 15% of the way from the far end from the baseline, which few bars reach, when it holds 30% of
+  // each line and both agree. Bars reaching nearly the top (real bar-16) make each line's most common color a
+  // different bar's, so the border's color stands.
+  const rowMode = (f: number) => {
+    const far = signs.includes(-1) ? v0 + f * (v1 - v0) : v1 - f * (v1 - v0);
+    const bins = new Map<string, Rgb[]>();
+    let total = 0;
+    for (let a = Math.ceil(a0 + inset); a < Math.floor(a1 - inset); a++, total++) {
+      const c = at(a + 0.5, far);
+      const key = c.map((u) => u >> 4).join();
+      bins.set(key, [...(bins.get(key) ?? []), c]);
+    }
+    const common = [...bins.values()].sort((p, q) => q.length - p.length)[0];
+    return common && common.length >= 0.3 * total ? median(common) : null;
+  };
+  const [m5, m15] = [rowMode(0.05), rowMode(0.15)];
+  const fill = m5 && m15 && dE(m5, m15) < PAGE ? m5 : null;
   const pageColor = fill ?? bg;
   const page = (c: Rgb) => dE(c, pageColor) < PAGE;
   // (2% off: a baseline estimate 1 px low put a 1% line on the axis line's edge, real bar-14)
