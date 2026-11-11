@@ -6,7 +6,7 @@
 import type { AxisSide, Box, PixelImage, Point, Rgb } from '../../types/index.ts';
 import { background, clamp, INK, NEUTRAL, STRONG } from '../locate/helpers.ts';
 import { type AxisTickMark, findAxisTickMarks, framed, strokes } from './axis-lines.ts';
-import { agreeing, runEdge } from './snap-point.ts';
+import { agreeing, runStroke } from './snap-point.ts';
 
 /** An axis line in chart coordinates: `at` is its middle across, from..to its extent along, width across. */
 export interface FoundAxisLine {
@@ -32,7 +32,7 @@ const outwardSign = (side: AxisSide) => (side === 'bottom' || side === 'right' ?
 // An axis line covers at least this share of the box's side (the box may be ~5% off; a broken axis leaves a
 // gap; the longest bar of a horizontal bar chart reached 69%).
 const MIN_COVER = 0.75;
-// Thickest axis line, px.
+// Thickest axis line, px, on an image up to 2000 px; more on larger ones (real bar-20: 15 px at 4162 px).
 const MAX_WIDTH = 8;
 
 /**
@@ -58,6 +58,7 @@ export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSid
     clamp(Math.ceil(box.y1 + pad), by0 + 1, img.height),
   );
   const S = strokes(img, bg);
+  const maxW = Math.max(MAX_WIDTH, Math.ceil(Math.max(img.width, img.height) / 250));
   const out: Partial<Record<AxisSide, FoundAxisLine>> = {};
   for (const side of SIDES) {
     const horizontal = isHorizontal(side);
@@ -75,11 +76,10 @@ export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSid
       const i = (clamp(y, 0, img.height - 1) * img.width + clamp(x, 0, img.width - 1)) * 4;
       return (img.data[i] + img.data[i + 1] + img.data[i + 2]) / 3;
     });
-    const lighter = (u: number, a: number, dir: number) => {
+    const lighter = (u: number, a: number, dir: number, reach = maxW + 1) => {
       const d = darkness(u, a) - STRONG;
       const b = bright(u, a) + STRONG;
-      for (let k = 1; k <= MAX_WIDTH + 1; k++)
-        if (darkness(u, a + dir * k) <= d || bright(u, a + dir * k) >= b) return true;
+      for (let k = 1; k <= reach; k++) if (darkness(u, a + dir * k) <= d || bright(u, a + dir * k) >= b) return true;
       return false;
     };
     // Dark against the page, or gray or near-black (navy axes: real bar-3, bar-21) and darker than both sides by
@@ -99,15 +99,23 @@ export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSid
     const onLine = (u: number, a: number) =>
       (S.dark(...((horizontal ? [u, a] : [a, u]) as [number, number])) || gray(u, a) === 1) &&
       (lighter(u, a, -1) || lighter(u, a, 1));
+    const inner = -outwardSign(side);
+    // A tick mark ends within this (findAxisTickMarks): a darker page beside a white plot area does not.
+    const markLen = Math.max(12, Math.round(0.08 * L)) + maxW + 1;
     const cover = (a: number) => {
       let n = 0;
       let k = 0;
       for (let u = u0; u <= u1; u++) {
-        n += stroke(u, a) ? 1 : 0;
-        k += onLine(u, a) ? 1 : 0;
+        if (stroke(u, a)) n++;
+        else if (onLine(u, a)) {
+          // Page on the plot's side: an outward tick mark (real bar-20's right panel, ticks on over half the
+          // axis). Page only outside: an inward mark, or a bar's fill against its side.
+          if (lighter(u, a, inner) && lighter(u, a, -inner, markLen)) n++;
+          else k++;
+        }
       }
-      // Marks count only up to a fifth of the stroke: a bar's side with its fill on one side is not a line.
-      return n + Math.min(k - n, 0.25 * n);
+      // Those count only up to a quarter of the rest: a bar's side with its fill on one side is not a line.
+      return n + Math.min(k, 0.25 * n);
     };
     const covers: [number, number][] = [];
     for (let a = Math.round(edge - band); a <= Math.round(edge + band); a++) covers.push([a, cover(a)]);
@@ -119,11 +127,11 @@ export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSid
     let [best, bestCover] = [-1, 0];
     for (const [a, c] of covers) if (c >= 0.9 * most && (best < 0 || (a - best) * out0 > 0)) [best, bestCover] = [a, c];
     // Its column of most cover (a line 2–3 px wide covers its neighbours nearly as much).
-    for (const [a, c] of covers) if (Math.abs(a - best) <= MAX_WIDTH && c > bestCover) [best, bestCover] = [a, c];
+    for (const [a, c] of covers) if (Math.abs(a - best) <= maxW && c > bestCover) [best, bestCover] = [a, c];
     let lo = best;
     let hi = best;
-    while (hi - lo < MAX_WIDTH && cover(lo - 1) >= 0.5 * bestCover) lo--;
-    while (hi - lo < MAX_WIDTH && cover(hi + 1) >= 0.5 * bestCover) hi++;
+    while (hi - lo < maxW && cover(lo - 1) >= 0.5 * bestCover) lo--;
+    while (hi - lo < maxW && cover(hi + 1) >= 0.5 * bestCover) hi++;
     // Along the line: the runs of stroke on its middle line (gaps of 2 px bridged) longer than 8% of the side;
     // shorter runs are text touching the line's ends (a tick label beside the corner).
     const mid = Math.round((lo + hi) / 2);
@@ -148,13 +156,16 @@ export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSid
       return [img.data[i], img.data[i + 1], img.data[i + 2]];
     };
     const mids: number[] = [];
+    const edges: number[] = [];
     for (let u = r0; u <= r1; u += Math.max(1, Math.floor((r1 - r0) / 300))) {
       const run: Rgb[] = [];
       for (let a = lo - 3; a <= hi + 3; a++) run.push(px(u, a));
-      const s = runEdge(run);
-      if (s !== null) mids.push(lo - 3 + s);
+      const s = runStroke(run);
+      if (s !== null) (s.width > 0 ? mids : edges).push(lo - 3 + s.at);
     }
-    const at = agreeing(mids)?.value ?? (lo + hi + 1) / 2;
+    // Lines where it reads as a stroke between page on both sides: on a line through a tick mark the run starts
+    // in ink and reads one edge (real bar-20's log axis, marks on most lines).
+    const at = agreeing(mids.length >= 5 ? mids : [...mids, ...edges])?.value ?? (lo + hi + 1) / 2;
     out[side] = { side, at, from: r0, to: r1 + 1, width: hi - lo + 1 };
   }
   return out;
@@ -224,12 +235,14 @@ export function findAxisTickLabels(img: PixelImage, line: FoundAxisLine, marks: 
   // First pixel past the line's outer edge.
   const outer = out > 0 ? Math.ceil(line.at + line.width / 2) : Math.floor(line.at - line.width / 2) - 1;
   const depth = horizontal ? 70 : 140;
+  // Longest tick mark skipped: more on large images (real bar-20: 31 px at 4162 px).
+  const maxMark = Math.max(20, Math.ceil(Math.max(img.width, img.height) / 130));
   return majors.map((pos) => {
     const at: Point = horizontal ? { x: pos, y: line.at } : { x: line.at, y: pos };
     // Past the tick mark itself (it may point inward: then nothing to skip).
     const um = Math.floor(pos);
     let a = outer;
-    for (let k = 0; k < 20; k++) {
+    for (let k = 0; k < maxMark; k++) {
       const hit = [-1, 0, 1].some((du) => S.dark(...toXY(um + du, a)));
       if (!hit) break;
       a += out;

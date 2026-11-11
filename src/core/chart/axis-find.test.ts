@@ -132,3 +132,40 @@ test('findAxisLines: nothing on a blank page', () => {
   const { img } = loadChartFixture('bar-simple');
   assert.deepEqual(findAxisLines(img, { x0: 300, y0: 60, x1: 340, y1: 100 }), {});
 });
+
+test('a thick log axis on a large image: dense outward marks, touching majors and minors (real bar-20)', () => {
+  // 3800 × 1400 white (axis lines up to 16 px); left axis x 400–414 (15 px) from y 200 to 1200, bottom axis y 1200–1214; log decades
+  // every 200 px, majors 31 px long and 13 px thick, minors 16 px long and 6 px thick, all pointing left.
+  const [W, H] = [3800, 1400];
+  const data = new Uint8ClampedArray(W * H * 4).fill(255);
+  const black = (x0: number, y0: number, x1: number, y1: number) => {
+    for (let y = Math.max(0, Math.round(y0)); y < Math.min(H, Math.round(y1)); y++)
+      for (let x = Math.max(0, Math.round(x0)); x < Math.min(W, Math.round(x1)); x++)
+        data.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 3);
+  };
+  black(400, 200, 415, 1215);
+  black(400, 1200, 1000, 1215);
+  const majors = [1200, 1000, 800, 600, 400, 200];
+  for (const m of majors) {
+    black(369, m - 6, 400, m + 7);
+    if (m === 200) continue;
+    for (let k = 2; k <= 9; k++) {
+      const y = m - 200 * Math.log10(k);
+      black(384, y - 3, 400, y + 3);
+    }
+  }
+  const lines = findAxisLines(img(), { x0: 405, y0: 205, x1: 990, y1: 1205 });
+  function img() {
+    return { width: W, height: H, data };
+  }
+  const left = lines.left;
+  assert.ok(left && Math.abs(left.at - 407.5) < 0.6, JSON.stringify(left));
+  const found = axisTicks(img(), left)
+    .marks.filter((m) => m.major)
+    .map((m) => m.pos);
+  for (const m of majors.slice(0, 5))
+    assert.ok(
+      found.some((p) => Math.abs(p - (m + 0.5)) < 0.6),
+      `${m}: ${found}`,
+    );
+});

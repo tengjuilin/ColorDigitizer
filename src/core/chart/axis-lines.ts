@@ -21,8 +21,10 @@ export interface AxisTickMark {
   major: boolean;
 }
 
-// Thickest axis line, px: a 1.5 pt line at 4 px/pt (a page rendered at twice the heatmap scale) is 6.
+// Thickest axis line, px: a 1.5 pt line at 4 px/pt (a page rendered at twice the heatmap scale) is 6. More on
+// images over 2000 px (real bar-20: 15 px at 4162 px).
 const MAX_LINE = 8;
+const maxLine = (img: PixelImage) => Math.max(MAX_LINE, Math.ceil(Math.max(img.width, img.height) / 250));
 // Nearest tick marks of a length class closer than this share of their usual spacing are not tick marks (the
 // strokes of text touching the line); log minor ticks come no closer than 0.58 of their median spacing.
 const CROWDED = 0.3;
@@ -98,8 +100,15 @@ function lineExtent(img: PixelImage, line: AxisLine, reach: number) {
   let lo = mid;
   let hi = mid;
   if (share(mid) >= 0.5) {
-    while (hi - lo < MAX_LINE && share(lo - 1) >= 0.5) lo--;
-    while (hi - lo < MAX_LINE && share(hi + 1) >= 0.5) hi++;
+    // One pixel at a time on the side with more stroke, and not into dense tick marks (a log axis: they cover
+    // over half its columns, real bar-20).
+    const need = Math.max(0.5, 0.8 * share(mid));
+    while (hi - lo < maxLine(img)) {
+      const [l, h] = [share(lo - 1), share(hi + 1)];
+      if (Math.max(l, h) < need) break;
+      if (h > l) hi++;
+      else lo--;
+    }
   }
   return { S, bg, lo, hi, u0, u1, horizontal };
 }
@@ -155,6 +164,15 @@ export function findAxisTickMarks(img: PixelImage, line: AxisLine): { marks: Axi
       if (lens[i] === 0 || (lens[i] > 0 && lens[i] < 2)) continue;
       let j = i;
       while (j + 1 < lens.length && (lens[j + 1] >= 2 || lens[j + 1] === -1)) j++;
+      // Marks that touch (a log axis' major and the minor next to it, real bar-20) part where the length steps
+      // by 30% and stays: a mark's anti-aliased ends taper a pixel at a time.
+      for (let k = i; k + 2 <= j; k++) {
+        const [p, q, r] = [lens[k], lens[k + 1], lens[k + 2]];
+        if (p >= 2 && q >= 2 && r >= 2 && Math.max(p, q) / Math.min(p, q) >= 1.3 && Math.abs(q - r) <= 1) {
+          j = k;
+          break;
+        }
+      }
       const run = lens.slice(i, j + 1);
       const length = Math.max(...run);
       // A tick mark leaves the line on at least one side of it (the // marks of a break stand in a gap of
