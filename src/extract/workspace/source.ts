@@ -32,6 +32,7 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
       w.toast(`Unsupported file type: ${file.name}`, true);
       return;
     }
+    w.toast(''); // a message about the previous figure no longer applies
     try {
       if (kind === 'zip') {
         await openProjectZip(file);

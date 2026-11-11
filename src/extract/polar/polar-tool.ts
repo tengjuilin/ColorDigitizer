@@ -498,6 +498,13 @@ export function setupPolarTool(ws: Workspace) {
       else {
         const hole = ws.activePanel().polar.rings[0]?.r0 ?? 0;
         setCircle(c, r, hole < r ? hole : 0);
+        // Say so: a circle around the clicks looks plausible but is wrong when they missed (testers took it as
+        // found). Alt asked for exactly this, so no message then.
+        if (pie && !e?.altKey)
+          ws.toast(
+            'No circle passes through that edge click; the circle is set from your clicks. Drag the center or the circle to fit.',
+            true,
+          );
       }
       ws.setMode(null);
       return true;
@@ -566,6 +573,9 @@ export function setupPolarTool(ws: Workspace) {
     return sliceAtAngle(polar.slices, angleOf(c, p)) ?? null;
   }
 
+  // Cursor distance minus the grabbed circle's radius at the press (hitTest), kept through its drag.
+  let grabOffset = 0;
+
   function hitTest(p: Point, tol: number): Handle | null {
     const type = app.mode?.type;
     if (type && type !== 'polarPoint' && type !== 'boundary') return null;
@@ -580,7 +590,13 @@ export function setupPolarTool(ws: Workspace) {
     const edge = edgeAt(polar, p, tol);
     if (edge) return { kind: 'sliceEdge', id: edge.id };
     const circle = pieCircleAt(polar, p, tol);
-    if (circle) return { kind: 'pieCircle', which: circle };
+    if (circle) {
+      // The press is the last hit test before a drag: keep the cursor's distance off the circle, so the circle
+      // moves with the drag instead of jumping onto the cursor (a grab 8 px off jumped by 8 px).
+      const ring = polar.rings[0];
+      if (ring) grabOffset = Math.hypot(p.x - c.x, p.y - c.y) - (circle === 'outer' ? ring.r1 : ring.r0);
+      return { kind: 'pieCircle', which: circle };
+    }
     const q = pointAt(polar, p, tol);
     return q ? { kind: 'polarPoint', id: q.id } : null;
   }
@@ -603,7 +619,7 @@ export function setupPolarTool(ws: Workspace) {
     if (handle.kind === 'polarCenter') polar.center = { x: p.x, y: p.y };
     else if (handle.kind === 'pieCircle') {
       const c = polar.center;
-      if (c) setPieRadius(polar, handle.which, Math.hypot(p.x - c.x, p.y - c.y));
+      if (c) setPieRadius(polar, handle.which, Math.hypot(p.x - c.x, p.y - c.y) - grabOffset);
     } else if (handle.kind === 'polarTick') {
       const list = handle.which === 'radial' ? polar.radial.ticks : polar.angleTicks;
       const k = list.find((x) => x.id === handle.id);

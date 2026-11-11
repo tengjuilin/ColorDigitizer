@@ -83,7 +83,7 @@ test('a slice holds its start edge, not its end edge, also across 0', () => {
 });
 
 test('removing boundaries merges the two slices, keeping the first one, down to none', () => {
-  let s = build([0, 90, 200]);
+  let s = build([0, 90, 200]).map((x) => ({ ...x, rgb: [Math.round(x.a0 / DEG), 0, 0] as Rgb }));
   const first = s.find((x) => Math.round(x.a0 / DEG) === 200)!;
   s = removeBoundary(s, 1 * DEG, colorFor); // nearest boundary 0: 200..360 and 0..90 merge across 0
   assertTiles(s);
@@ -91,6 +91,11 @@ test('removing boundaries merges the two slices, keeping the first one, down to 
   const merged = s.find((x) => x.id === first.id)!;
   near(merged.a0, 200 * DEG);
   near(merged.a1 - merged.a0, 250 * DEG);
+  // The larger part (0..90 is smaller than 200..360) gives the color.
+  assert.deepEqual(merged.rgb, first.rgb);
+  // 300..360 merges with the larger 0..90 after it: 0..90's color.
+  const t = build([0, 90, 300]).map((x) => ({ ...x, rgb: [Math.round(x.a0 / DEG), 0, 0] as Rgb }));
+  assert.deepEqual(removeBoundary(t, 1 * DEG, colorFor).find((x) => Math.round(x.a0 / DEG) === 300)!.rgb, [0, 0, 0]);
   s = removeBoundary(s, 95 * DEG, colorFor);
   assert.equal(s.length, 1);
   near(s[0].a1 - s[0].a0, TAU);

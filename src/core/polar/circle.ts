@@ -275,11 +275,11 @@ export function refineCircle(
 /**
  * A pie's or donut's circle from a rough center click and a click on its edge, for when refineCircle from the
  * center alone fails (text in a donut's hole stops its first look for the radius; a click a third of the radius off
- * takes in legends and titles). The edge click is on the circle, so seeds around the click (out to 35% of the
+ * takes in legends and titles). The edge click is on the circle, so seeds around the click (out to 50% of the
  * radius, each with its distance to the edge click as the radius) are fitted, each fit refitted from its own
  * center until it settles, and a fit counts only when it is clean, passes through the edge click and keeps its
- * center within 45% of the radius of the center click. The first that counts wins (seeds nearest the click
- * first); null when none counts.
+ * center within 60% of the radius of the center click (testers' "a third off" clicks were 40–50% off). The first
+ * that counts wins (seeds nearest the click first); null when none counts.
  */
 export function circleFromEdge(
   img: PixelImage,
@@ -289,11 +289,14 @@ export function circleFromEdge(
   const r0 = Math.hypot(edge.x - click.x, edge.y - click.y);
   if (!(r0 > 2)) return null;
   const seeds: Point[] = [click];
-  for (const f of [0.18, 0.35])
+  for (const f of [0.18, 0.35, 0.5])
     for (let k = 0; k < 8; k++) {
       const a = (k * Math.PI) / 4;
       seeds.push({ x: click.x + f * r0 * Math.cos(a), y: click.y + f * r0 * Math.sin(a) });
     }
+  // A center click between the middle and the edge click makes r0 short: look further along the same line.
+  const u = { x: (click.x - edge.x) / r0, y: (click.y - edge.y) / r0 };
+  for (const f of [1.3, 1.7, 2.2]) seeds.push({ x: edge.x + f * r0 * u.x, y: edge.y + f * r0 * u.y });
   for (const s of seeds) {
     let fit = refineCircle(img, { center: s, r: Math.hypot(edge.x - s.x, edge.y - s.y) });
     for (let k = 0; k < 2 && fit; k++) {
@@ -304,10 +307,11 @@ export function circleFromEdge(
       if (moved < 0.5) break;
     }
     if (!fit) continue;
-    const clean = fit.residual <= Math.max(1.5, 0.02 * fit.r);
+    // Stricter than a center snap: with seeds this far out, a loose fit (pie-13: 5.9 px on r 333) can hang on labels.
+    const clean = fit.residual <= Math.max(1.5, 0.008 * fit.r);
     const onEdge =
       Math.abs(Math.hypot(edge.x - fit.center.x, edge.y - fit.center.y) - fit.r) <= Math.max(4, 0.05 * fit.r);
-    const near = Math.hypot(click.x - fit.center.x, click.y - fit.center.y) <= 0.45 * fit.r;
+    const near = Math.hypot(click.x - fit.center.x, click.y - fit.center.y) <= 0.6 * fit.r;
     // Clean, through the edge click and near the center click pins one circle: the other seeds would only find
     // it again (each fit costs ~10–20 ms).
     if (clean && onEdge && near) return fit;

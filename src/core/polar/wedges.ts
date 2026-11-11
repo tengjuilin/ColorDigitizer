@@ -48,6 +48,20 @@ const projection = (c: Rgb, a: Rgb, b: Rgb) => {
   return len2 ? ((c[0] - a[0]) * ab[0] + (c[1] - a[1]) * ab[1] + (c[2] - a[2]) * ab[2]) / len2 : 0.5;
 };
 
+// RGB distance from c to the nearest blend of the colors in `pts` (their convex hull, on a 0.05 weight grid).
+function hullDistance(c: Rgb, pts: Rgb[]): number {
+  let best = Infinity;
+  const [p, q, r, s] = pts;
+  for (let i = 0; i <= 20; i++)
+    for (let j = 0; i + j <= 20; j++)
+      for (let k = 0; i + j + k <= 20; k++) {
+        const w = [i / 20, j / 20, k / 20, (20 - i - j - k) / 20];
+        const m = [0, 1, 2].map((ch) => w[0] * p[ch] + w[1] * q[ch] + w[2] * r[ch] + w[3] * s[ch]);
+        best = Math.min(best, Math.hypot(c[0] - m[0], c[1] - m[1], c[2] - m[2]));
+      }
+  return best;
+}
+
 /**
  * The slices of one ring (r0 = 0 for a pie) around `center`. The ring is sampled every ~1 px of arc on five circles
  * between 30% and 78% of the way out and each angle takes the per-channel median, so text printed inside a slice
@@ -80,13 +94,16 @@ export function detectWedges(
   const rgb: Rgb[] = [];
   const lab: Lab[] = [];
   const vals = radii.map(() => [0, 0, 0]);
-  for (let i = 0; i < N; i++) {
-    const a = (i * TAU) / N;
+  // Per-channel median of the circles at page angle a.
+  const medianAt = (a: number): Rgb => {
     radii.forEach((r, k) => (vals[k] = sampleRgb(img, center.x + r * Math.cos(a), center.y + r * Math.sin(a))));
-    const c: Rgb = [0, 1, 2].map((ch) => {
+    return [0, 1, 2].map((ch) => {
       const v = vals.map((x) => x[ch]).sort((p, q) => p - q);
       return v[v.length >> 1];
     }) as Rgb;
+  };
+  for (let i = 0; i < N; i++) {
+    const c = medianAt((i * TAU) / N);
     rgb.push(c);
     lab.push(rgbToLab(c));
   }
@@ -156,22 +173,24 @@ export function detectWedges(
   }
   for (const r of runs) r.rgb = mean(s0 + r.start, s0 + r.end);
 
-  // Page along the circle of radius R both ways from angle t, px (up to `limit`).
-  const pageRun = (R: number, t: number, limit: number) => {
+  // Pixels of color `ref` (within tol) along the circle of radius R both ways from angle t, px (up to `limit`).
+  const colorRun = (R: number, t: number, limit: number, ref: Lab) => {
     let len = 0;
     for (const dir of [-1, 1])
       for (let d = dir > 0 ? 0.5 : -0.5; Math.abs(d) < limit; d += dir) {
         const u = t + d / R;
-        if (deltaE2000(rgbToLab(sampleRgb(img, center.x + R * Math.cos(u), center.y + R * Math.sin(u))), bgLab) >= tol)
+        if (deltaE2000(rgbToLab(sampleRgb(img, center.x + R * Math.cos(u), center.y + R * Math.sin(u))), ref) >= tol)
           break;
         len++;
       }
     return len;
   };
+  const pageRun = (R: number, t: number, limit: number) => colorRun(R, t, limit, bgLab);
   // An exploded pie's gap: its sides are parallel (each slice moved out along its middle), so it is as wide in px
   // at 30%, 54% and 78% of the ring (each within 35% of their median), where a page-colored slice widens with the
-  // radius and a label is page on only some of the circles and not at the ring's edges (pie-4: 14 gaps 8–10 px wide were slices of 0.6–1.4%;
-  // donut-10's three-line white labels and pie-8's near-white 3% slice must not pass). Needs a thick ring.
+  // radius and a label is page on only some of the circles and not at the ring's edges (pie-4: 14 gaps 8–10 px
+  // wide were slices of 0.6–1.4%; donut-10's three-line white labels and pie-8's near-white 3% slice must not
+  // pass). Needs a thick ring.
   const gapRadii = [0.3, 0.54, 0.78].map((f) => ring.r0 + f * thick);
   const edgeRadii = [ring.r0 + 0.12 * thick, ring.r0 + 0.92 * thick];
   const parallelGap = (r: Run) => {
@@ -183,15 +202,70 @@ export function detectWedges(
     // Edge to edge, as a gap runs: a label's letter gaps leave the ring's edges in the slice color.
     return parallel && edgeRadii.every((R) => pageRun(R, t, 2 * m) > 0);
   };
+  // A short dark or page-colored run that widens with the radius is a narrow slice, not a separator line (pie-13's
+  // black and #333333 wedges, ~1–2° each, read 4 px wide at the middle circle; a line is as wide everywhere).
+  const widens = (r: Run) => {
+    if (gapRadii[2] / gapRadii[0] < 1.5) return false;
+    const t = ((s0 + (r.start + r.end) / 2) * TAU) / N;
+    const ref = rgbToLab(r.rgb);
+    const w0 = colorRun(gapRadii[0], t, 4 * maxSep, ref);
+    const w2 = colorRun(gapRadii[2], t, 8 * maxSep, ref);
+    return w2 >= maxSep && w2 >= 1.6 * w0;
+  };
   const isSeparator = (r: Run) => {
     const lab0 = rgbToLab(r.rgb);
     const chroma = Math.hypot(lab0[1], lab0[2]);
     const pageLike = deltaE2000(lab0, bgLab) < tol;
     const dark = lab0[0] < 35 && chroma < 12;
-    return ((pageLike || dark) && r.n * arc < maxSep) || (pageLike && parallelGap(r));
+    return ((pageLike || dark) && r.n * arc < maxSep && !widens(r)) || (pageLike && parallelGap(r));
   };
-  let slices = runs.filter((r) => r.n >= MIN_RUN && !isSeparator(r));
+  let slices = runs.filter((r) => (r.n >= MIN_RUN || (r.n >= 1 && widens(r))) && !isSeparator(r));
   if (!slices.length) return [];
+
+  // Narrow slices between two slices: a wedge 1–4 px of arc wide between outlines and anti-aliasing has no pure
+  // sample at ~1 px steps (pie-13: nine wedges of 0.5–2.5° just before 12 o'clock were absorbed by their
+  // neighbours). Gaps longer than maxSep + 2 px are sampled again 3× finer; a pure run there is kept when its color
+  // is far (> 2 × SEP_DIST) from any blend of the two neighbours, the page and black, which anti-aliasing, outlines
+  // and labels give. An ordinary boundary's gap is too short to be looked at.
+  const FINE = 3;
+  const rescued: Run[] = [];
+  for (let k = 0; k < slices.length; k++) {
+    const a = slices[k];
+    const b = slices[(k + 1) % slices.length];
+    const to = b.start > a.end ? b.start : b.start + N;
+    if ((to - a.end) * arc <= maxSep + 2) continue;
+    const fRgb: Rgb[] = [];
+    const fLab: Lab[] = [];
+    for (let j = a.end * FINE; j <= to * FINE; j++) {
+      const c = medianAt(((s0 + j / FINE) * TAU) / N);
+      fRgb.push(c);
+      fLab.push(rgbToLab(c));
+    }
+    const fPure = (i: number) =>
+      i > 0 && i < fLab.length - 1 && deltaE2000(fLab[i], fLab[i - 1]) < tol && deltaE2000(fLab[i], fLab[i + 1]) < tol;
+    let prevEnd = a.end;
+    for (let i = 1; i < fLab.length - 1; ) {
+      if (!fPure(i)) {
+        i++;
+        continue;
+      }
+      let e = i;
+      while (e + 1 < fLab.length - 1 && fPure(e + 1) && deltaE2000(fLab[e + 1], fLab[i]) < tol) e++;
+      const c = [0, 1, 2].map((ch) => {
+        let sum = 0;
+        for (let q = i; q <= e; q++) sum += fRgb[q][ch];
+        return Math.round(sum / (e - i + 1));
+      }) as Rgb;
+      const start = Math.max(prevEnd + 1, a.end + Math.round(i / FINE));
+      const end = Math.min(to - 1, Math.max(start, a.end + Math.round(e / FINE)));
+      if (start <= end && hullDistance(c, [a.rgb, b.rgb, bg, [0, 0, 0]]) > 2 * SEP_DIST) {
+        rescued.push({ start, end, lab: rgbToLab(c), rgb: c, n: Math.max(1, Math.round((e - i + 1) / FINE)) });
+        prevEnd = end;
+      }
+      i = e + 1;
+    }
+  }
+  if (rescued.length) slices = [...slices, ...rescued].sort((p, q) => p.start - q.start);
 
   // Samples between two slices (unwrapped indexes, both slices' edge samples included) and the farthest of them
   // from the blend of the two colors.
@@ -255,6 +329,24 @@ export function detectWedges(
       continue;
     }
     k++;
+  }
+  // Slivers at an anti-aliased boundary: runs a few px wide whose colors lie on the blend of the two slices
+  // around them are that boundary's edge pixels (donut-6: 0.28% and 0.29% between Supplier red and Technology
+  // purple, on a JPEG-like WebP). Narrow wedges found above passed a stricter color test and stay.
+  const tiny = (r: Run) => r.n * arc < 2 * maxSep && !rescued.includes(r);
+  for (let k = 0; slices.length > 2 && k < slices.length; k++) {
+    const a = slices[k];
+    if (tiny(a)) continue;
+    let e = k + 1;
+    while (e - k < slices.length && tiny(slices[e % slices.length])) e++;
+    const b = slices[e % slices.length];
+    if (e === k + 1 || b === a) continue;
+    const drop = slices.slice(k + 1, e).concat(e > slices.length ? slices.slice(0, e - slices.length) : []);
+    const blends = drop.filter((r) => segmentDistance(r.rgb, a.rgb, b.rgb) <= SEP_DIST);
+    if (blends.length) {
+      slices = slices.filter((r) => !blends.includes(r));
+      k = -1;
+    }
   }
   if (slices.length === 1) return [{ a0: 0, a1: TAU, rgb: slices[0].rgb }];
 

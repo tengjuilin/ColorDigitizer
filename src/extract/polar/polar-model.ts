@@ -206,7 +206,8 @@ export function addBoundary(
 
 /**
  * The boundary nearest page angle `a` removed: the slices on both sides become one, which keeps the id and
- * name of the one before the boundary and takes its color from `colorFor`. Removing the only boundary of a
+ * name of the one before the boundary and the color of the larger one (`colorFor` when it has none; the color at
+ * the merged slice's middle angle may be a label or the smaller part). Removing the only boundary of a
  * single full slice leaves no slices.
  */
 export function removeBoundary(slices: Slice[], a: number, colorFor: (a0: number, a1: number) => Rgb): Slice[] {
@@ -216,7 +217,8 @@ export function removeBoundary(slices: Slice[], a: number, colorFor: (a0: number
   const next = sorted[k];
   const prev = sorted[(k - 1 + sorted.length) % sorted.length];
   const a1 = prev.a0 + span(prev) + span(next);
-  const merged: Slice = { ...prev, a1, rgb: colorFor(prev.a0, a1), printed: null, src: 'user' };
+  const rgb = (span(next) > span(prev) ? next.rgb : prev.rgb) ?? colorFor(prev.a0, a1);
+  const merged: Slice = { ...prev, a1, rgb, printed: null, src: 'user' };
   return tidy(sorted.filter((s) => s !== next).map((s) => (s === prev ? merged : s)));
 }
 

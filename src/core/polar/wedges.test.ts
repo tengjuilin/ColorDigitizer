@@ -220,6 +220,47 @@ test('detectWedges: an exploded pie’s gaps are not slices; a white slice drawn
   assert.ok(check(detectWedges(img2, c, { r0: 0, r1: 200 }), bounds, [0.4, 0.25, 0.35]) < 0.7);
 });
 
+test('detectWedges: wedges of 0.5% between black outlines are found (pie-13)', () => {
+  // Black outlines 1 px wide leave each 0.5% wedge (1.8°, ~3 px at the middle circle) without a pure sample at
+  // ~1 px steps; the committed code merged all five into their neighbours.
+  const img = makeImage(480, 480);
+  const c = { x: 240.4, y: 239.8 };
+  const colors: Rgb[] = [
+    COLORS[0],
+    COLORS[1],
+    [0, 0, 0],
+    [255, 0, 0],
+    [0, 255, 0],
+    [0, 0, 255],
+    [255, 0, 255],
+    COLORS[2],
+  ];
+  const shares = [0.6, 0.365, 0.005, 0.005, 0.005, 0.005, 0.005, 0.01];
+  paintRing(img, c, 0, 200, shares, { sep: 1, sepRgb: [0, 0, 0], colors });
+  const w = detectWedges(img, c, { r0: 0, r1: 200 });
+  assert.equal(w.length, shares.length, JSON.stringify(slicePercents(w)));
+  const pct = slicePercents(w);
+  for (const s of shares)
+    assert.ok(
+      pct.some((p) => Math.abs(p - s * 100) < 0.3),
+      `${s} in ${pct}`,
+    );
+});
+
+test('detectWedges: slivers blended between two slices are part of their boundary (donut-6)', () => {
+  // Two 1° wedges at 30% and 60% of the way from red to purple, as a soft anti-aliased edge leaves them.
+  const img = makeImage(480, 480);
+  const c = { x: 240.4, y: 239.8 };
+  const red: Rgb = [192, 82, 82];
+  const purple: Rgb = [128, 106, 161];
+  const mix = (f: number) => red.map((v, i) => Math.round(v + f * (purple[i] - v))) as Rgb;
+  const shares = [0.3, 1 / 360, 1 / 360, 0.25, 0.45 - 2 / 360];
+  paintRing(img, c, 0, 200, shares, { colors: [red, mix(0.3), mix(0.6), purple, COLORS[0]] });
+  const pct = slicePercents(detectWedges(img, c, { r0: 0, r1: 200 }));
+  assert.equal(pct.length, 3, `${pct}`);
+  assert.ok(pct.some((p) => Math.abs(p - 30.28) < 0.4) && pct.some((p) => Math.abs(p - 25.28) < 0.4), `${pct}`);
+});
+
 test('detectWedges: one color all round is a single slice; slicePercents', () => {
   const img = makeImage(200, 200);
   fillWedge(img, { x: 100, y: 100 }, 0, 80, 0, TAU, [200, 30, 30]);
