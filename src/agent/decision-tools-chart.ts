@@ -6,8 +6,9 @@
 //
 //   createChartDecisionTools(tool, ws, api, deps) → {handles(name), call(name, args), prefetch(calls)}
 
-import { axisMisfit } from '../core/axis.ts';
-import { axisTicks, findAxisLines, findAxisTickLabels } from '../core/chart/axis-find.ts';
+import { axisMisfit, axisPosFn } from '../core/axis.ts';
+import { axisTicks, findAxisFrame, findAxisLines, findAxisTickLabels, plotAreaOf } from '../core/chart/axis-find.ts';
+import { barColors, findBars, segmentBoxes } from '../core/chart/bar-find.ts';
 import { boxPlotPoints } from '../core/chart/box-plot.ts';
 import { findGridlines, labelRows, virtualAxis } from '../core/chart/grid-ticks.ts';
 import { snapChartPoint } from '../core/chart/snap-point.ts';
@@ -195,11 +196,38 @@ export function createChartDecisionTools(
 
   async function locateChart(args: { name: string; description: string; kind: string; panelId?: string; box?: Box }) {
     const notes: string[] = [];
-    const { rough, tight } = await locate('locate_chart', args.description, args.box, notes);
+    const located = await locate('locate_chart', args.description, args.box, notes);
+    const rough = located.rough;
+    let tight = located.tight;
     const panel = await targetPanel(args.name, args.panelId);
     await act('set_plot_kind', { panelId: panel.id, kind: args.kind });
     await new Promise((r) => setTimeout(r, 0));
-    const lines = findAxisLines(img(), tight);
+    let lines = findAxisLines(img(), tight);
+    // Jev's plot-area box can be a fifth of the plot area or a random spot in it (real bar-6, bar-5): the axes'
+    // L over the whole chart box replaces an L from it that it holds and is over twice as large as, and stands
+    // in for none when it overlaps Jev's box (or that box is tiny). It never takes a neighbouring panel's L
+    // over a good one from Jev's box (real bar-20).
+    const sized = (b: Box | null) => (b ? Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0) : 0);
+    const meet = (a: Box, b: Box) => ({
+      x0: Math.max(a.x0, b.x0),
+      y0: Math.max(a.y0, b.y0),
+      x1: Math.min(a.x1, b.x1),
+      y1: Math.min(a.y1, b.y1),
+    });
+    const fromTight = plotAreaOf(lines);
+    if (!args.box && (!fromTight || sized(fromTight) < 0.3 * sized(rough))) {
+      await new Promise((r) => setTimeout(r, 0));
+      const frame = findAxisFrame(img(), grow(rough, 0.05, 8));
+      const takes = frame
+        ? fromTight
+          ? sized(meet(fromTight, frame)) >= 0.8 * sized(fromTight) && sized(frame) > 2 * sized(fromTight)
+          : sized(meet(tight, frame)) > 0 || sized(tight) < 0.3 * sized(rough)
+        : false;
+      if (frame && takes) {
+        lines = findAxisLines(img(), frame);
+        tight = plotAreaOf(lines) ?? frame;
+      } else if (!fromTight && sized(tight) < 0.3 * sized(rough)) tight = rough;
+    }
     const ticks: TickMark[] = [];
     const found: string[] = [];
     const add = (side: AxisSide, labelled: { pos: Point; box: Box | null }[], how: string) => {
@@ -493,12 +521,68 @@ export function createChartDecisionTools(
     return { ok: true, result: text, image: await chartImage(find, 'reconstruction') };
   }
 
+  // The bars of a series on the pixels (findBars): standing on value 0 when the plot area shows it (both ways),
+  // else on the end with the smaller value. The series' color is the legend's when some bar has it, else the
+  // first color (across); either one no other series has (real bar-21: a hatched swatch reads as the blue below). Null unless exactly
+  // `count` segments have it.
+  function pixelBars(panel: Panel, find: ChartFind, series: Panel['plot']['series'][number], count: number) {
+    const axis = panel.plot.value;
+    const dir = axisDir(axis);
+    const area = find.area;
+    if (!dir || !area) return null;
+    const pos = axisPosFn({ scale: axis.scale, ticks: axis.points.map((k) => ({ pos: k[dir], value: k.value })) });
+    const V = axisValue(panel.plot, 'value');
+    if (!pos || !V) return null;
+    const [v0, v1] = dir === 'y' ? [area.y0, area.y1] : [area.x0, area.x1];
+    const zero = axis.scale === 'linear' ? pos(0) : Number.NaN;
+    const margin = 0.02 * (v1 - v0);
+    let base: number;
+    let signs: (1 | -1)[];
+    if (Number.isFinite(zero) && zero > v0 + margin && zero < v1 - margin) [base, signs] = [zero, [-1, 1]];
+    else if (Number.isFinite(zero) && Math.abs(zero - v0) <= margin) [base, signs] = [zero, [1]];
+    else if (Number.isFinite(zero) && Math.abs(zero - v1) <= margin) [base, signs] = [zero, [-1]];
+    else {
+      const mid = (a: number) =>
+        dir === 'y' ? { x: (area.x0 + area.x1) / 2, y: a } : { x: a, y: (area.y0 + area.y1) / 2 };
+      [base, signs] = V(mid(v0)) < V(mid(v1)) ? [v0, [1]] : [v1, [-1]];
+    }
+    // Room past the plot area's far end: a bar to the top of a clipped axis still ends at the page.
+    const bars = findBars(img(), area, dir, base, signs, 0.1 * (v1 - v0));
+    const colors = barColors(bars);
+    if (!colors.length) return null;
+    const near = (a: Rgb, b: number[]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) <= 45;
+    const others = panel.plot.series.filter((s) => s.id !== series.id && s.rgb).map((s) => s.rgb!);
+    const rgb =
+      (series.rgb && colors.find((c) => near(c, series.rgb!) && !others.some((o) => near(c, o)))) ||
+      colors.find((c) => !others.some((o) => near(c, o)));
+    if (!rgb) return null;
+    const boxes = segmentBoxes(bars, rgb, dir);
+    // One group whose bars each have their own color (real bar-5): every bar's end segment.
+    if (boxes.length !== count && panel.plot.series.length === 1 && bars.length === count) {
+      const ends = bars.map(
+        (b) => segmentBoxes([{ ...b, segments: b.segments.slice(-1) }], b.segments.at(-1)!.rgb, dir)[0],
+      );
+      return { boxes: ends, rgb: null };
+    }
+    return boxes.length === count ? { boxes, rgb } : null;
+  }
+
   async function locatePoints(args: { panelId?: string; seriesId: string; role: string; items: string[] }) {
     const panel = await takePanel(args.panelId);
     const find = finds.get(panel.id);
     if (!find) throw new Error('locate_chart this panel first.');
     if (!panel.plot.series.some((s) => s.id === args.seriesId)) throw new Error(`No series "${args.seriesId}".`);
-    const found = await askElements(find, args.items);
+    let series = panel.plot.series.find((s) => s.id === args.seriesId)!;
+    const dir = axisDir(panel.plot.value) ?? 'y';
+    // Bars found on the pixels, when as many of the group's color as the LLM named: Jev's element boxes are
+    // often no use (real bar-6: all nine at one spot, confidence 0.05).
+    const pixel = args.role === 'bar-end' ? pixelBars(panel, find, series, args.items.length) : null;
+    const found = pixel ? pixel.boxes : await askElements(find, args.items);
+    if (pixel?.rgb && pixel.rgb !== series.rgb) {
+      const rgb = pixel.rgb;
+      ws.commit((p) => setSeriesColor(p.plot, args.seriesId, rgb));
+      series = ws.activePanel().plot.series.find((s) => s.id === args.seriesId)!;
+    }
     const points: Point[] = [];
     const boxes: Box[] = [];
     const missed: string[] = [];
@@ -513,8 +597,6 @@ export function createChartDecisionTools(
     // Each point snaps with its own element's fill (box plots color each box), else the group's shared fill,
     // else the legend's. The shared fill becomes the group's color when the legend gave none or a different one:
     // a swatch is a few px, and a box around it that is a little off reads the text or the page.
-    const series = panel.plot.series.find((s) => s.id === args.seriesId)!;
-    const dir = axisDir(panel.plot.value) ?? 'y';
     const fills = args.role === 'bar-end' ? boxes.map((b) => fillOf(b, dir)) : boxes.map(() => null);
     const off = (a: Rgb, b: Rgb) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
     // The legend's color stands when some boxes hold it: boxes of thin stacked segments (a few px, while Jev's
@@ -529,7 +611,8 @@ export function createChartDecisionTools(
       legend && held >= Math.max(1, fills.length / 4)
         ? legend
         : (commonColor(long.length >= 1 && long.length < fills.length / 2 ? long : fills) ?? commonColor(fills));
-    if (common && (!series.rgb || off(common, series.rgb) > 45))
+    // (a color the pixels gave stays: other groups match their bars against it)
+    if (!pixel?.rgb && common && (!series.rgb || off(common, series.rgb) > 45))
       ws.commit((p) => setSeriesColor(p.plot, args.seriesId, common));
     const snapOn = ws.settings.agent.snap !== false;
     const reach = snapReach(img());
@@ -540,7 +623,10 @@ export function createChartDecisionTools(
       // Bars of one group in different colors (real bar-15) snap with their own fill when the shared one finds
       // nothing.
       const own = fills[i];
-      const rgb = own && (!common || off(own, common) <= 45) ? own : (common ?? own ?? series.rgb);
+      // A hollow bar found on the pixels snaps on what is under the point: its outline's color is also its
+      // error bar's (real bar-9).
+      const hollow = (boxes[i] as { hollow?: boolean }).hollow;
+      const rgb = hollow ? null : own && (!common || off(own, common) <= 45) ? own : (common ?? own ?? series.rgb);
       const colors = own && rgb !== own ? [rgb, own] : [rgb];
       // A bar shaded along its length (real bar-3's gradients) differs from its middle at the end: the color a
       // little inside the rough end, last.

@@ -298,3 +298,90 @@ export function findAxisTickLabels(img: PixelImage, line: FoundAxisLine, marks: 
     return { mark: pos, pos: at, box: { x0: best.x0, y0: best.y0, x1: best.x1 + 1, y1: best.y1 + 1 } };
   });
 }
+
+/** A long straight stroke: horizontal (`at` = y) or vertical (`at` = x), from..to along it, in chart px. */
+interface LongLine {
+  at: number;
+  from: number;
+  to: number;
+}
+
+/**
+ * The plot area from the axes' L, searched over a whole rough chart box: for when the decision model's plot-area
+ * box is wrong (real Jev boxed a fifth of bar-6's plot area, or a random spot of it). The longest vertical and
+ * horizontal strokes (dark, page within the line width on both sides, or on one side where a tick mark leaves
+ * it, gaps of 2 px bridged) at least 35% of
+ * the box long; the pair meeting at the lower left (within 3% of the box and 6 px) with the most length makes
+ * the box from the vertical's top to the horizontal's right end. Null without such a pair.
+ */
+export function findAxisFrame(img: PixelImage, box: Box): Box | null {
+  const x0 = clamp(Math.floor(box.x0), 0, img.width - 1);
+  const y0 = clamp(Math.floor(box.y0), 0, img.height - 1);
+  const x1 = clamp(Math.ceil(box.x1), x0 + 1, img.width);
+  const y1 = clamp(Math.ceil(box.y1), y0 + 1, img.height);
+  const S = strokes(img, background(img, x0, y0, x1, y1));
+  const maxW = Math.max(MAX_WIDTH, Math.ceil(Math.max(img.width, img.height) / 250));
+  // A line pixel: dark, with a pixel lighter by STRONG within the line width on both sides across.
+  // 2 with page on both sides, 1 on one side only (where a tick mark leaves the line).
+  const thin = (x: number, y: number, dx: number, dy: number) => {
+    if (!S.dark(x, y)) return 0;
+    const d = S.darkness(x, y) - STRONG;
+    const side = (s: number) => {
+      for (let k = 1; k <= maxW + 1; k++) if (S.darkness(x + s * k * dx, y + s * k * dy) <= d) return true;
+      return false;
+    };
+    return side(-1) && side(1) ? 2 : side(-1) || side(1) ? 1 : 0;
+  };
+  const longest = (vertical: boolean): LongLine[] => {
+    const [a0, a1, u0, u1] = vertical ? [x0, x1, y0, y1] : [y0, y1, x0, x1];
+    const out: (LongLine & { n: number })[] = [];
+    for (let a = a0; a < a1; a++) {
+      let best: LongLine | null = null;
+      let start = -1;
+      let gap = 0;
+      for (let u = u0; u <= u1; u++) {
+        const on = u < u1 ? (vertical ? thin(a, u, 1, 0) : thin(u, a, 0, 1)) : 0;
+        // A run starts on a line pixel with page on both sides and goes on through tick marks.
+        if (on === 2 || (on === 1 && start >= 0)) {
+          if (start < 0) start = u;
+          gap = 0;
+        } else if (start >= 0 && ++gap > 2) {
+          const end = u - gap + 1;
+          if (!best || end - start > best.to - best.from) best = { at: a + 0.5, from: start, to: end };
+          start = -1;
+          gap = 0;
+        }
+      }
+      if (start >= 0 && (!best || u1 - gap - start > best.to - best.from))
+        best = { at: a + 0.5, from: start, to: u1 - gap };
+      if (!best || best.to - best.from < 0.35 * (u1 - u0)) continue;
+      // A line 2–3 px wide: one line at its middle.
+      const last = out.at(-1);
+      if (
+        last &&
+        a + 0.5 - last.at <= 1.5 + (last.n - 1) / 2 &&
+        Math.abs(last.from - best.from) <= 3 &&
+        Math.abs(last.to - best.to) <= 3
+      ) {
+        last.at = (last.at * last.n + best.at) / (last.n + 1);
+        last.n++;
+        last.from = Math.min(last.from, best.from);
+        last.to = Math.max(last.to, best.to);
+      } else out.push({ ...best, n: 1 });
+    }
+    return out;
+  };
+  const vs = longest(true);
+  if (!vs.length) return null;
+  const hs = longest(false);
+  const tol = Math.max(6, 0.03 * Math.max(x1 - x0, y1 - y0));
+  let best: { v: LongLine; h: LongLine; len: number } | null = null;
+  for (const v of vs)
+    for (const h of hs) {
+      if (Math.abs(h.at - v.to) > tol || Math.abs(v.at - h.from) > tol) continue;
+      const len = v.to - v.from + h.to - h.from;
+      if (!best || len > best.len) best = { v, h, len };
+    }
+  if (!best) return null;
+  return { x0: best.v.at, y0: best.v.from, x1: best.h.to, y1: best.h.at };
+}

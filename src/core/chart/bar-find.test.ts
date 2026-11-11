@@ -1,0 +1,112 @@
+// Tests of finding bars from pixels (bar-find.ts) and the axes' L (findAxisFrame) on painted charts.
+
+import assert from 'node:assert/strict';
+import { test } from 'vitest';
+import { makeImage, setPixel } from '../../testing/helpers.ts';
+import type { PixelImage, Rgb } from '../../types/index.ts';
+import { findAxisFrame } from './axis-find.ts';
+import { barColors, findBars, segmentBoxes } from './bar-find.ts';
+
+const rect = (img: PixelImage, x0: number, y0: number, x1: number, y1: number, c: Rgb) => {
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) setPixel(img, x, y, c);
+};
+const BLACK: Rgb = [0, 0, 0];
+const RED: Rgb = [220, 60, 50];
+const BLUE: Rgb = [60, 100, 200];
+
+// Axes: left line x 50–52, bottom line y 300–302, plot area x 52–450, y 40–300.
+function axes(img: PixelImage) {
+  rect(img, 50, 40, 52, 302, BLACK);
+  rect(img, 50, 300, 450, 302, BLACK);
+  // Tick marks on the left and the bottom (they must not break the lines).
+  for (let y = 60; y < 300; y += 60) rect(img, 44, y, 50, y + 2, BLACK);
+  for (let x = 100; x < 450; x += 80) rect(img, x, 302, x + 2, 308, BLACK);
+}
+
+test('findBars: grouped bars, their colors and ends', () => {
+  const img = makeImage(500, 340);
+  axes(img);
+  rect(img, 80, 120, 120, 300, RED);
+  rect(img, 120, 200, 160, 300, BLUE);
+  rect(img, 240, 90, 280, 300, RED);
+  rect(img, 280, 150, 320, 300, BLUE);
+  // An error bar and a dot on the first bar's top, a dashed line across all.
+  rect(img, 99, 100, 101, 120, BLACK);
+  for (let x = 60; x < 440; x += 12) rect(img, x, 250, x + 6, 253, BLACK);
+  const bars = findBars(img, { x0: 52, y0: 40, x1: 450, y1: 300 }, 'y', 300, [-1]);
+  assert.equal(bars.length, 4);
+  assert.deepEqual(barColors(bars), [RED, BLUE]);
+  const red = segmentBoxes(bars, RED, 'y');
+  assert.deepEqual(
+    red.map((b) => [b.x0, b.x1, b.y0, b.y1]),
+    [
+      [80, 120, 120, 300],
+      [240, 280, 90, 300],
+    ],
+  );
+});
+
+test('findBars: a stacked bar gives one segment per color', () => {
+  const img = makeImage(500, 340);
+  axes(img);
+  rect(img, 100, 200, 160, 300, BLUE);
+  rect(img, 100, 130, 160, 200, RED);
+  const [bar] = findBars(img, { x0: 52, y0: 40, x1: 450, y1: 300 }, 'y', 300, [-1]);
+  assert.deepEqual(
+    bar.segments.map((s) => [s.from, s.to, s.rgb]),
+    [
+      [300, 200, BLUE],
+      [200, 130, RED],
+    ],
+  );
+});
+
+test('findBars: a hollow bar ends at its top stroke, not at dots or its error bar', () => {
+  const img = makeImage(500, 340);
+  axes(img);
+  // Outline 3 px wide, x 100–160, top stroke y 150–153.
+  rect(img, 100, 150, 103, 300, BLUE);
+  rect(img, 157, 150, 160, 300, BLUE);
+  rect(img, 100, 150, 160, 153, BLUE);
+  rect(img, 129, 120, 131, 150, BLUE);
+  rect(img, 110, 160, 122, 172, BLACK);
+  const bars = findBars(img, { x0: 52, y0: 40, x1: 450, y1: 300 }, 'y', 300, [-1]);
+  assert.equal(bars.length, 1);
+  assert.equal(bars[0].hollow, true);
+  assert.equal(bars[0].segments[0].to, 151.5);
+});
+
+test('findBars: horizontal bars and bars below zero', () => {
+  const img = makeImage(500, 340);
+  rect(img, 52, 60, 300, 90, RED);
+  rect(img, 52, 120, 200, 150, RED);
+  const h = findBars(img, { x0: 52, y0: 40, x1: 450, y1: 300 }, 'x', 52, [1]);
+  assert.deepEqual(
+    h.map((b) => [b.across0, b.across1, b.segments[0].to]),
+    [
+      [60, 90, 300],
+      [120, 150, 200],
+    ],
+  );
+  const img2 = makeImage(500, 340);
+  rect(img2, 80, 100, 120, 200, BLUE);
+  rect(img2, 160, 200, 200, 260, BLUE);
+  const v = findBars(img2, { x0: 52, y0: 40, x1: 450, y1: 300 }, 'y', 200, [-1, 1]);
+  assert.deepEqual(
+    v.map((b) => [b.sign, b.segments[0].to]),
+    [
+      [-1, 100],
+      [1, 260],
+    ],
+  );
+});
+
+test('findAxisFrame: the L of the axes over a loose chart box, through tick marks', () => {
+  const img = makeImage(500, 340);
+  axes(img);
+  rect(img, 80, 120, 120, 300, RED);
+  // A bar's outline is a long line too, but it does not meet the bottom axis' left end.
+  rect(img, 240, 90, 242, 300, BLACK);
+  assert.deepEqual(findAxisFrame(img, { x0: 0, y0: 0, x1: 500, y1: 340 }), { x0: 51, y0: 40, x1: 450, y1: 301 });
+  assert.equal(findAxisFrame(makeImage(200, 200), { x0: 0, y0: 0, x1: 200, y1: 200 }), null);
+});
