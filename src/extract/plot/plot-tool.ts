@@ -42,6 +42,7 @@ import {
   type PlotAxisKey,
   plotProblem,
   plotResult,
+  sameGroupPoint,
   seriesHex,
 } from './plot-model.ts';
 
@@ -146,7 +147,10 @@ export function setupPlotTool(ws: Workspace) {
       vtick: calTexts('value'),
       xtick: calTexts('x'),
       ytick: calTexts('y'),
-      point: ['Click each point of the legend group: a bar top, an error bar end, a dot or a marker.'],
+      point: () =>
+        ws.activePanel().plot.kind === 'bar'
+          ? 'Click the legend group’s center value in each axes group: a bar top, a mean or a median. Clicking an axes group again moves its point.'
+          : 'Click each point of the legend group: a marker or a point on the line.',
       pickColor: ['Click a legend swatch or a mark of the legend group to take its color.'],
     },
     onClick,
@@ -298,10 +302,14 @@ export function setupPlotTool(ws: Workspace) {
       return true;
     }
     if (mode?.type === 'point') {
-      const id = newChartId('e');
       const seriesId = activeSeries()?.id;
-      // The first point of a panel with no series makes one.
+      // A bar plot's series has one point per axes group: a click on one it already has moves that point.
+      const same = seriesId ? sameGroupPoint(ws.activePanel().plot, seriesId, p, 15 / viewer.scale) : null;
+      const id = same ?? newChartId('e');
       ws.commit((pn) => {
+        const q = same && pn.plot.points.find((x) => x.id === same);
+        if (q) return Object.assign(q, { x: p.x, y: p.y });
+        // The first point of a panel with no series makes one.
         const s = pn.plot.series.find((x) => x.id === seriesId) ?? newSeries(pn);
         pn.plot.points.push({ id, seriesId: s.id, x: p.x, y: p.y });
       });

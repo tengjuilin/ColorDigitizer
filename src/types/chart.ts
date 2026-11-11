@@ -248,6 +248,15 @@ export interface PlotResult {
   points: PlotPointValue[];
   /** Axis problems that leave values null (a hint, not an error). */
   axisProblems: string[];
+  /** Bar plots: legend groups (series) with more than one point in an axes group (category); each holds one. */
+  clashes: PlotClash[];
+}
+
+/** A series with `count` points in one category of a bar plot, where it should have one. */
+export interface PlotClash {
+  seriesId: string;
+  category: number;
+  count: number;
 }
 
 export interface PolarSliceValue {

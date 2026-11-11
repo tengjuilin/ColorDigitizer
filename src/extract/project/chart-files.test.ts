@@ -4,7 +4,7 @@ import type { PlotResult } from '../../types/index.ts';
 import { plotPanelFiles, plotTable, plotWideTable, polarTable } from './chart-files.ts';
 import { createPanel } from './project.ts';
 
-// Two series: A with a bar top and two dots in PBS, B with a bar top in PBS and in LNP.
+// Two series: A with two points in PBS (a clash), B with a bar top in PBS and in LNP.
 function barPanel() {
   const panel = createPanel('Fig 1', 1, 'plot');
   panel.plot.series.push({ id: 'sa', name: 'A', rgb: null }, { id: 'sb', name: 'B', rgb: [255, 0, 0] });
@@ -26,27 +26,28 @@ function barPanel() {
     ],
     points: [pt('d1', 'sa', 0, 9), pt('d2', 'sa', 0, 11), pt('e2', 'sb', 0, 20), pt('e3', 'sb', 1, 30)],
     axisProblems: [],
+    clashes: [{ seriesId: 'sa', category: 0, count: 2 }],
   };
   return { panel, result };
 }
 
-test('bar long table: one row per point, numbered within its category and series', () => {
+test('bar long table: one row per point, clashes included', () => {
   const { panel, result } = barPanel();
   assert.deepEqual(plotTable(panel, result), [
-    ['category', 'series', 'i', 'value'],
-    ['PBS', 'A', 1, '9'],
-    ['PBS', 'A', 2, '11'],
-    ['PBS', 'B', 1, '20'],
-    ['LNP', 'B', 1, '30'],
+    ['category', 'series', 'value'],
+    ['PBS', 'A', '9'],
+    ['PBS', 'A', '11'],
+    ['PBS', 'B', '20'],
+    ['LNP', 'B', '30'],
   ]);
 });
 
-test('bar wide table: a row per category, a column per point of a series with several', () => {
+test('bar wide table: a row per category, a column per series, empty on a clash or a missing point', () => {
   const { panel, result } = barPanel();
   assert.deepEqual(plotWideTable(panel, result), [
-    ['category', 'A 1', 'A 2', 'B'],
-    ['PBS', '9', '11', '20'],
-    ['LNP', '', '', '30'],
+    ['category', 'A', 'B'],
+    ['PBS', '', '20'],
+    ['LNP', '', '30'],
   ]);
   assert.deepEqual(
     plotPanelFiles(panel, result, 'p1').map((f) => f.path),
@@ -73,6 +74,7 @@ test('scatter tables: series, x, y; the wide one pairs columns per series', () =
     categories: [],
     points: [pt('1', 'sa', 1, 2), pt('2', 'sa', 3, 4), pt('3', 'sb', 5, 6)],
     axisProblems: [],
+    clashes: [],
   };
   assert.deepEqual(plotTable(panel, r)[3], ['B', '5', '6']);
   assert.deepEqual(plotWideTable(panel, r), [

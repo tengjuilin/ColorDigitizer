@@ -128,7 +128,7 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 | The ROI statistic shown in the Results table | **Measurement** | Show, Metric |
 | One set of points of a chart, one per legend entry (Polar); Plot calls it a **Legend group** ("Add legend group", "Pick color" (the full "Pick legend group color" does not fit half the card; Settings uses it), "Delete the legend group"; user, 2026-11-10), in its *Datasets* card | **Series** ("Pick series color", "Delete the series") | dataset, group, trace |
 | The two clicked points of a Plot axis that carry typed values | **axis points** ("Place value axis points", "Place x points") | ticks, calibration |
-| Points at about the same place along a bar or box plot's category axis (Plot) | **Axes group** (user, 2026-11-10; *category* in code and in CSV and JSON keys) | category, group, label |
+| One place along a bar or box plot's category axis, with one center value per legend group (Plot) | **Axes group** (user, 2026-11-10; *category* in code and in CSV and JSON keys) | category, group, label |
 | A gap in a Map axis | **Axis break** ("Add x break") | cut, split |
 | Values for evenly spaced ticks from two typed ones | **Fill values** | auto-fill, extrapolate |
 | Finding a chart's elements from its pixels (Polar) | **Detect** | find, scan |

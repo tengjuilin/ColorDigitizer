@@ -1,5 +1,6 @@
 // Plot tool, model (pure): axes from two calibration points, which way bars stand, categories from the points'
-// positions, and a panel's values. Every value is read along one page direction (axis-aligned): a value axis
+// positions (a series has one point per category: its center value, or an error end in a series of its own),
+// and a panel's values. Every value is read along one page direction (axis-aligned): a value axis
 // whose two points lie one above the other reads page y, so a bar top gives the same value wherever along it
 // the user clicks. Reads no pixels, so computeResult needs no cache.
 
@@ -10,6 +11,7 @@ import type {
   Panel,
   PlotAxis,
   PlotCategory,
+  PlotClash,
   PlotPointValue,
   PlotResult,
   PlotSettings,
@@ -83,7 +85,7 @@ export function plotProblem(panel: Panel): string | null {
 }
 
 // Gaps between neighbouring positions at most this share of their whole spread (and 2 px) are "the same place":
-// a bar top and its error bar ends clicked on its middle.
+// a bar top and its error bar ends clicked on its middle (used only when no count is known).
 const SAME_PLACE = 0.015;
 // Gaps at least this many times the next smaller one start a new category: grouped bars side by side are a
 // bar width apart (31 px in the bar-grouped fixture) and the groups 1.75 bar widths (55 px).
@@ -175,19 +177,196 @@ export function categoryName(plot: PlotSettings, i: number) {
   return plot.categoryNames[i]?.trim() || `Axes group ${i + 1}`;
 }
 
-/** A bar plot's categories and each point's category (by point id); empty before the value axis has a direction. */
+// Pull of a series' offset towards 0, per point (see alignSeries): settles a lone point on the nearest category
+// and is too weak to matter once two points give an offset. An offset against the legend order pulls this many
+// times harder.
+const OFFSET_PULL = 0.05;
+const AGAINST_ORDER = 20;
+
+/**
+ * The categories (indexes into `mid`, increasing) of a series' sorted positions `v`, with fewer points than
+ * categories. Grouped bars sit at a fixed offset from the categories' middles, so the fit is the order-keeping
+ * assignment with the least spread of v − mid around their mean (plus OFFSET_PULL × the mean²): each offset
+ * pos − mid is tried, the best assignment for it found by dynamic programming, and the cheapest kept.
+ * Offsets repeat every category spacing (LNP-B at Day 1 and Day 7 fits PBS's Day 1 and Day 7 shifted right as
+ * well as its Day 3 and Day 14 shifted left), so `side` says where the legend order puts the series: +1 after
+ * the middles along the page, −1 before, 0 unknown (user, 2026-11-10).
+ */
+function alignSeries(v: number[], mid: number[], side: -1 | 0 | 1): number[] {
+  const m = v.length;
+  const k = mid.length;
+  // The least Σ (v − mid − d)² assignment for an offset d.
+  const assign = (d: number) => {
+    const sq = (a: number, j: number) => (v[a] - mid[j] - d) ** 2;
+    // best[a][j]: least cost of points 0 … a with point a in category j; from[a][j]: point a − 1's category.
+    const best = [mid.map((_, j) => sq(0, j))];
+    const from: number[][] = [mid.map(() => -1)];
+    for (let a = 1; a < m; a++) {
+      const row = new Array<number>(k).fill(Number.POSITIVE_INFINITY);
+      const back = new Array<number>(k).fill(-1);
+      let lo = Number.POSITIVE_INFINITY;
+      let loAt = -1;
+      for (let j = 1; j < k; j++) {
+        if (best[a - 1][j - 1] < lo) [lo, loAt] = [best[a - 1][j - 1], j - 1];
+        if (loAt >= 0) [row[j], back[j]] = [lo + sq(a, j), loAt];
+      }
+      best.push(row);
+      from.push(back);
+    }
+    const out = new Array<number>(m);
+    let j = best[m - 1].indexOf(Math.min(...best[m - 1]));
+    for (let a = m - 1; a >= 0; a--) {
+      out[a] = j;
+      j = from[a][j];
+    }
+    return out;
+  };
+  const cost = (cats: number[]) => {
+    const r = cats.map((j, a) => v[a] - mid[j]);
+    const mean = r.reduce((s, x) => s + x, 0) / m;
+    const pull = OFFSET_PULL * (side * mean < 0 ? AGAINST_ORDER : 1);
+    return r.reduce((s, x) => s + (x - mean) ** 2, 0) + pull * m * mean * mean;
+  };
+  let best: { cats: number[]; c: number } | null = null;
+  for (const d of [0, ...v.flatMap((x) => mid.map((y) => x - y))]) {
+    const cats = assign(d);
+    const c = cost(cats);
+    if (!best || c < best.c - 1e-9) best = { cats, c };
+  }
+  return best!.cats;
+}
+
+/**
+ * Categories from the series, each with one point per category: the series with the most points (k) are "full",
+ * their points in axis order are categories 0 … k − 1, and the categories' middles are the means of those. Each
+ * other series is fitted onto them in order (alignSeries). Returns each position's category. Unlike k-means on
+ * all the positions, a point clicked anywhere on its bar stays in it: k-means moved a top clicked 12 px off the
+ * middle of a 31 px bar into the next category (the bar-grouped fixture, two of three series placed).
+ * `rank` is each series' place in the legend; with `ordered` (vertical bars) a series later in the legend than
+ * every full one sits right of them in its category, one earlier left (Prism, matplotlib and ggplot draw
+ * grouped bars so). Horizontal bars have no such rule (matplotlib's barh and Prism stack them opposite ways).
+ */
+function groupBySeries(pos: number[], seriesOf: string[], rank: (id: string) => number, ordered: boolean): number[] {
+  const bySeries = new Map<string, number[]>();
+  pos.forEach((_, i) => {
+    const list = bySeries.get(seriesOf[i]) ?? [];
+    list.push(i);
+    bySeries.set(seriesOf[i], list);
+  });
+  const lists = [...bySeries.values()].map((l) => l.sort((a, b) => pos[a] - pos[b]));
+  const k = Math.max(0, ...lists.map((l) => l.length));
+  const full = lists.filter((l) => l.length === k);
+  const mid = Array.from({ length: k }, (_, j) => full.reduce((s, l) => s + pos[l[j]], 0) / full.length);
+  const fullRanks = full.map((l) => rank(seriesOf[l[0]]));
+  const sideOf = (id: string): -1 | 0 | 1 => {
+    if (!ordered) return 0;
+    const r = rank(id);
+    return fullRanks.every((f) => r > f) ? 1 : fullRanks.every((f) => r < f) ? -1 : 0;
+  };
+  const out = new Array<number>(pos.length);
+  for (const l of lists) {
+    const cats =
+      l.length === k
+        ? l.map((_, j) => j)
+        : alignSeries(
+            l.map((i) => pos[i]),
+            mid,
+            sideOf(seriesOf[l[0]]),
+          );
+    l.forEach((i, a) => {
+      out[i] = cats[a];
+    });
+  }
+  return out;
+}
+
+/** A series' place in the Datasets list (one not in it comes last). */
+function seriesRank(plot: PlotSettings): (id: string) => number {
+  const no = new Map(plot.series.map((s, i) => [s.id, i]));
+  return (id) => no.get(id) ?? plot.series.length;
+}
+
+/** The most points any one series has: as many categories as that, since a series has one point per category. */
+function mostPerSeries(plot: PlotSettings): number {
+  const n = new Map<string, number>();
+  for (const q of plot.points) n.set(q.seriesId, (n.get(q.seriesId) ?? 0) + 1);
+  return Math.max(0, ...n.values());
+}
+
+/**
+ * A bar plot's categories and each point's category (by point id); empty before the value axis has a direction.
+ * As many categories as the series with the most points (groupBySeries), or as the user's count when it differs
+ * (k-means on the positions, which can put two points of a series in one category: a clash).
+ */
 export function categoriesOf(plot: PlotSettings): { categories: PlotCategory[]; of: Map<string, number> } {
   const dir = axisDir(plot.value);
   if (plot.kind !== 'bar' || !dir) return { categories: [], of: new Map() };
   const across = dir === 'y' ? 'x' : 'y';
   const pos = plot.points.map((q) => q[across]);
-  const groups = groupByPosition(pos, plot.categoryCount);
+  const most = mostPerSeries(plot);
+  const groups =
+    plot.categoryCount === null || plot.categoryCount === most
+      ? groupBySeries(
+          pos,
+          plot.points.map((q) => q.seriesId),
+          seriesRank(plot),
+          dir === 'y',
+        )
+      : groupByPosition(pos, plot.categoryCount);
   const n = groups.length ? Math.max(...groups) + 1 : 0;
   const categories = Array.from({ length: n }, (_, i) => {
     const at = pos.filter((_, k) => groups[k] === i);
     return { name: categoryName(plot, i), at: at.reduce((s, v) => s + v, 0) / at.length };
   });
   return { categories, of: new Map(plot.points.map((q, k) => [q.id, groups[k]])) };
+}
+
+/** Series with more than one point in a category (a count too small, or two clicks on one bar), in plot order. */
+export function clashesOf(plot: PlotSettings, of: Map<string, number>): PlotClash[] {
+  const n = new Map<string, PlotClash>();
+  for (const q of plot.points) {
+    const category = of.get(q.id);
+    if (category === undefined) continue;
+    const key = `${q.seriesId}|${category}`;
+    const c = n.get(key) ?? { seriesId: q.seriesId, category, count: 0 };
+    c.count++;
+    n.set(key, c);
+  }
+  const rank = seriesRank(plot);
+  return [...n.values()]
+    .filter((c) => c.count > 1)
+    .sort((a, b) => a.category - b.category || rank(a.seriesId) - rank(b.seriesId));
+}
+
+// A click this share of the category spacing from a point of its own series, or closer, is on the same bar.
+const SAME_BAR = 0.4;
+
+/**
+ * The point of `seriesId` a click at `p` lands on the category of (so Add points moves it instead of adding a
+ * second), or null to add one. Measured across the bars to the series' nearest point, within SAME_BAR of the
+ * spacing (the closest of the category middles and of the series' own points; a skipped bar is two apart), or
+ * within `tolOne` page px while there is no spacing yet.
+ */
+export function sameGroupPoint(plot: PlotSettings, seriesId: string, p: Point, tolOne: number): string | null {
+  const dir = axisDir(plot.value);
+  if (plot.kind !== 'bar' || !dir) return null;
+  const across = dir === 'y' ? 'x' : 'y';
+  const own = plot.points.filter((q) => q.seriesId === seriesId);
+  if (!own.length) return null;
+  const gapsOf = (v: number[]) => {
+    const s = [...v].sort((a, b) => a - b);
+    return s.slice(1).map((x, i) => x - s[i]);
+  };
+  const gaps = [...gapsOf(categoriesOf(plot).categories.map((c) => c.at)), ...gapsOf(own.map((q) => q[across]))].filter(
+    (g) => g > tolOne,
+  );
+  const tol = gaps.length ? SAME_BAR * Math.min(...gaps) : tolOne;
+  let best: { id: string; d: number } | null = null;
+  for (const q of own) {
+    const d = Math.abs(q[across] - p[across]);
+    if (d <= tol && (!best || d < best.d)) best = { id: q.id, d };
+  }
+  return best?.id ?? null;
 }
 
 /**
@@ -198,8 +377,7 @@ export function plotResult(panel: Panel): PlotResult | ErrorResult {
   const problem = plotProblem(panel);
   if (problem) return { error: problem };
   const plot = panel.plot;
-  const seriesNo = new Map(plot.series.map((s, i) => [s.id, i]));
-  const rank = (id: string) => seriesNo.get(id) ?? plot.series.length;
+  const rank = seriesRank(plot);
   if (plot.kind === 'bar') {
     const V = axisValue(plot, 'value')!;
     const orientation = orientationOf(plot);
@@ -209,7 +387,15 @@ export function plotResult(panel: Panel): PlotResult | ErrorResult {
       .map((q) => ({ q, category: of.get(q.id) ?? 0 }))
       .sort((a, b) => a.category - b.category || rank(a.q.seriesId) - rank(b.q.seriesId) || a.q[across] - b.q[across])
       .map(({ q, category }) => ({ id: q.id, seriesId: q.seriesId, category, value: V(q), x: null, y: null }));
-    return { tool: 'plot', kind: 'bar', orientation, categories, points, axisProblems: [] };
+    return {
+      tool: 'plot',
+      kind: 'bar',
+      orientation,
+      categories,
+      points,
+      axisProblems: [],
+      clashes: clashesOf(plot, of),
+    };
   }
   const X = axisValue(plot, 'x')!;
   const Y = axisValue(plot, 'y')!;
@@ -217,7 +403,7 @@ export function plotResult(panel: Panel): PlotResult | ErrorResult {
     .map((q, i) => ({ id: q.id, seriesId: q.seriesId, category: null, value: null, x: X(q), y: Y(q), i }))
     .sort((a, b) => rank(a.seriesId) - rank(b.seriesId) || (plot.kind === 'line' ? a.x - b.x : a.i - b.i))
     .map(({ i: _, ...p }) => p);
-  return { tool: 'plot', kind: plot.kind, orientation: null, categories: [], points, axisProblems: [] };
+  return { tool: 'plot', kind: plot.kind, orientation: null, categories: [], points, axisProblems: [], clashes: [] };
 }
 
 // Series colors when none was picked from the figure (Okabe–Ito, readable on light and dark figures).

@@ -1,7 +1,7 @@
 // The Plot tool's Results card: the summary, the table (one row per point), Download CSV (wide: a row per
 // category, or a column pair per series), Long CSV and Copy table. Same layout as every Results card
 // (docs/ui.md, section 3).
-import type { PlotResult } from '../../../types/index.ts';
+import type { Panel, PlotResult } from '../../../types/index.ts';
 import { Btn, CardHead, DataTable, Hint, MainStep, Notice, SplitActions } from '../../../ui/index.ts';
 import { plotTable, plotWideTable } from '../../project/chart-files.ts';
 import { csvText, formatNumber, tsvText } from '../../project/project-files.ts';
@@ -21,6 +21,17 @@ function summaryText(r: PlotResult, nSeries: number) {
   ]);
 }
 
+// Legend groups with two points in one axes group: the wide CSV leaves those cells empty.
+function clashText(r: PlotResult, panel: Panel) {
+  if (!r.clashes.length) return '';
+  const name = (id: string) => panel.plot.series.find((s) => s.id === id)?.name ?? id;
+  const each = r.clashes.map(
+    (c) =>
+      `${name(c.seriesId)} has ${c.count} points in ${r.categories[c.category]?.name ?? `Axes group ${c.category + 1}`}`,
+  );
+  return `${each.join('; ')}. Delete one or set the number of axes groups.`;
+}
+
 export function PlotResultsCard() {
   const { w } = useWorkspace({ section: 'sec-plot-results' });
   const panel = w.activePanel();
@@ -38,6 +49,7 @@ export function PlotResultsCard() {
       <CardHead title="Results" />
       <Notice id="plot-problem">{res.error || ''}</Notice>
       <Notice id="plot-axis-hint">{ok ? r.axisProblems.join(' ') : ''}</Notice>
+      <Notice id="plot-clash">{ok ? clashText(r, panel) : ''}</Notice>
       <Hint id="plot-summary">{ok ? summaryText(r, panel.plot.series.length) : ''}</Hint>
       {ok ? <DataTable id="plot-table" rows={plotTable(panel, r)} /> : null}
       <MainStep

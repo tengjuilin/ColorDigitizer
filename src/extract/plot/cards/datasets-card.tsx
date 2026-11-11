@@ -1,6 +1,8 @@
 // The Plot tool's Datasets card: Add points (to the active legend group), the legend groups as chips, Add legend
 // group and Pick color ("Pick legend group color" did not fit half the card), the active group's name, then (bar plots) the axes groups the points form,
-// with their names, point counts and how many there are (Options), and Delete point for the selected one.
+// with their names, point counts and how many there are (Options), and Delete point for the selected one. In a
+// bar plot a legend group has one point per axes group, its center value; error bar ends are legend groups of
+// their own.
 // In code a legend group is a series (`PlotSeries`) and an axes group a category (`PlotCategory`). Points are dragged on the
 // image; Delete or Backspace removes the selected one. Read in render, write in handlers (docs/react.md, "The
 // card pattern").
@@ -41,7 +43,7 @@ function Categories({ w }: { w: WorkspaceContext }) {
       <Fields>
         <Field
           label="Axes groups"
-          title="How many axes groups the points form; empty finds them from the gaps between the points"
+          title="How many axes groups there are; empty: as many as the legend group with the most points"
         >
           <BoundInput
             id="plot-category-count"
@@ -180,7 +182,11 @@ export function DatasetsCard() {
         variant="primary"
         icon="place"
         hotkey="plotAddPoints"
-        title="Click each point of the active legend group: bar tops, error bar ends, dots, box lines or markers. Shortcut: {key}"
+        title={
+          plot.kind === 'bar'
+            ? 'Click the active legend group’s center value in each axes group (bar top, mean, median); error bar ends go in a legend group of their own. Shortcut: {key}'
+            : 'Click each point of the active legend group. Shortcut: {key}'
+        }
         pressed={mode === 'point'}
         onClick={() => pctx.toggleMode('point')}
       >

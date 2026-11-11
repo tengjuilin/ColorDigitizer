@@ -7,10 +7,12 @@ import {
   axisProblem,
   axisValue,
   categoriesOf,
+  clashesOf,
   groupByPosition,
   orientationOf,
   plotProblem,
   plotResult,
+  sameGroupPoint,
   seriesHex,
 } from './plot-model.ts';
 
@@ -21,7 +23,7 @@ function barPanel(): Panel {
   const p = createPanel('P', 1, 'plot');
   p.plot.kind = 'bar';
   p.plot.value.points = [tick(50, 400, 0), tick(52, 100, 100)];
-  p.plot.series.push({ id: 'mean', name: 'Mean', rgb: null }, { id: 'dots', name: 'Dots', rgb: [0, 0, 0] });
+  p.plot.series.push({ id: 'mean', name: 'Mean', rgb: null }, { id: 'up', name: 'SD upper', rgb: [0, 0, 0] });
   return p;
 }
 
@@ -77,15 +79,16 @@ test('groupByPosition: one point per bar, tops with error ends, jittered dots, g
   assert.deepEqual(groupByPosition([]), []);
 });
 
+const pt = (id: string, seriesId: string, x: number, y: number) => ({ id, seriesId, x, y });
+
 test('a bar plot: categories by position, points by category, series and place across', () => {
   const p = barPanel();
-  const pt = (id: string, seriesId: string, x: number, y: number) => ({ id, seriesId, x, y });
+  // Means and upper error ends, one each per bar, clicked a little apart.
   p.plot.points = [
-    pt('d2', 'dots', 205, 250),
+    pt('u2', 'up', 202, 200),
     pt('m1', 'mean', 100, 280),
-    pt('d1', 'dots', 95, 300),
     pt('m2', 'mean', 200, 220),
-    pt('d0', 'dots', 104, 260),
+    pt('u1', 'up', 99, 250),
   ];
   p.plot.categoryNames = ['PBS'];
   assert.equal(categoriesOf(p.plot).categories.length, 2);
@@ -99,14 +102,98 @@ test('a bar plot: categories by position, points by category, series and place a
     r.points.map((q) => [q.id, q.category]),
     [
       ['m1', 0],
-      ['d1', 0],
-      ['d0', 0],
+      ['u1', 0],
       ['m2', 1],
-      ['d2', 1],
+      ['u2', 1],
     ],
   );
   near(r.points[0].value, 40);
+  assert.deepEqual(r.clashes, []);
   assert.equal(plotProblem({ ...p, plot: { ...p.plot, points: [] } }), 'Add points.');
+});
+
+test('as many categories as the legend group with the most points', () => {
+  const p = barPanel();
+  // The first and third of three grouped series (the bar-grouped fixture): the gaps alone give a category per bar.
+  const first = [117, 235, 352];
+  const third = [180, 298, 415];
+  p.plot.points = [
+    ...first.map((x, i) => pt(`a${i}`, 'mean', x, 300)),
+    ...third.map((x, i) => pt(`c${i}`, 'up', x, 300)),
+  ];
+  const { categories, of } = categoriesOf(p.plot);
+  assert.equal(categories.length, 3);
+  assert.deepEqual(
+    ['a0', 'c0', 'a1', 'c1', 'a2', 'c2'].map((id) => of.get(id)),
+    [0, 0, 1, 1, 2, 2],
+  );
+  // A legend group with fewer points takes the nearest categories in order, even clicked 12 px off its bar's
+  // middle (k-means on all positions moved 427 into the last category).
+  p.plot.points = [
+    ...first.map((x, i) => pt(`a${i}`, 'mean', x, 300)),
+    pt('c0', 'up', 180, 300),
+    pt('c2', 'up', 427, 300),
+  ];
+  const fewer = categoriesOf(p.plot);
+  assert.equal(fewer.categories.length, 3);
+  assert.deepEqual(
+    ['a0', 'c0', 'a1', 'a2', 'c2'].map((id) => fewer.of.get(id)),
+    [0, 0, 1, 2, 2],
+  );
+  // Legend order settles offsets that repeat every spacing: LNP-B (after PBS) at Day 1 and Day 7, the second
+  // clicked 12 px off its bar's middle, fits PBS's Day 3 and Day 14 shifted left too (the browser case).
+  p.plot.points = [
+    ...[117.1, 234.7, 352.3, 469.9].map((x, i) => pt(`a${i}`, 'mean', x, 300)),
+    pt('c0', 'up', 180.1, 300),
+    pt('c2', 'up', 427.7, 300),
+  ];
+  const later = categoriesOf(p.plot);
+  assert.deepEqual([later.of.get('c0'), later.of.get('c2')], [0, 2]);
+  // Earlier in the legend than the full series: shifted left instead.
+  p.plot.series.reverse();
+  const earlier = categoriesOf(p.plot);
+  assert.deepEqual([earlier.of.get('c0'), earlier.of.get('c2')], [1, 3]);
+  p.plot.series.reverse();
+  // A lone point of a later series: the category to its left, even nearer the next middle (180 is 63 px right of
+  // Day 1, 55 px left of Day 3).
+  p.plot.points = [...first.map((x, i) => pt(`a${i}`, 'mean', x, 300)), pt('c0', 'up', 180, 300)];
+  assert.equal(categoriesOf(p.plot).of.get('c0'), 0);
+  // A lone point goes to the nearest middle: the second of three series' bar in Day 3.
+  p.plot.points = [...first.map((x, i) => pt(`a${i}`, 'mean', x, 300)), pt('b1', 'up', 266, 300)];
+  assert.equal(categoriesOf(p.plot).of.get('b1'), 1);
+  p.plot.points = [
+    ...first.map((x, i) => pt(`a${i}`, 'mean', x, 300)),
+    ...third.map((x, i) => pt(`c${i}`, 'up', x, 300)),
+  ];
+  // A typed count wins; too few categories put two points of a series in one, named as clashes.
+  p.plot.categoryCount = 2;
+  const two = categoriesOf(p.plot);
+  assert.equal(two.categories.length, 2);
+  assert.deepEqual(clashesOf(p.plot, two.of), [
+    { seriesId: 'mean', category: 0, count: 2 },
+    { seriesId: 'up', category: 1, count: 2 },
+  ]);
+  assert.equal((plotResult(p) as PlotResult).clashes.length, 2);
+});
+
+test('sameGroupPoint: a click on a bar the legend group already has moves its point', () => {
+  const p = barPanel();
+  // One point so far: within tolOne of it is the same bar.
+  p.plot.points = [pt('m1', 'mean', 100, 280)];
+  assert.equal(sameGroupPoint(p.plot, 'mean', { x: 108, y: 300 }, 10), 'm1');
+  assert.equal(sameGroupPoint(p.plot, 'mean', { x: 160, y: 300 }, 10), null);
+  // Another legend group at the same place adds its own point.
+  assert.equal(sameGroupPoint(p.plot, 'up', { x: 100, y: 250 }, 10), null);
+  // Bars 100 px apart: up to 40 px from a point is its bar, the next bar adds one.
+  p.plot.points.push(pt('m2', 'mean', 200, 220));
+  assert.equal(sameGroupPoint(p.plot, 'mean', { x: 230, y: 300 }, 10), 'm2');
+  assert.equal(sameGroupPoint(p.plot, 'mean', { x: 300, y: 300 }, 10), null);
+  // A skipped bar (two spacings apart) is not the same bar as either neighbour.
+  p.plot.points = [pt('m1', 'mean', 100, 280), pt('m3', 'mean', 300, 280)];
+  assert.equal(sameGroupPoint(p.plot, 'mean', { x: 200, y: 300 }, 10), null);
+  // Scatter and line plots always add.
+  p.plot.kind = 'scatter';
+  assert.equal(sameGroupPoint(p.plot, 'mean', { x: 100, y: 280 }, 10), null);
 });
 
 test('scatter and line: two axes that run different ways; lines sorted along x', () => {
@@ -132,6 +219,6 @@ test('scatter and line: two axes that run different ways; lines sorted along x',
 
 test('series colors: picked, else the palette by place', () => {
   const p = barPanel();
-  assert.equal(seriesHex(p.plot, 'dots'), '#000000');
+  assert.equal(seriesHex(p.plot, 'up'), '#000000');
   assert.equal(seriesHex(p.plot, 'mean'), '#0072b2');
 });

@@ -23,28 +23,22 @@ const plotSeriesName = (panel: Panel) => {
 };
 
 /**
- * The Results table of a plot panel, one row per point. Bar plots: category, series, the point's number in
- * its category and series (in order across the bars), value. Scatter and line: series, x, y.
+ * The Results table of a plot panel, one row per point. Bar plots: category, series, value (a series has one
+ * point per category; a clash shows as two rows). Scatter and line: series, x, y.
  */
 export function plotTable(panel: Panel, r: PlotResult): TextTable {
   const series = plotSeriesName(panel);
   if (r.kind !== 'bar') return [['series', 'x', 'y'], ...r.points.map((p) => [series(p.seriesId), f(p.x), f(p.y)])];
-  const counts = new Map<string, number>();
   return [
-    ['category', 'series', 'i', 'value'],
-    ...r.points.map((p) => {
-      const key = `${p.category}|${p.seriesId}`;
-      const i = (counts.get(key) ?? 0) + 1;
-      counts.set(key, i);
-      return [r.categories[p.category ?? 0]?.name ?? '', series(p.seriesId), i, f(p.value)];
-    }),
+    ['category', 'series', 'value'],
+    ...r.points.map((p) => [r.categories[p.category ?? 0]?.name ?? '', series(p.seriesId), f(p.value)]),
   ];
 }
 
 /**
- * The wide CSV of a plot panel. Bar plots: one row per category and a column per series, or one per point
- * when a series has several in a category ("Dots 1", "Dots 2", … in order across the bars). Scatter and line:
- * x and y columns per series, side by side.
+ * The wide CSV of a plot panel. Bar plots: one row per category and a column per series; a cell is empty when
+ * the series has no point there or more than one (a clash, named in the Results card). Scatter and line: x and
+ * y columns per series, side by side.
  */
 export function plotWideTable(panel: Panel, r: PlotResult): TextTable {
   const series = panel.plot.series;
@@ -56,22 +50,13 @@ export function plotWideTable(panel: Panel, r: PlotResult): TextTable {
       ...Array.from({ length: rows }, (_, i) => cols.flatMap((c) => (c[i] ? [f(c[i].x), f(c[i].y)] : ['', '']))),
     ];
   }
-  // Per category and series, the values in result order (across the bars).
-  const cell = r.categories.map((_, c) =>
-    series.map((s) => r.points.filter((p) => p.category === c && p.seriesId === s.id).map((p) => f(p.value))),
-  );
-  const width = series.map((_, k) => Math.max(1, ...cell.map((row) => row[k].length)));
+  const cell = (c: number, id: string) => {
+    const at = r.points.filter((p) => p.category === c && p.seriesId === id);
+    return at.length === 1 ? f(at[0].value) : '';
+  };
   return [
-    [
-      'category',
-      ...series.flatMap((s, k) =>
-        width[k] === 1 ? [s.name] : Array.from({ length: width[k] }, (_, i) => `${s.name} ${i + 1}`),
-      ),
-    ],
-    ...r.categories.map((c, ci) => [
-      c.name,
-      ...series.flatMap((_, k) => Array.from({ length: width[k] }, (_, i) => cell[ci][k][i] ?? '')),
-    ]),
+    ['category', ...series.map((s) => s.name)],
+    ...r.categories.map((c, ci) => [c.name, ...series.map((s) => cell(ci, s.id))]),
   ];
 }
 
