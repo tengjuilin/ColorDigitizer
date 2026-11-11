@@ -113,7 +113,8 @@ function lineExtent(img: PixelImage, line: AxisLine, reach: number) {
  */
 export function findAxisTickMarks(img: PixelImage, line: AxisLine): { marks: AxisTickMark[]; outward: boolean } {
   const len = Math.abs(line.to - line.from);
-  const maxLen = Math.max(12, Math.round(0.05 * len));
+  // (Nature-style panels upscaled: 22 px marks on a 420 px axis, real bar-14)
+  const maxLen = Math.max(12, Math.round(0.08 * len));
   const { S, lo, hi, u0, u1, horizontal } = lineExtent(img, line, maxLen + 6);
   const dark = framed(horizontal, (x, y) => (S.dark(x, y) ? 1 : 0));
   const darkness = framed(horizontal, S.darkness);

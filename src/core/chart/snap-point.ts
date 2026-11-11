@@ -189,17 +189,31 @@ function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number, 
       if (d < bestD && d <= reach * reach && solid(pa + da, pv + dv)) [bestD, seed] = [d, { a: pa + da, v: pv + dv }];
     }
   if (!seed) return null;
-  // The bar's extent across, at the seed: gaps (an error bar, dots) are bridged when the color comes back.
-  const extent = (dir: number) => {
-    let a = seed.a;
-    for (let gap = 0, k = seed.a + dir; Math.abs(k - seed.a) < 4000 && gap <= 12; k += dir)
-      if (is(k, seed.v)) [a, gap] = [k, 0];
-      else if (!px(k, seed.v)) break;
-      else gap++;
+  // The bar's extent across, at a line: gaps of ink that covers the bar only locally (dots, an error bar near
+  // its end: the bar's color shows 12–96 lines along) are bridged when the color comes back. The page, or ink
+  // running along the bar (the outline between touching bars of like colors: real bar-11), ends it.
+  const extent = (v: number, dir: number) => {
+    let a = seed!.a;
+    for (let gap = 0, k = seed!.a + dir; Math.abs(k - seed!.a) < 4000 && gap <= 12; k += dir) {
+      const c = px(k, v);
+      if (!c || diff(c, bg) < 20) break;
+      if (is(k, v)) [a, gap] = [k, 0];
+      else if ([12, 24, 48, 96].some((t) => is(k, v - t) || is(k, v + t))) gap++;
+      else break;
+    }
     return a;
   };
-  const a0 = extent(-1);
-  const a1 = extent(1);
+  // On the widest line within `reach` of the seed: near the end, dots and caps may cut the bar into pieces
+  // wider apart than a gap (real bar-14: three dots on a navy bar's end).
+  let [a0, a1] = [extent(seed.v, -1), extent(seed.v, 1)];
+  for (let dv = -reach; dv <= reach; dv++) {
+    if (!solid(seed.a, seed.v + dv)) continue;
+    const [b0, b1] = [extent(seed.v + dv, -1), extent(seed.v + dv, 1)];
+    if (b1 - b0 > a1 - a0 + 2) {
+      [a0, a1] = [b0, b1];
+      seed = { a: seed.a, v: seed.v + dv };
+    }
+  }
   const cols: number[] = [];
   for (let a = a0 + 1; a <= a1 - 1; a++) cols.push(a);
   if (cols.length < 3) return null;
@@ -218,11 +232,25 @@ function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number, 
     .filter((x): x is { d: number; e: number } => x.e !== null)
     .map((x) => ({ ...x, at: x.d > 0 ? x.e : x.e + 1 }));
   if (!ends.length) return null;
-  const { d, e } = ends.reduce((b, x) => (Math.abs(x.at - pvf) < Math.abs(b.at - pvf) ? x : b));
+  const { d, e: e0 } = ends.reduce((b, x) => (Math.abs(x.at - pvf) < Math.abs(b.at - pvf) ? x : b));
+  // An error cap or a mean line drawn across the end covers most of it: the fill beside the cover goes on to
+  // the true end (real bar-14: a navy bar's lower cap 8 px inside its end, three dots on top). Those columns,
+  // when a few go on for 2 more lines, measure the end alone.
+  let e = e0;
+  let ends0 = cols;
+  const open = cols.filter((a) => is(a, e0) && is(a, e0 + d));
+  if (open.length >= Math.max(3, 0.05 * cols.length) && open.length < 0.5 * cols.length) {
+    const f2 = (v: number) => open.reduce((n, a) => n + (is(a, v) ? 1 : 0), 0) / open.length;
+    for (let v = e0 + d, k = 0; k < 40; v += d, k++)
+      if (f2(v) < 0.15 && f2(v + d) < 0.6 && f2(v + 2 * d) < 0.6) {
+        [e, ends0] = [v, open];
+        break;
+      }
+  }
   const est: number[] = [];
   const inner: number[] = [];
   const widths: number[] = [];
-  for (const a of cols) {
+  for (const a of ends0) {
     // Start on the fill: a thick or off-grid outline can tint 3 lines inside the end.
     let v0 = e - 3 * d;
     for (let k = 3; k <= 6 && !is(a, e - k * d); k++) v0 = e - (k + 1) * d;
@@ -244,7 +272,7 @@ function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number, 
     }
   }
   const g = agreeing(est);
-  if (!g || g.n < Math.max(3, 0.15 * cols.length)) return null;
+  if (!g || g.n < Math.max(3, 0.15 * ends0.length)) return null;
   // The bar's sides to a fraction of a pixel, on lines along it a little inside the end.
   const side = (from: number, dir: number) => {
     const at: number[] = [];
