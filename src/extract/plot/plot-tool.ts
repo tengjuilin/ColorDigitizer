@@ -24,17 +24,14 @@ import type {
   ViewerApi,
   Workspace,
 } from '../../types/index.ts';
-import { nextName } from '../edit-math.ts';
 import { plotPanelFiles } from '../project/chart-files.ts';
-import { newChartId } from '../project/chart-project.ts';
-import { createAxisTick } from '../project/project.ts';
 import { formatNumber } from '../project/project-files.ts';
 import { isTextEntry } from '../typing.ts';
 import { drawHandle, outlinedText, segmentPath, strokeDual } from '../workspace/draw.ts';
 import { setPlotToolContext } from './cards/plot-context.ts';
 import { focusPlotField } from './cards/plot-focus.ts';
+import { addAxisPoint, addPoint, addSeries as addSeriesTo, removePoints, setSeriesColor } from './plot-edit.ts';
 import {
-  AXIS_DEFAULTS,
   AXIS_NAMES,
   axesOf,
   axisDir,
@@ -43,9 +40,7 @@ import {
   type PlotAxisKey,
   plotProblem,
   plotResult,
-  sameGroupPoint,
   seriesHex,
-  settleAxisDefaults,
 } from './plot-model.ts';
 
 // 432 dpi: twice the heatmap default (216 dpi), so 1 px lines and 5 px markers are 2 and 10 px.
@@ -95,15 +90,7 @@ export function setupPlotTool(ws: Workspace) {
   }
   // A new series in a commit's panel; it becomes the active one.
   function newSeries(panel: Panel): PlotSeries {
-    const s: PlotSeries = {
-      id: newChartId('s'),
-      name: nextName(
-        'Legend group',
-        panel.plot.series.map((x) => x.name),
-      ),
-      rgb: null,
-    };
-    panel.plot.series.push(s);
+    const s = addSeriesTo(panel.plot);
     state.seriesId = s.id;
     return s;
   }
@@ -278,21 +265,17 @@ export function setupPlotTool(ws: Workspace) {
     const key = calKeyOf(mode?.type);
     if (mode && key) {
       const at = snap(p, e?.altKey);
-      const tick = createAxisTick(at);
       // The first click of the mode starts the axis over when it already has both points. A new point
       // starts at 0 (first) or 1 (second), so the axis gives values before anything is typed.
+      let tickId = '';
       ws.commit((pn) => {
-        const axis = pn.plot[key];
-        if (mode.points.length === 0 && axis.points.length >= 2) axis.points = [];
-        tick.value = AXIS_DEFAULTS[Math.min(axis.points.length, 1)];
-        axis.points.push(tick);
-        settleAxisDefaults(axis);
+        tickId = addAxisPoint(pn.plot, key, at, { restart: mode.points.length === 0 });
       });
       mode.points.push(at);
       if (ws.activePanel().plot[key].points.length >= 2) ws.setMode(null);
       else ws.updateModebar();
       // Selected, so typing replaces the default.
-      focusPlotField(`#plot-${key}-values input[data-id="${tick.id}"]`, true);
+      focusPlotField(`#plot-${key}-values input[data-id="${tickId}"]`, true);
       return true;
     }
     if (mode?.type === 'pickColor') {
@@ -302,7 +285,7 @@ export function setupPlotTool(ws: Workspace) {
       const id = activeSeries()?.id;
       ws.commit((pn) => {
         const s = pn.plot.series.find((x) => x.id === id) ?? newSeries(pn);
-        s.rgb = rgb;
+        setSeriesColor(pn.plot, s.id, rgb);
       });
       ws.setMode(null);
       return true;
@@ -310,14 +293,11 @@ export function setupPlotTool(ws: Workspace) {
     if (mode?.type === 'point') {
       const seriesId = activeSeries()?.id;
       // A bar plot's series has one point per axes group: a click on one it already has moves that point.
-      const same = seriesId ? sameGroupPoint(ws.activePanel().plot, seriesId, p, 15 / viewer.scale) : null;
-      const id = same ?? newChartId('e');
+      // The first point of a panel with no series makes one.
+      let id = '';
       ws.commit((pn) => {
-        const q = same && pn.plot.points.find((x) => x.id === same);
-        if (q) return Object.assign(q, { x: p.x, y: p.y });
-        // The first point of a panel with no series makes one.
         const s = pn.plot.series.find((x) => x.id === seriesId) ?? newSeries(pn);
-        pn.plot.points.push({ id, seriesId: s.id, x: p.x, y: p.y });
+        id = addPoint(pn.plot, s.id, p, 15 / viewer.scale).id;
       });
       state.selected = id;
       return true;
@@ -372,7 +352,7 @@ export function setupPlotTool(ws: Workspace) {
     const id = state.selected;
     if (!id) return;
     ws.commit((p) => {
-      p.plot.points = p.plot.points.filter((q) => q.id !== id);
+      removePoints(p.plot, [id]);
     });
     state.selected = null;
     ws.toast('Point deleted. Undo brings it back.');

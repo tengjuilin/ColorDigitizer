@@ -35,6 +35,7 @@ import {
   type PlotAxisKey,
   plotProblem,
 } from '../plot-model.ts';
+import { setAxisScale, setPlotKind } from '../plot-edit.ts';
 import type { PlotMode } from '../plot-tool.ts';
 import { usePlotTool } from './plot-context.ts';
 import { flushPlotFocus } from './plot-focus.ts';
@@ -113,7 +114,7 @@ function AxisBlock({ w, axis: key }: { w: WorkspaceContext; axis: PlotAxisKey })
             id={`plot-${key}-scale`}
             value={axis.scale}
             options={SCALES}
-            onChange={(v) => w.commit((p) => (p.plot[key].scale = v as ChartAxisScale))}
+            onChange={(v) => w.commit((p) => setAxisScale(p.plot, key, v as ChartAxisScale))}
           />
         </Field>
         <Field
@@ -188,9 +189,7 @@ export function PlotAxesCard() {
             options={KINDS}
             onChange={(v) => {
               if (mode === 'vtick' || mode === 'xtick' || mode === 'ytick') w.setMode(null);
-              w.commit((p) => {
-                p.plot.kind = v as PlotKind;
-              });
+              w.commit((p) => setPlotKind(p.plot, v as PlotKind));
             }}
           />
         </Field>

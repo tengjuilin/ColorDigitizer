@@ -1,19 +1,5 @@
-// The Polar tool: pie and donut charts (slice shares) and polar scatter plots (points as angle and radius). A
-// polar panel has a center instead of a grid or a colorbar (panel.polar, types/chart.ts) and renders PDFs at the
-// chart resolution.
-//
-// Pie: the center click snaps onto the pie's circle (refineCircle; Alt, or a miss, takes a second click on the
-// edge), Detect slices finds the slices (detectWedges), and the user adds, drags and deletes slice boundaries.
-// Slices always tile the ring (polar-model.ts). Pies need no angle ticks: shares and sweeps do not depend on them.
-// Polar scatter: radius ticks (distance from the center → value) and angle ticks (direction → angle), then
-// points in series, as in the Plot tool.
-//
-// This file sets up the tool, draws over the image and handles clicks and drags; the cards in cards/ render the
-// sidebar. They share `qctx` (cards/polar-context.ts).
-import { median } from 'colormeris';
-import { angleDiff, normAngle, TAU } from '../../core/polar/angles.ts';
-import { circleFromEdge, refineCircle, sampleRgb } from '../../core/polar/circle.ts';
-import { detectWedges } from '../../core/polar/wedges.ts';
+import { angleDiff, TAU } from '../../core/polar/angles.ts';
+import { sampleRgb } from '../../core/polar/circle.ts';
 import type {
   Handle,
   Mode,
@@ -30,29 +16,27 @@ import type {
   ViewerApi,
   Workspace,
 } from '../../types/index.ts';
-import { nextName } from '../edit-math.ts';
 import { PALETTE } from '../plot/plot-model.ts';
 import { CHART_RENDER_SCALE } from '../plot/plot-tool.ts';
 import { polarPanelFiles } from '../project/chart-files.ts';
-import { newChartId } from '../project/chart-project.ts';
 import { formatNumber } from '../project/project-files.ts';
 import { isTextEntry } from '../typing.ts';
 import { drawHandle, outlinedText, segmentPath, strokeDual } from '../workspace/draw.ts';
 import { setPolarToolContext } from './cards/polar-context.ts';
 import { focusPolarField } from './cards/polar-focus.ts';
 import {
-  addBoundary,
-  labelRadius,
-  moveBoundary,
-  orderedSlices,
-  polarCoords,
-  removeBoundary,
-  setPieRadius,
-  sliceAtAngle,
-  sliceMidAngle,
-  slicesFromWedges,
-  trustedFit,
-} from './polar-model.ts';
+  addPolarPoint,
+  addPolarSeries,
+  addPolarTick,
+  addSliceBoundary,
+  detectSlices as detectSlicesIn,
+  fitPieCircle,
+  moveSliceBoundary,
+  removePolarPoints,
+  removeSliceBoundary,
+  setCircle as setCircleOf,
+} from './polar-edit.ts';
+import { labelRadius, orderedSlices, polarCoords, setPieRadius, sliceAtAngle, sliceMidAngle } from './polar-model.ts';
 import { polarProblem, polarResult } from './polar-result.ts';
 
 /** What is selected on the image: a point, a slice (its name is edited) or a slice boundary (the slice's a0). */
@@ -107,21 +91,7 @@ export function setupPolarTool(ws: Workspace) {
   }
   // A new series in a commit's panel, colored from the palette by its place; it becomes the active one.
   function newSeries(panel: Panel): Series {
-    const list = panel.polar.series;
-    const h = PALETTE[list.length % PALETTE.length];
-    const s: Series = {
-      id: newChartId('s'),
-      name: nextName(
-        'Series',
-        list.map((x) => x.name),
-      ),
-      rgb: [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)) as Rgb,
-      marker: null,
-      hollow: false,
-      line: null,
-      ignored: [],
-    };
-    list.push(s);
+    const s = addPolarSeries(panel.polar);
     state.seriesId = s.id;
     return s;
   }
@@ -134,22 +104,6 @@ export function setupPolarTool(ws: Workspace) {
     ws.changed({ light: true });
   }
 
-  // A slice's color: the per-channel median along its middle angle across the ring (text inside it is ignored).
-  function colorFor(polar: PolarSettings) {
-    return (a0: number, a1: number): Rgb => {
-      const im = img();
-      const c = polar.center;
-      const ring = polar.rings[0];
-      if (!im || !c || !ring) return [128, 128, 128];
-      const a = a0 + (a1 - a0) / 2;
-      const samples = [0.3, 0.42, 0.54, 0.66, 0.78].map((f) => {
-        const q = at(c, a, ring.r0 + f * (ring.r1 - ring.r0));
-        return sampleRgb(im, q.x, q.y);
-      });
-      return [0, 1, 2].map((ch) => Math.round(median(samples.map((s) => s[ch])))) as Rgb;
-    };
-  }
-
   function detectSlices() {
     const panel = ws.activePanel();
     const { center, rings } = panel.polar;
@@ -158,20 +112,17 @@ export function setupPolarTool(ws: Workspace) {
       ws.toast('Place the center first.', true);
       return;
     }
-    const wedges = detectWedges(im, center, rings[0]);
-    if (!wedges.length) {
+    const had = panel.polar.slices.length > 0;
+    let n = 0;
+    ws.commit((p) => {
+      n = detectSlicesIn(im, p.polar);
+    });
+    if (!n) {
       ws.toast('No slices found. Check the center, or add boundaries by hand.', true);
       return;
     }
-    const had = panel.polar.slices.length > 0;
-    const ringId = rings[0].id;
-    ws.commit((p) => {
-      p.polar.slices = slicesFromWedges(wedges, ringId, () => newChartId('e'));
-    });
     state.selected = null;
-    ws.toast(
-      `${wedges.length} ${wedges.length === 1 ? 'slice' : 'slices'} found.${had ? ' Undo brings back the earlier ones.' : ''}`,
-    );
+    ws.toast(`${n} ${n === 1 ? 'slice' : 'slices'} found.${had ? ' Undo brings back the earlier ones.' : ''}`);
   }
 
   const qctx: PolarToolContext = {
@@ -406,13 +357,10 @@ export function setupPolarTool(ws: Workspace) {
     }
     if (mode?.type === 'rtick' || mode?.type === 'atick') {
       const radial = mode.type === 'rtick';
-      const id = newChartId(radial ? 'k' : 'a');
       // The first click of the mode starts the ticks over when there are two already.
+      let id = '';
       ws.commit((pn) => {
-        const q = pn.polar;
-        const list = radial ? q.radial.ticks : q.angleTicks;
-        if (mode.points.length === 0 && list.length >= 2) list.length = 0;
-        list.push({ id, x: p.x, y: p.y, value: Number.NaN });
+        id = addPolarTick(pn.polar, radial ? 'radial' : 'angle', p, { restart: mode.points.length === 0 });
       });
       mode.points.push(p);
       const list = radial ? ws.activePanel().polar.radial.ticks : ws.activePanel().polar.angleTicks;
@@ -434,7 +382,7 @@ export function setupPolarTool(ws: Workspace) {
       const before = polar.slices.length;
       const a = angleOf(c, p);
       ws.commit((pn) => {
-        pn.polar.slices = addBoundary(pn.polar.slices, ring.id, a, colorFor(pn.polar), () => newChartId('e'));
+        addSliceBoundary(img(), pn.polar, a);
       });
       if (ws.activePanel().polar.slices.length === before && before > 0) ws.toast('A boundary is already there.', true);
       return true;
@@ -453,18 +401,10 @@ export function setupPolarTool(ws: Workspace) {
     }
     if (mode?.type === 'polarPoint') {
       const seriesId = activeSeries()?.id;
-      const id = newChartId('e');
+      let id = '';
       ws.commit((pn) => {
         const s = pn.polar.series.find((x) => x.id === seriesId) ?? newSeries(pn);
-        pn.polar.points.push({
-          id,
-          seriesId: s.id,
-          x: p.x,
-          y: p.y,
-          categoryId: null,
-          err: { x: { lo: null, hi: null }, y: { lo: null, hi: null } },
-          src: 'user',
-        });
+        id = addPolarPoint(pn.polar, s.id, p);
       });
       state.selected = { kind: 'point', id };
       return true;
@@ -498,9 +438,9 @@ export function setupPolarTool(ws: Workspace) {
       const c = mode.points[0];
       const r = Math.hypot(p.x - c.x, p.y - c.y);
       const im = img();
-      const fit = pie && !e?.altKey && im && r > 0 ? circleFromEdge(im, c, p) : null;
+      const fit = pie && r > 0 ? fitPieCircle(im, c, { edge: p, exact: e?.altKey }) : null;
       ws.toast('');
-      if (fit) setCircle(fit.center, fit.r, fit.rIn);
+      if (fit && fit.how === 'edge') setCircle(fit.center, fit.r, fit.rIn);
       else {
         const hole = ws.activePanel().polar.rings[0]?.r0 ?? 0;
         setCircle(c, r, hole < r ? hole : 0);
@@ -515,10 +455,9 @@ export function setupPolarTool(ws: Workspace) {
       ws.setMode(null);
       return true;
     }
-    const im = img();
-    const fit = pie && !e?.altKey && im ? refineCircle(im, { center: p }) : null;
     // Only a clean fit near the click: one from a click far off the middle can land on the wrong circle.
-    if (fit && trustedFit(p, fit)) {
+    const fit = pie ? fitPieCircle(img(), p, { exact: e?.altKey }) : null;
+    if (fit) {
       setCircle(fit.center, fit.r, fit.rIn);
       ws.setMode(null);
       return true;
@@ -535,15 +474,7 @@ export function setupPolarTool(ws: Workspace) {
   }
 
   function setCircle(center: Point, r: number, rIn: number) {
-    ws.commit((pn) => {
-      const q = pn.polar;
-      q.center = { x: center.x, y: center.y };
-      q.radius = r;
-      if (q.kind !== 'pie' || !(r > 0)) return;
-      const ring = q.rings[0];
-      if (ring) Object.assign(ring, { r0: rIn, r1: r });
-      else q.rings = [{ id: newChartId('g'), r0: rIn, r1: r, total: null }];
-    });
+    ws.commit((pn) => setCircleOf(pn.polar, center, r, rIn));
   }
 
   function pointAt(polar: PolarSettings, p: Point, tol: number) {
@@ -633,7 +564,7 @@ export function setupPolarTool(ws: Workspace) {
     } else if (handle.kind === 'sliceEdge') {
       const s = polar.slices.find((x) => x.id === handle.id);
       if (!s || !polar.center) return;
-      polar.slices = moveBoundary(polar.slices, s.a0, angleOf(polar.center, p), colorFor(polar));
+      moveSliceBoundary(img(), polar, s.a0, angleOf(polar.center, p));
       state.selected = { kind: 'edge', id: handle.id };
     } else if (handle.kind === 'polarPoint') {
       const q = polar.points.find((x) => x.id === handle.id);
@@ -650,15 +581,14 @@ export function setupPolarTool(ws: Workspace) {
     if (!sel || sel.kind === 'slice') return;
     if (sel.kind === 'point') {
       ws.commit((p) => {
-        p.polar.points = p.polar.points.filter((q) => q.id !== sel.id);
+        removePolarPoints(p.polar, [sel.id]);
       });
       ws.toast('Point deleted. Undo brings it back.');
     } else {
       const s = ws.activePanel().polar.slices.find((x) => x.id === sel.id);
       if (!s) return;
-      const a = normAngle(s.a0);
       ws.commit((p) => {
-        p.polar.slices = removeBoundary(p.polar.slices, a, colorFor(p.polar));
+        removeSliceBoundary(img(), p.polar, s.a0);
       });
       ws.toast('Boundary deleted. Undo brings it back.');
     }

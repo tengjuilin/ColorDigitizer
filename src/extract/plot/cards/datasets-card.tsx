@@ -28,6 +28,7 @@ import { formatNumber } from '../../project/project-files.ts';
 import { useBoundText } from '../../react/use-bound.ts';
 import { useWorkspace } from '../../react/use-workspace.ts';
 import { joinSummary } from '../../results-summary.ts';
+import { removeSeries, renameSeries, setCategoryCount, setCategoryName } from '../plot-edit.ts';
 import { axisValue, categoriesOf } from '../plot-model.ts';
 import { usePlotTool } from './plot-context.ts';
 import { flushPlotFocus } from './plot-focus.ts';
@@ -56,7 +57,7 @@ function Categories({ w }: { w: WorkspaceContext }) {
             onCommit={(text) => {
               const v = parseNumber(text);
               w.commit((p) => {
-                p.plot.categoryCount = v === null || v < 1 ? null : Math.round(v);
+                setCategoryCount(p.plot, v);
               });
             }}
             onKeyDown={(e) => {
@@ -93,11 +94,9 @@ function Categories({ w }: { w: WorkspaceContext }) {
                     pushed.current = false;
                   }}
                   onInput={(text) => {
-                    const names = w.activePanel().plot.categoryNames;
                     if (!pushed.current) w.pushHistory();
                     pushed.current = true;
-                    while (names.length <= i) names.push('');
-                    names[i] = text;
+                    setCategoryName(w.activePanel().plot, i, text);
                     w.changed({ light: true });
                   }}
                   onCommit={() => w.changed()}
@@ -127,8 +126,7 @@ export function DatasetsCard() {
   const mode = w.app.mode?.type;
   const active = pctx.activeSeries();
   const name = useBoundText((p, v) => {
-    const s = p.plot.series.find((x) => x.id === active?.id);
-    if (s) s.name = v;
+    if (active) renameSeries(p.plot, active.id, v);
   });
   const n = plot.points.length;
   const sel = plot.points.find((q) => q.id === pctx.state.selected);
@@ -167,8 +165,7 @@ export function DatasetsCard() {
             onClick={() => {
               if (!active) return;
               w.commit((p) => {
-                p.plot.series = p.plot.series.filter((s) => s.id !== active.id);
-                p.plot.points = p.plot.points.filter((q) => q.seriesId !== active.id);
+                removeSeries(p.plot, active.id);
               });
               pctx.setActiveSeries(null);
               w.toast(`Legend group "${active.name}" deleted. Undo brings it back.`);
