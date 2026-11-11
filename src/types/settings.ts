@@ -2,6 +2,7 @@
 // defaults per tool, hotkeys and overlay colors. They belong to the user, not
 // to a figure, and live in localStorage and settings zips.
 
+import type { PlotKind } from './chart.ts';
 import type { DistanceName } from './image.ts';
 import type { ToolKind } from './project.ts';
 
@@ -26,6 +27,12 @@ export interface AgentSettings {
   /** Decision model id. */
   decision: string;
   decisionPrompt: string;
+  /** Plot and Polar agents' custom prompts (agent only, decision); `prompt` and `decisionPrompt` are Heatmap's. */
+  chartPrompts: Record<'plot' | 'polar', { agent: string; decision: string }>;
+  /** Snap the points the Plot and Polar agents give onto the chart (API calls can still say snap: false). */
+  snap: boolean;
+  /** Plot types the Plot agent extracts. */
+  plotKinds: PlotKind[];
 }
 
 /** Matching defaults of one tool; only the ROI tool has grayChroma. */

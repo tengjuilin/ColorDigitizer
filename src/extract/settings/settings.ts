@@ -155,11 +155,14 @@ const AGENT_DEFAULTS: AgentSettings = {
   mode: 'agent',
   decision: '',
   decisionPrompt: '',
+  chartPrompts: { plot: { agent: '', decision: '' }, polar: { agent: '', decision: '' } },
+  snap: true,
+  plotKinds: ['bar', 'scatter', 'line'],
 };
 
 export function defaultSettings(): Settings {
   return {
-    agent: { ...AGENT_DEFAULTS },
+    agent: structuredClone(AGENT_DEFAULTS),
     matching: structuredClone(MATCHING_DEFAULTS),
     plot: { snap: true },
     view: { ...VIEW_DEFAULTS },
@@ -192,7 +195,17 @@ export function normalizeSettings(raw: Raw): Settings {
     mode: a.mode === 'decision' ? 'decision' : 'agent',
     decision: str(a.decision),
     decisionPrompt: str(a.decisionPrompt),
+    chartPrompts: {
+      plot: { agent: str(a.chartPrompts?.plot?.agent), decision: str(a.chartPrompts?.plot?.decision) },
+      polar: { agent: str(a.chartPrompts?.polar?.agent), decision: str(a.chartPrompts?.polar?.decision) },
+    },
+    snap: typeof a.snap === 'boolean' ? a.snap : d.snap,
+    // Known kinds in their usual order; an empty list falls back to all (the agent would have nothing to do).
+    plotKinds: Array.isArray(a.plotKinds)
+      ? (['bar', 'scatter', 'line'] as const).filter((k) => a.plotKinds.includes(k))
+      : [...d.plotKinds],
   };
+  if (!out.agent.plotKinds.length) out.agent.plotKinds = [...d.plotKinds];
   for (const [kind, defs] of Object.entries(MATCHING_DEFAULTS) as [ToolKind, MatchingSettings][]) {
     const m = raw.matching?.[kind] || {};
     const t = out.matching[kind];

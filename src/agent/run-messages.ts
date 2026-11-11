@@ -88,8 +88,8 @@ export function openingText({
 }
 
 // What the runner says when the model answers without a tool call.
-export const nudgeText = (progress: string) =>
-  `Continue with the tools. ${progress} Call finish only when every heatmap on every page has its own calibrated panel.`;
+export const nudgeText = (progress: string, thing = 'heatmap') =>
+  `Continue with the tools. ${progress} Call finish only when every ${thing} on every page has its own ${thing === 'heatmap' ? 'calibrated' : 'finished'} panel.`;
 
 // A tool result's images, and the result as text for the tool message: its
 // own text (locate_heatmap) next to the image notes; the images follow in

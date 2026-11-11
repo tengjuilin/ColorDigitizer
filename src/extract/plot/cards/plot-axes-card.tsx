@@ -23,6 +23,7 @@ import {
 } from '../../../ui/index.ts';
 import { useWorkspace } from '../../react/use-workspace.ts';
 import { joinSummary } from '../../results-summary.ts';
+import { setAxisScale, setPlotKind } from '../plot-edit.ts';
 import {
   AXIS_DEFAULTS,
   AXIS_NAMES,
@@ -35,7 +36,6 @@ import {
   type PlotAxisKey,
   plotProblem,
 } from '../plot-model.ts';
-import { setAxisScale, setPlotKind } from '../plot-edit.ts';
 import type { PlotMode } from '../plot-tool.ts';
 import { usePlotTool } from './plot-context.ts';
 import { flushPlotFocus } from './plot-focus.ts';

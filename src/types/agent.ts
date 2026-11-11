@@ -3,7 +3,8 @@
 // and the decision model (agent/decide.ts, agent/decision-tools.ts,
 // agent/openrouter-client.ts). Results the LLM only reads stay loose.
 
-import type { Box, DistanceName, Point } from './image.ts';
+import type { ChartAxisScale, PlotKind } from './chart.ts';
+import type { Box, DistanceName, Point, Rgb } from './image.ts';
 import type {
   ColorbarScale,
   ColormapRef,
@@ -99,6 +100,23 @@ export interface PanelSnapshot {
   map?: { bin: number; xTicks: number; yTicks: number; profiles: { id: string; name: string }[] };
   regions?: { id: string; name: string; shape: string; replicate: boolean; nudged: number }[];
   scaleBar?: { p1: Point | null; p2: Point | null; length: number; unit: string } | null;
+  plot?: {
+    kind: string;
+    axes: Record<string, { ticks: { at: Point; value: number | null }[]; scale: string }>;
+    series: { id: string; name: string; color: string; points: number }[];
+    categories: string[];
+  };
+  polar?: {
+    kind: string;
+    center: Point | null;
+    radius: number;
+    hole: number;
+    slices: number;
+    ringTotal: number | null;
+    radiusTicks: number;
+    angleTicks: number;
+    series: { id: string; name: string; points: number }[];
+  };
 }
 
 /** stateSnapshot(): plain JSON view of the workspace for agents. */
@@ -320,6 +338,10 @@ export interface RunSettings {
   mode?: 'agent' | 'decision';
   decide?: DecideFn;
   decisionModel?: string;
+  /** Which agent runs (agent/profiles.ts); default heatmap. */
+  tool?: 'heatmap' | 'plot' | 'polar';
+  /** Plot agent: the plot types to extract (default all). */
+  kinds?: PlotKind[];
 }
 
 export interface RunOutcome {
@@ -406,7 +428,51 @@ export interface DecisionTools {
  * Arguments of the API actions (ACTIONS in agent/schema.ts) after normalizeArgs and validation. Written by hand to
  * match the JSON Schemas: change both together. Optional fields with a default in api.ts are optional here.
  */
-export interface ActionArgsMap {
+/** A point role for snapping (core/chart/snap-point.ts): what the point marks on the chart. */
+export type ChartPointRole = 'bar-end' | 'marker' | 'error-end' | 'line';
+
+/** A calibration tick the agent gives: a page point and the value printed there. */
+export interface ChartTickArg {
+  at: Point;
+  value: number;
+}
+
+/** Arguments of the Plot and Polar actions (CHART_ACTIONS in agent/chart-schema.ts), as validated. */
+export interface ChartActionArgsMap {
+  set_plot_kind: { panelId?: string; kind: PlotKind };
+  set_plot_axis: {
+    panelId?: string;
+    axis: 'value' | 'x' | 'y';
+    ticks: ChartTickArg[];
+    scale?: ChartAxisScale;
+    snap?: boolean;
+  };
+  set_categories: { panelId?: string; names?: string[]; count?: number };
+  add_series: { panelId?: string; name: string; color?: Rgb; colorAt?: Point };
+  rename_series: { panelId?: string; seriesId: string; name: string };
+  remove_series: { panelId?: string; seriesId: string };
+  add_points: { panelId?: string; seriesId: string; points: Point[]; role?: ChartPointRole; snap?: boolean };
+  move_point: { panelId?: string; pointId: string; at: Point; role?: ChartPointRole; snap?: boolean };
+  remove_points: { panelId?: string; pointIds: string[] };
+  check_chart: { panelId?: string };
+  set_polar_kind: { panelId?: string; kind: 'pie' | 'polar-scatter' };
+  set_polar_center: { panelId?: string; at: Point; edge?: Point; snap?: boolean };
+  set_polar_circle: { panelId?: string; center: Point; radius: number; hole?: number };
+  detect_slices: { panelId?: string };
+  add_boundary: { panelId?: string; at: Point };
+  remove_boundary: { panelId?: string; at: Point };
+  name_slices: { panelId?: string; names: (string | null)[]; printed?: (number | null)[] };
+  set_ring_total: { panelId?: string; total?: number };
+  set_polar_ticks: {
+    panelId?: string;
+    which: 'radius' | 'angle';
+    ticks: ChartTickArg[];
+    scale?: 'linear' | 'log10';
+    unit?: 'deg' | 'rad';
+  };
+}
+
+export interface ActionArgsMap extends ChartActionArgsMap {
   get_state: Record<string, never>;
   get_results: { panelId?: string };
   get_questions: { panelId?: string };
@@ -415,10 +481,10 @@ export interface ActionArgsMap {
   sample_pixel: { panelId?: string; x: number; y: number; radius?: number };
   focus: { points: Point[] };
   open_url: { url: string };
-  set_tool: { tool: 'heatmap' | 'roi' };
+  set_tool: { tool: 'heatmap' | 'roi' | 'plot' | 'polar' };
   go_to_page: { page: number };
   select_panel: { panelId: string };
-  add_panel: { name?: string };
+  add_panel: { name?: string; tool?: 'heatmap' | 'roi' | 'plot' | 'polar' };
   rename_panel: { panelId?: string; name: string };
   remove_panel: { panelId: string };
   /** corners, or topLeft and bottomRight (EXTRA_CHECKS). */

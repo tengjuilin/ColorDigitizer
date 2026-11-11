@@ -3,21 +3,21 @@
 
 Prompts, limits, caching and design notes live in the code and CLAUDE.md: [prompts](../src/agent/llm.ts) ([decision mode](../src/agent/decide/prompt.ts)), [schemas](../src/agent/schema.ts), [runner](../src/agent/runner.ts).
 
-`window.figextract` ([api.ts](../src/agent/api.ts)): `await figextract.run(name, args)` validates against the JSON Schema, never throws, returns `{ok, result, state?, notes?}` or `{ok: false, error}`. `batch([{name, args}])` stops at the first failure; `tools()` lists schemas; `log()` returns the action and decision logs. Coordinates are page pixels. `panelId` (optional, default: active panel) is accepted by panel actions. * = required. _LLM._ = also a tool of the heatmap agent's LLM.
+`window.figextract` ([api.ts](../src/agent/api.ts)): `await figextract.run(name, args)` validates against the JSON Schema, never throws, returns `{ok, result, state?, notes?}` or `{ok: false, error}`. `batch([{name, args}])` stops at the first failure; `tools()` lists schemas; `log()` returns the action and decision logs. Coordinates are page pixels. `panelId` (optional, default: active panel) is accepted by panel actions. * = required. _LLM: H, P, Q._ = also a tool of the Heatmap (H), Plot (P) or Polar (Q) agent's LLM.
 
 ## Reading
 
 ### `get_state`
-Snapshot of the source, panels, calibration and readiness. Cheap; call after every mutation. _LLM._
+Snapshot of the source, panels, calibration and readiness. Cheap; call after every mutation. _LLM: H, P, Q._
 
 ### `get_results`
-Extracted values of a panel: heatmap matrix with ΔE and flags, or ROI region statistics. _LLM._
+Extracted values of a panel: heatmap matrix with ΔE and flags, or ROI region statistics. _LLM: H, P, Q._
 
 ### `get_questions`
 Open typed questions (decisions) about the current project, with evidence and answer schemas.
 
 ### `sample_pixel`
-Color at a point, its CIELAB value and, when the colorbar is calibrated, the matched value and ΔE. _LLM._
+Color at a point, its CIELAB value and, when the colorbar is calibrated, the matched value and ΔE. _LLM: H, P, Q._
 - `x`* number: Page pixel.
 - `y`* number: Page pixel.
 - `radius` integer (≥ 0, ≤ 20): Average a (2r+1)² square. Default 0.
@@ -33,83 +33,84 @@ Open a PDF, PNG, JPG or project zip by URL (same origin or CORS-enabled). _Mutat
 - `url`* string
 
 ### `set_tool`
-Switch between the heatmap and ROI tools. _Mutates._
-- `tool`* "heatmap" \\| "roi"
+Switch between the heatmap, ROI, Plot and Polar tools. _Mutates._
+- `tool`* "heatmap" \\| "roi" \\| "plot" \\| "polar"
 
 ### `go_to_page`
-Show a PDF page (1-based). _Mutates._ _LLM._
+Show a PDF page (1-based). _Mutates._ _LLM: H, P, Q._
 - `page`* integer (≥ 1)
 
 ### `select_panel`
-Make a panel active. _Mutates._ _LLM._
+Make a panel active. _Mutates._ _LLM: H, P, Q._
 
 ### `add_panel`
-Add a panel on the current page for the active tool and make it active. _Mutates._ _LLM._
+Add a panel on the current page and make it active: for the active tool, or for `tool` (switching to it). _Mutates._ _LLM: H, P, Q._
 - `name` string
+- `tool` "heatmap" \\| "roi" \\| "plot" \\| "polar"
 
 ### `rename_panel`
-Rename a panel. _Mutates._ _LLM._
+Rename a panel. _Mutates._ _LLM: H, P, Q._
 - `name`* string
 
 ### `remove_panel`
-Delete a panel with its calibration and review. The last panel of a page is replaced by an empty one. Undo restores it. _Mutates._
+Delete a panel with its calibration and review. The last panel of a page is replaced by an empty one. Undo restores it. _Mutates._ _LLM: P, Q._
 
 ## Grid
 
 ### `set_grid`
-Place the grid by its outer top-left and bottom-right corners, or by 4 corners (TL, TR, BR, BL) for skewed scans. Rows and columns are filled in automatically from the colors inside the grid, and a confirm_grid_size question opens. Precision matters: a few pixels off shifts every cell. _Mutates._ _LLM._
+Place the grid by its outer top-left and bottom-right corners, or by 4 corners (TL, TR, BR, BL) for skewed scans. Rows and columns are filled in automatically from the colors inside the grid, and a confirm_grid_size question opens. Precision matters: a few pixels off shifts every cell. _Mutates._ _LLM: H._
 - `topLeft` {x, y}: Outer top-left corner of the top-left cell. Give with bottomRight.
 - `bottomRight` {x, y}: Outer bottom-right corner of the bottom-right cell. Give with topLeft.
 - `corners` {x, y}[]: Instead of topLeft/bottomRight: all 4 outer corners, in order top-left, top-right, bottom-right, bottom-left.
 
 ### `detect_grid_size`
-Guess rows and columns from the colors inside the placed grid, with confidences (below ~1.3 is uncertain). Does not change the panel. _LLM._
+Guess rows and columns from the colors inside the placed grid, with confidences (below ~1.3 is uncertain). Does not change the panel. _LLM: H._
 
 ### `set_grid_size`
-Set rows and columns. _Mutates._ _LLM._
+Set rows and columns. _Mutates._ _LLM: H._
 - `rows`* integer (≥ 1, ≤ 1000): Number of cell rows.
 - `cols`* integer (≥ 1, ≤ 1000): Number of cell columns.
 
 ### `set_labels`
-Row, column and (ROI) box labels. Give at least one list. _Mutates._ _LLM._
+Row, column and (ROI) box labels. Give at least one list. _Mutates._ _LLM: H._
 - `rows` string[]: Row labels, top to bottom.
 - `cols` string[]: Column labels, left to right.
 - `boxes` string[]: ROI box names in reading order.
 
 ### `remove_grid`
-Remove the grid. _Mutates._ _LLM._
+Remove the grid. _Mutates._ _LLM: H._
 
 ## Colorbar and matching
 
 ### `set_colorbar`
-Place the colorbar along its colored strip. With snap (default), the line is moved to the strip's centre line, both ends go to its first and last colored pixel (off the outline) and halfWidth is set from the strip width; the result reports what moved. Existing ticks stay at their page positions. _Mutates._ _LLM._
+Place the colorbar along its colored strip. With snap (default), the line is moved to the strip's centre line, both ends go to its first and last colored pixel (off the outline) and halfWidth is set from the strip width; the result reports what moved. Existing ticks stay at their page positions. _Mutates._ _LLM: H._
 - `start`* {x, y}: One end of the colored strip, on its centre line. Just inside the border: the first pixel that shows the color, not the outline.
 - `end`* {x, y}: The other end, on the centre line, just inside the border (not on the outline).
 - `halfWidth` number (≥ 0, ≤ 50): Pixels averaged on each side of the line. Set from the strip when snapping; keep it inside the strip.
 - `snap` boolean: Snap the line and its ends to the colored strip under it. Default true; set false only when a snap was clearly wrong.
 
 ### `add_tick`
-Add a labelled tick on the placed colorbar. Give its position ONE way: `at` (the page point of the tick mark, projected onto the bar; preferred) or `t` (0 at start, 1 at end). With snap (default), it moves to the nearest tick mark beside the strip within a few pixels; the result says how far. Example: {"at": {"x": 606, "y": 822}, "value": 3}. _Mutates._ _LLM._
+Add a labelled tick on the placed colorbar. Give its position ONE way: `at` (the page point of the tick mark, projected onto the bar; preferred) or `t` (0 at start, 1 at end). With snap (default), it moves to the nearest tick mark beside the strip within a few pixels; the result says how far. Example: {"at": {"x": 606, "y": 822}, "value": 3}. _Mutates._ _LLM: H._
 - `at` {x, y}: Page point of the tick mark. Use this or t, not both.
 - `t` number (≥ -0.1, ≤ 1.1): Position along the bar, 0 at start and 1 at end. Use this or at, not both.
 - `value`* number: The printed tick label as a number, with any ×10^n multiplier applied (e.g. 1.4e9).
 - `snap` boolean: Snap to the nearest tick mark. Default true; set false for bars without tick marks or when the snap picked the wrong mark.
 
 ### `set_tick_value`
-Change a tick's value. _Mutates._ _LLM._
+Change a tick's value. _Mutates._ _LLM: H._
 - `tickId`* string: From add_tick or get_state.
 - `value`* number
 
 ### `remove_tick`
-Remove a tick. _Mutates._ _LLM._
+Remove a tick. _Mutates._ _LLM: H._
 - `tickId`* string: From add_tick or get_state.
 
 ### `set_colorbar_scale`
-linear; log10 when the tick labels are raw numbers on a logarithmic bar; piecewise (or piecewise-log10 for positive values over decades) when the tick values are uneven along the bar, e.g. a binned bar labelled 1e4, 2e4, 2e5 at its steps: values are interpolated between neighbouring ticks only. _Mutates._ _LLM._
+linear; log10 when the tick labels are raw numbers on a logarithmic bar; piecewise (or piecewise-log10 for positive values over decades) when the tick values are uneven along the bar, e.g. a binned bar labelled 1e4, 2e4, 2e5 at its steps: values are interpolated between neighbouring ticks only. _Mutates._ _LLM: H._
 - `scale`* "linear" \\| "log10" \\| "piecewise" \\| "piecewise-log10"
 
 ### `set_settings`
-Matching settings. _Mutates._ _LLM._
+Matching settings. _Mutates._ _LLM: H._
 - `distance` "de2000" \\| "de76"
 - `maxDeltaE` number (≥ 0)
 - `grayChroma` number (≥ 0)
@@ -135,6 +136,107 @@ ROI: a known distance between two points, for areas in real units. _Mutates._
 - `length`* number (> 0)
 - `unit` "cm" \\| "mm"
 
+## Plot charts
+
+### `set_plot_kind`
+Plot panels: the plot type. bar (bars, grouped bars, box plots: one value axis), scatter or line (x and y axes). _Mutates._ _LLM: P._
+- `kind`* "bar" \\| "scatter" \\| "line"
+
+### `set_plot_axis`
+Plot panels: calibrate an axis with two labelled ticks far apart (value axis for bar plots, x and y for scatter and line). Each tick is the page point where the tick mark meets the axis line, with its printed value; snapped to the nearest tick mark. _Mutates._ _LLM: P._
+- `axis`* "value" \\| "x" \\| "y"
+- `ticks`* {at, value}[]
+- `scale` "linear" \\| "log10": Default: unchanged (linear for a new panel).
+- `snap` boolean: Move the given points onto the chart (default true). false places them exactly as given.
+
+### `set_categories`
+Plot panels (bar): names of the axes groups (categories) in axis order (left to right, or top to bottom), and optionally their count when it differs from the longest series. _Mutates._ _LLM: P._
+- `names` string[]
+- `count` integer (≥ 1, ≤ 500)
+
+## Polar charts
+
+### `set_polar_kind`
+Polar panels: the chart type. pie (pies and donuts) or polar-scatter. _Mutates._ _LLM: Q._
+- `kind`* "pie" \\| "polar-scatter"
+
+### `set_polar_center`
+Polar panels: the chart's center. On a pie it snaps onto the pie's circle (center, radius, donut hole) when the point is near the middle; give edge (a page point on the outer edge) as well for a reliable fit. _Mutates._ _LLM: Q._
+- `at`* {x, y}: Page point near the middle.
+- `edge` {x, y}: Page point on the outer edge of the pie or the plot circle.
+- `snap` boolean: Move the given points onto the chart (default true). false places them exactly as given.
+
+### `set_polar_circle`
+Polar panels: set the center, outer radius and donut hole exactly (page pixels). _Mutates._ _LLM: Q._
+- `center`* {x, y}: Center.
+- `radius`* number (> 0)
+- `hole` number (≥ 0): Radius of the donut hole; 0 for a pie.
+
+### `detect_slices`
+Polar panels (pie): find the slices of the ring from its colors. Replaces all slices; returns them from 12 o’clock clockwise with their percents. _Mutates._ _LLM: Q._
+
+### `add_boundary`
+Polar panels (pie): split the slice at the angle of a page point (a point on a missed boundary). _Mutates._ _LLM: Q._
+- `at`* {x, y}: Page point on the boundary.
+
+### `remove_boundary`
+Polar panels (pie): merge the two slices at the boundary nearest the angle of a page point (within 3°). _Mutates._ _LLM: Q._
+- `at`* {x, y}: Page point on the boundary.
+
+### `name_slices`
+Polar panels (pie): slice names (and the percents printed on the chart, if any) in result order: from 12 o’clock clockwise, as detect_slices lists them. null keeps a name or leaves a percent unknown. _Mutates._ _LLM: Q._
+- `names`* any[]
+- `printed` any[]
+
+### `set_ring_total`
+Polar panels (pie): what the whole ring stands for (e.g. n = 250), so slices also get values. Omit total to clear it. _Mutates._ _LLM: Q._
+- `total` number
+
+### `set_polar_ticks`
+Polar panels (polar scatter): two radius ticks (page points whose distance from the center carries the value) or two angle ticks (page points on labelled spokes), with their printed values. _Mutates._ _LLM: Q._
+- `which`* "radius" \\| "angle"
+- `ticks`* {at, value}[]
+- `scale` "linear" \\| "log10": Radius scale.
+- `unit` "deg" \\| "rad": Angle unit.
+
+## Chart series and points (Plot and Polar)
+
+### `add_series`
+Plot and Polar panels: add a series (a legend group: one legend entry, or one statistic such as "SD upper"). Its color comes from colorAt (a page point on its legend swatch or a mark: the median of the colored pixels around it) or color; it guides snapping. _Mutates._ _LLM: P, Q._
+- `name`* string
+- `color` integer (≥ 0, ≤ 255)[]: RGB, 0–255.
+- `colorAt` {x, y}: A page point on the legend swatch or a mark of this series.
+
+### `rename_series`
+Plot and Polar panels: rename a series. _Mutates._ _LLM: P, Q._
+- `seriesId`* string
+- `name`* string
+
+### `remove_series`
+Plot and Polar panels: delete a series and its points. _Mutates._ _LLM: P, Q._
+- `seriesId`* string
+
+### `add_points`
+Plot and Polar panels: add points to a series. Bar plots: one point per axes group and series (a point on a group the series has already moves that point). Points are snapped (see role) unless snap is false. _Mutates._ _LLM: P, Q._
+- `seriesId`* string
+- `points`* {x, y}[]
+- `role` "bar-end" \\| "marker" \\| "error-end" \\| "line": What the points mark, for snapping: bar-end (the value end of a bar, a box line, a median), marker (a dot or symbol), error-end (the cap of an error bar or whisker), line (a point on a line without markers). Default: bar-end on bar plots, marker otherwise.
+- `snap` boolean: Move the given points onto the chart (default true). false places them exactly as given.
+
+### `move_point`
+Plot and Polar panels: move a point (snapped unless snap is false). _Mutates._ _LLM: P, Q._
+- `pointId`* string
+- `at`* {x, y}: New page point.
+- `role` "bar-end" \\| "marker" \\| "error-end" \\| "line": What the points mark, for snapping: bar-end (the value end of a bar, a box line, a median), marker (a dot or symbol), error-end (the cap of an error bar or whisker), line (a point on a line without markers). Default: bar-end on bar plots, marker otherwise.
+- `snap` boolean: Move the given points onto the chart (default true). false places them exactly as given.
+
+### `remove_points`
+Plot and Polar panels: delete points. _Mutates._ _LLM: P, Q._
+- `pointIds`* string[]
+
+### `check_chart`
+Plot and Polar panels: checks of the calibration and values (tick misfit, log axis values, box order, clashes, pie sums, printed percents). It cannot catch a misread tick label: compare the calibration overlay with the printed ticks. _LLM: P, Q._
+
 ## Decisions and review
 
 ### `answer_question`
@@ -154,10 +256,10 @@ Record a review of a panel's current extraction: accepted or rejected (with an o
 ## History and export
 
 ### `undo`
-Undo the last change. _Mutates._ _LLM._
+Undo the last change. _Mutates._ _LLM: H, P, Q._
 
 ### `redo`
-Redo. _Mutates._ _LLM._
+Redo. _Mutates._ _LLM: H, P, Q._
 
 ### `export_project`
 Download the project zip (includes agent/decisions.json).
@@ -187,6 +289,11 @@ Thumbnails of up to 12 PDF pages in one image, labelled with page numbers, to fi
 ### `finish`
 End the run with a short summary for the user.
 - `summary`* string
+
+Plot and Polar agents get the same three tools; their `view_page` overlays draw charts:
+
+- plot: Image of the current page (or a region of it) with pixel rulers. overlay "calibration" draws each Plot panel's axis points with their values and value marks along each axis; "reconstruction" draws every point in its series color with its value.
+- polar: Image of the current page (or a region of it) with pixel rulers. overlay "calibration" draws each Polar panel's center, circles and numbered slice boundaries (or radius and angle ticks); "reconstruction" adds each slice's percent (or each point's angle and radius).
 
 ## Decision-mode tools (LLM actions: `go_to_page`, `select_panel`, `rename_panel`, `remove_panel`, `set_labels`, `set_colorbar`, `add_tick`, `remove_tick`, `set_colorbar_scale`, `undo`; models: `anthropic/claude-sonnet-5.5` + `typesafe/jev-1.14`)
 

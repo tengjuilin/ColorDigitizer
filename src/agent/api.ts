@@ -50,6 +50,7 @@ import type {
   Workspace,
 } from '../types/index.ts';
 import { averagePixel, colorbarNote, tickNote } from './action-notes.ts';
+import { createChartHandlers } from './chart-api.ts';
 import { plotResultJson, polarResultJson } from './chart-json.ts';
 import { round } from './round.ts';
 import {
@@ -264,6 +265,7 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
   };
 
   const handlers: Handlers = {
+    ...createChartHandlers({ ws, takePanel, imageOf, snapOn: () => ws.settings.agent.snap !== false }),
     get_state: () => state(),
     get_results: async ({ panelId }) => resultsJson(await takePanel(panelId)),
     get_questions: ({ panelId }) => {
@@ -364,8 +366,9 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
       return null;
     },
 
-    add_panel: ({ name }) => {
+    add_panel: ({ name, tool }) => {
       needSource();
+      if (tool && tool !== ws.tool().kind) ws.setTool(tool, { quiet: true });
       const active = ws.activePanel();
       const panel = createPanel(name || `Panel ${app.project.panels.length + 1}`, ws.currentPage(), ws.tool().kind);
       panel.settings = { ...active.settings };

@@ -8,6 +8,7 @@
 // `t` is the position along the colorbar: 0 at `start`, 1 at `end`.
 
 import { SCALES } from '../core/colorbar.ts';
+import { axesOf, categoriesOf, seriesHex } from '../extract/plot/plot-model.ts';
 import { effectiveLabels, ticksWithT } from '../extract/project/project.ts';
 import type {
   ActionArgs,
@@ -32,6 +33,7 @@ import type {
   ToolDefinition,
   ToolKind,
 } from '../types/index.ts';
+import { CHART_ACTIONS, CHART_EXTRA_CHECKS } from './chart-schema.ts';
 import { round } from './round.ts';
 
 export const AGENT_SCHEMA = 'figextract-agent';
@@ -109,9 +111,13 @@ const ACTIONS: Record<string, ActionSpec> = {
     args: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
   },
   set_tool: {
-    description: 'Switch between the heatmap and ROI tools.',
+    description: 'Switch between the heatmap, ROI, Plot and Polar tools.',
     mutates: true,
-    args: { type: 'object', properties: { tool: { enum: ['heatmap', 'roi'] } }, required: ['tool'] },
+    args: {
+      type: 'object',
+      properties: { tool: { enum: ['heatmap', 'roi', 'plot', 'polar'] } },
+      required: ['tool'],
+    },
   },
   go_to_page: {
     description: 'Show a PDF page (1-based).',
@@ -124,9 +130,13 @@ const ACTIONS: Record<string, ActionSpec> = {
     args: { type: 'object', properties: { panelId }, required: ['panelId'] },
   },
   add_panel: {
-    description: 'Add a panel on the current page for the active tool and make it active.',
+    description:
+      'Add a panel on the current page and make it active: for the active tool, or for `tool` (switching to it).',
     mutates: true,
-    args: { type: 'object', properties: { name: { type: 'string' } } },
+    args: {
+      type: 'object',
+      properties: { name: { type: 'string' }, tool: { enum: ['heatmap', 'roi', 'plot', 'polar'] } },
+    },
   },
   rename_panel: {
     description: 'Rename a panel.',
@@ -360,11 +370,13 @@ const ACTIONS: Record<string, ActionSpec> = {
     description: 'Download the project zip (includes agent/decisions.json).',
     args: { type: 'object', properties: {} },
   },
+  ...CHART_ACTIONS,
   // The argument types api.ts's handlers take (types/agent.ts) name exactly these actions.
 } satisfies Record<keyof ActionArgsMap, ActionSpec>;
 
 // Checks for what JSON Schema cannot express simply.
 const EXTRA_CHECKS: Record<string, (a: ActionArgs) => string | null> = {
+  ...CHART_EXTRA_CHECKS,
   set_grid: (a) => (a.corners ? null : a.topLeft && a.bottomRight ? null : 'give corners, or topLeft and bottomRight'),
   add_tick: (a) =>
     a.at || Number.isFinite(a.t)
@@ -582,6 +594,46 @@ function panelSnapshot(p: Panel, problem: string | null | undefined, reviewStatu
     out.scaleBar = p.scale
       ? { p1: pt(p.scale.p1), p2: pt(p.scale.p2), length: p.scale.length, unit: p.scale.unit }
       : null;
+  }
+  if (p.tool === 'plot') {
+    const plot = p.plot;
+    out.plot = {
+      kind: plot.kind,
+      axes: Object.fromEntries(
+        axesOf(plot).map((k) => [
+          k,
+          {
+            ticks: plot[k].points.map((t) => ({ at: pt(t)!, value: Number.isFinite(t.value) ? t.value : null })),
+            scale: plot[k].scale,
+          },
+        ]),
+      ),
+      series: plot.series.map((s) => ({
+        id: s.id,
+        name: s.name,
+        color: seriesHex(plot, s.id),
+        points: plot.points.filter((q) => q.seriesId === s.id).length,
+      })),
+      categories: plot.kind === 'bar' && plot.points.length ? categoriesOf(plot).categories.map((c) => c.name) : [],
+    };
+  }
+  if (p.tool === 'polar') {
+    const q = p.polar;
+    out.polar = {
+      kind: q.kind,
+      center: pt(q.center),
+      radius: round(q.radius, 2),
+      hole: round(q.rings[0]?.r0 ?? 0, 2),
+      slices: q.slices.length,
+      ringTotal: q.rings[0]?.total ?? null,
+      radiusTicks: q.radial.ticks.length,
+      angleTicks: q.angleTicks.length,
+      series: q.series.map((s) => ({
+        id: s.id,
+        name: s.name,
+        points: q.points.filter((x) => x.seriesId === s.id).length,
+      })),
+    };
   }
   return out;
 }

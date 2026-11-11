@@ -7,7 +7,7 @@ export const FIXED_SECTIONS = ['sec-panels', 'sec-grid', 'sec-colorbar'];
 
 /** The Agent card sits in the slot of the tools it works for instead of their `sections` lists. */
 export const AGENT_SECTION = 'sec-agent';
-export const AGENT_TOOLS: readonly ToolKind[] = ['heatmap'];
+export const AGENT_TOOLS: readonly ToolKind[] = ['heatmap', 'plot', 'polar'];
 
 type ToolSections = Pick<ToolHooks, 'kind' | 'sections' | 'hiddenSections'>;
 

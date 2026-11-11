@@ -1,4 +1,4 @@
-// Agent card of the heatmap tool: the mode (Agent only, or Agent decision with a decision model, see
+// Agent card of the Heatmap, Plot and Polar tools (one card; it follows the active tool, agent/profiles.ts): the mode (Agent only, or Agent decision with a decision model, see
 // agent/decide.ts), model choice, running and stopping the agent, its log, and the checks left for a human
 // (typed questions answered below the policy confidence through the API, and rejected panels). The key, base
 // URL and limits are in the Settings dialog (settings-dialog.ts).
@@ -8,8 +8,29 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import { cellSamplePolygon } from '../../core/grid.ts';
 import { useSectionVisible, useWorkspace } from '../../extract/react/use-workspace.ts';
 import { store } from '../../extract/workspace/store.ts';
-import type { AgentSettings, FigExtractApi, Panel, Question, SettingsUi, Workspace } from '../../types/index.ts';
-import { BoundInput, BoundSelect, Btn, CardHead, Field, Fields, Hint, MainStep, useSettings } from '../../ui/index.ts';
+import type {
+  AgentSettings,
+  FigExtractApi,
+  Panel,
+  PlotKind,
+  Question,
+  SettingsUi,
+  Workspace,
+} from '../../types/index.ts';
+import {
+  BoundInput,
+  BoundSelect,
+  Btn,
+  CardHead,
+  Check,
+  Chip,
+  ChipList,
+  Field,
+  Fields,
+  Hint,
+  MainStep,
+  useSettings,
+} from '../../ui/index.ts';
 import { DEFAULT_DECISION_MODEL } from '../decide.ts';
 import { DEFAULT_LLM, parsePages } from '../llm.ts';
 import { loadOpenRouterSdk, makeDecisionClient, makeOpenRouterClient } from '../openrouter-client.ts';
@@ -19,14 +40,30 @@ import { type ReviewHandlers, ReviewList } from './agent-review.tsx';
 import { errorText, initialRunState, type RunState, runBadge, runReducer, statusLine } from './agent-state.ts';
 import { loadModelLists, type ModelInfo, useModelLists } from './model-lists.ts';
 
-// The mode names are also the buttons' icons.
-const MODES: [AgentSettings['mode'], string, string][] = [
-  ['agent', 'Agent only', 'Agent only: the LLM finds, places and checks everything itself'],
-  [
-    'decision',
-    'Agent decision',
+type AgentTool = 'heatmap' | 'plot' | 'polar';
+
+// What the decision model does per tool, for the mode button's tooltip.
+const DECISION_TITLES: Record<AgentTool, string> = {
+  heatmap:
     'Agent decision: the LLM describes each heatmap and reads its labels; a decision model locates the cells and colorbar and checks the result, and the app counts rows and columns. Fewer LLM steps and images.',
-  ],
+  plot: 'Agent decision: the LLM lists the charts and reads ticks, legends and labels; a decision model locates each chart, legend swatch and bar end, and the app finds the axes and snaps the points.',
+  polar:
+    'Agent decision: the LLM lists the charts and reads legends and labels; a decision model locates each pie, and the app fits the circle and detects the slices.',
+};
+const RUN_TITLES: Record<AgentTool, string> = {
+  heatmap: 'An LLM finds and calibrates the heatmaps',
+  plot: 'An LLM finds the plots of the chosen types and places their axes and points',
+  polar: 'An LLM finds the pie, donut and polar scatter charts and extracts them',
+};
+// The mode names are also the buttons' icons.
+const modes = (tool: AgentTool): [AgentSettings['mode'], string, string][] => [
+  ['agent', 'Agent only', 'Agent only: the LLM finds, places and checks everything itself'],
+  ['decision', 'Agent decision', DECISION_TITLES[tool]],
+];
+const PLOT_KINDS: [PlotKind, string][] = [
+  ['bar', 'Bar or box'],
+  ['scatter', 'Scatter'],
+  ['line', 'Line'],
 ];
 
 type PagesMode = 'current' | 'all' | 'range';
@@ -66,6 +103,9 @@ export function AgentCard() {
   const logEl = useRef<HTMLOListElement>(null);
 
   const decisionMode = agent.mode === 'decision';
+  const kind = w.tool().kind;
+  const tool: AgentTool = kind === 'plot' || kind === 'polar' ? kind : 'heatmap';
+  const chart = tool !== 'heatmap';
   const hasKeyOrProxy = !!(agent.key || agent.base); // a local proxy adds the key itself
   const loaded = !!app.sourceCanvas;
   // A blank name reads "(unnamed)", as in the Panels card.
@@ -111,6 +151,10 @@ export function AgentCard() {
     const controller = new AbortController();
     abort.current = controller;
     const decision = cfg.mode === 'decision';
+    // The run belongs to the tool it starts in; its panels are that tool's.
+    const runTool = tool;
+    const prompts =
+      runTool === 'heatmap' ? { agent: cfg.prompt, decision: cfg.decisionPrompt } : cfg.chartPrompts[runTool];
     const llmModel = cfg.llm.trim() || DEFAULT_LLM;
     const decisionModel = cfg.decision.trim() || DEFAULT_DECISION_MODEL;
     dispatch({ type: 'start', now: Date.now() });
@@ -128,7 +172,9 @@ export function AgentCard() {
         llmModel,
         pages,
         maxSteps: cfg.maxSteps,
-        systemPrompt: decision ? cfg.decisionPrompt : cfg.prompt,
+        systemPrompt: decision ? prompts.decision : prompts.agent,
+        tool: runTool,
+        kinds: [...cfg.plotKinds],
         signal: controller.signal,
         onEvent: (event, data) => dispatch({ type: 'event', event, data }),
         focus,
@@ -231,7 +277,7 @@ export function AgentCard() {
         actions={
           // biome-ignore lint/a11y/useSemanticElements: a button group inside the card head, styled by .segmented
           <div className="segmented" role="group" aria-label="Agent mode">
-            {MODES.map(([mode, label, title]) => (
+            {modes(tool).map(([mode, label, title]) => (
               <Btn
                 key={mode}
                 id={`agent-mode-${mode}`}
@@ -284,6 +330,33 @@ export function AgentCard() {
           />
           <datalist id="agent-decision-list">{options(deciders)}</datalist>
         </Field>
+        {tool === 'plot' ? (
+          <Field label="Plot types" title="The plot types the agent extracts; it skips the others and names them">
+            <ChipList id="agent-plot-kinds" aria-label="Plot types">
+              {PLOT_KINDS.map(([k, label]) => {
+                const on = agent.plotKinds.includes(k);
+                return (
+                  <Chip
+                    key={k}
+                    data-kind={k}
+                    pressed={on}
+                    disabled={run.running || (on && agent.plotKinds.length === 1)}
+                    title={on && agent.plotKinds.length === 1 ? 'At least one plot type' : undefined}
+                    onClick={() =>
+                      setAgent({
+                        plotKinds: PLOT_KINDS.map(([x]) => x).filter((x) =>
+                          x === k ? !on : agent.plotKinds.includes(x),
+                        ),
+                      })
+                    }
+                  >
+                    {label}
+                  </Chip>
+                );
+              })}
+            </ChipList>
+          </Field>
+        ) : null}
         <Field label="Pages">
           <BoundSelect
             id="agent-pages"
@@ -300,13 +373,23 @@ export function AgentCard() {
           <BoundInput id="agent-range" placeholder="2-4, 7" spellCheck={false} value={range} onInput={setRange} />
         </Field>
       </Fields>
+      {chart ? (
+        <Check
+          id="agent-snap"
+          label="Snap points"
+          title="Move the points the agent gives onto tick marks, bar ends, markers and the pie's circle"
+          checked={agent.snap}
+          disabled={run.running}
+          onChange={(v) => setAgent({ snap: v })}
+        />
+      ) : null}
       <MainStep
         id="agent-run"
         variant="primary"
         icon="play"
         hidden={run.running}
         disabled={!loaded || !hasKeyOrProxy}
-        title="An LLM finds and calibrates the heatmaps with your own OpenRouter key. Page images and extracted values are sent to OpenRouter and the model providers you pick."
+        title={`${RUN_TITLES[tool]} with your own OpenRouter key. Page images and extracted values are sent to OpenRouter and the model providers you pick.`}
         onClick={() => void start()}
       >
         Run agent

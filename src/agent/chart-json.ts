@@ -55,3 +55,16 @@ export function polarResultJson(panel: Panel, res: PolarResult | ErrorResult) {
     axisProblems: r.axisProblems,
   };
 }
+
+/** A chart result for the LLM: at most `max` value tuples per series (the rest counted), to keep tool results short. */
+export function capValues<T>(json: T, max = 50): T {
+  const values = (json as { values?: Record<string, unknown[]> }).values;
+  if (!values) return json;
+  const out: Record<string, unknown[]> = {};
+  const cut: Record<string, number> = {};
+  for (const [k, v] of Object.entries(values)) {
+    out[k] = v.slice(0, max);
+    if (v.length > max) cut[k] = v.length - max;
+  }
+  return Object.keys(cut).length ? { ...json, values: out, valuesCut: cut } : json;
+}

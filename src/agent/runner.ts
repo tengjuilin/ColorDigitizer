@@ -25,24 +25,11 @@ import type {
   ToolCallResult,
   Workspace,
 } from '../types/index.ts';
-import { DECISION_LLM_ACTIONS, DECISION_SYSTEM_PROMPT, decisionLlmTools, panelBrief } from './decide.ts';
-import { createDecisionTools } from './decision-tools.ts';
-import {
-  AGENT_SYSTEM_PROMPT,
-  createRetryGuard,
-  finishCheck,
-  LLM_ACTIONS,
-  llmTools,
-  panelStarted,
-  progressNote,
-  pruneImages,
-  RUNNER_TOOLS,
-  toolResultText,
-  validateRunnerTool,
-} from './llm.ts';
+import { capValues } from './chart-json.ts';
+import { createRetryGuard, finishCheck, progressNote, pruneImages, toolResultText } from './llm.ts';
+import { AGENT_PROFILES } from './profiles.ts';
 import {
   addUsage,
-  focusText,
   imagesMessage,
   newUsage,
   nudgeText,
@@ -51,6 +38,8 @@ import {
   splitImages,
 } from './run-messages.ts';
 import { labelPlace, markBoxes, niceStep, viewNote } from './runner-draw.ts';
+import { drawPlotPanel, drawPolarPanel } from './runner-draw-chart.ts';
+import { validate } from './schema.ts';
 
 const MAX_VIEW = 1024; // longest side of images sent to the LLM
 // Prompt caching (openrouter.ai/docs/guides/best-practices/prompt-caching):
@@ -215,6 +204,9 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
       ctx.stroke();
     };
     for (const panel of ws.pagePanels()) {
+      if (panel.tool === 'plot') drawPlotPanel(ctx, toView, panel, overlay);
+      if (panel.tool === 'polar') drawPolarPanel(ctx, toView, panel, overlay);
+      if (panel.tool !== 'heatmap') continue;
       const g = panel.grid;
       if (g.corners && overlay === 'reconstruction') {
         const res = ws.resultFor(panel) as HeatmapResult;
@@ -324,17 +316,22 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
       mode = 'agent',
       decide,
       decisionModel,
+      tool = 'heatmap',
+      kinds = ['bar', 'scatter', 'line'],
     } = settings;
     const decisionMode = mode === 'decision';
+    const profile = AGENT_PROFILES[tool];
+    if (decisionMode && !profile.decision) throw new Error(`The ${tool} agent has no decision mode yet.`);
+    const runnerTools = profile.runnerTools;
     // One id for the whole run keeps the requests on the provider that
     // holds the cache (sticky routing).
     const sessionId = `figextract-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const usage = newUsage();
     const emit = (type: RunEventType, data: object) => onEvent(type, { ...data, usage: { ...usage } } as RunEventData);
     const decision = decisionMode
-      ? createDecisionTools(ws, api, { renderView, decide: decide!, model: decisionModel, usage, signal })
+      ? profile.decision!.create(ws, api, { renderView, decide: decide!, model: decisionModel, usage, signal, kinds })
       : null;
-    const llmActions = decisionMode ? DECISION_LLM_ACTIONS : LLM_ACTIONS;
+    const llmActions = decisionMode ? profile.decision!.actions : profile.llmActions;
     // What the model has looked at and built, so it cannot stop after the
     // first heatmap (see finishCheck).
     const viewedPages = new Set<number>();
@@ -343,15 +340,17 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
     const finishState = { checked: decisionMode, refusals: 0 };
     const runPanels = () =>
       app.project.panels
-        .filter((p) => p.tool === 'heatmap' && pages.includes(p.page))
+        .filter((p) => p.tool === tool && pages.includes(p.page) && profile.inRun(p, kinds))
         .map((p) => ({
           id: p.id,
           name: p.name,
           page: p.page,
           ready: !ws.resultFor(p).error,
-          started: panelStarted(p),
+          started: profile.started(p),
         }));
-    const progress = () => progressNote({ pages, viewedPages, panels: runPanels(), currentPage: ws.currentPage() });
+    const thing = profile.thing;
+    const progress = () =>
+      progressNote({ pages, viewedPages, panels: runPanels(), currentPage: ws.currentPage(), thing });
 
     async function callTool(name: string, args: ActionArgs): Promise<ToolCallResult> {
       if (decision?.handles(name)) return decision.call(name, args);
@@ -359,6 +358,8 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
         if (name === 'go_to_page' && !pages.includes(args.page as number))
           return { ok: false, error: `Page ${args.page} is not part of this run (pages ${pages.join(', ')}).` };
         const r: RunResult = await api.run(name, args);
+        // Long chart results are cut for the LLM (the user's export keeps them whole).
+        if (name === 'get_results' && tool !== 'heatmap' && r.ok) r.result = capValues(r.result);
         // In decision mode a new page comes with its image (one step less).
         if (decisionMode && name === 'go_to_page' && r.ok) {
           viewedPages.add(ws.currentPage());
@@ -369,12 +370,12 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
         if (r.state) {
           const { state, ...rest } = r;
           const active = state.panels.find((p) => p.id === state.activePanelId);
-          return { ...rest, activePanel: decisionMode ? panelBrief(active) : active, page: state.source?.page };
+          return { ...rest, activePanel: profile.brief(active, decisionMode), page: state.source?.page };
         }
         return r;
       }
-      if (!RUNNER_TOOLS[name]) return { ok: false, error: `Unknown tool "${name}".` };
-      const errs = validateRunnerTool(name, args);
+      if (!runnerTools[name]) return { ok: false, error: `Unknown tool "${name}".` };
+      const errs = validate(runnerTools[name].args, args);
       if (errs.length) return { ok: false, error: errs.join('; ') };
       if (name === 'view_page') {
         const image = await renderView(args as RunnerArgsMap['view_page']);
@@ -386,7 +387,7 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
         return { ok: true, image: await renderOverview(from, to) };
       }
       if (name === 'finish' && !focus) {
-        const why = finishCheck({ pages, viewedPages, panels: runPanels(), ...finishState });
+        const why = finishCheck({ pages, viewedPages, panels: runPanels(), ...finishState, thing });
         if (why) {
           finishState.refusals++;
           if (why.checklist) finishState.checked = true;
@@ -401,7 +402,7 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
     const first: RunResult = await api.run('go_to_page', { page: pages[0] });
     const panelsNow = (((await api.run('get_state')) as RunResult).result as StateSnapshot).panels;
     const target = focus && panelsNow.find((p) => p.id === focus.panelId);
-    const focused = focusText(target, focus?.note, decisionMode);
+    const focused = profile.focusText(target, focus?.note, decisionMode);
     if (!first.ok) throw new Error(first.error);
     const opening =
       pages.length > 1 && app.pdfDoc
@@ -409,7 +410,10 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
         : await renderView();
     if (!(pages.length > 1 && app.pdfDoc)) viewedPages.add(ws.currentPage());
     const messages: ChatMessage[] = [
-      { role: 'system', content: systemPrompt || (decisionMode ? DECISION_SYSTEM_PROMPT : AGENT_SYSTEM_PROMPT) },
+      {
+        role: 'system',
+        content: systemPrompt || (decisionMode ? profile.decision!.prompt(kinds) : profile.systemPrompt(kinds)),
+      },
       {
         role: 'user',
         content: [
@@ -421,7 +425,7 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
         ],
       },
     ];
-    const tools = decisionMode ? decisionLlmTools() : llmTools();
+    const tools = decisionMode ? profile.decision!.llmTools() : profile.llmTools();
     let nudges = 0;
     const guard = createRetryGuard();
     let summary: string | null = null;
@@ -456,7 +460,7 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
       if (text.trim()) emit('assistant', { text });
       if (!msg.toolCalls?.length) {
         if (++nudges > 2) break;
-        messages.push({ role: 'user', content: nudgeText(progress()) });
+        messages.push({ role: 'user', content: nudgeText(progress(), thing) });
         continue;
       }
       nudges = 0;
