@@ -42,6 +42,7 @@ import { setPolarToolContext } from './cards/polar-context.ts';
 import { focusPolarField } from './cards/polar-focus.ts';
 import {
   addBoundary,
+  labelRadius,
   moveBoundary,
   orderedSlices,
   polarCoords,
@@ -304,10 +305,15 @@ export function setupPolarTool(ws: Workspace) {
       strokeDual(ctx, color, edgeSel ? 3 : 1.5);
       drawHandle(ctx, v, at(c, s.a0, ring.r1), color, edgeSel ? 'square' : 'circle');
     }
+    const im = img();
     for (const { slice, index } of orderedSlices(polar)) {
-      const q = v.toScreen(at(c, sliceMidAngle(slice), ring.r0 + 0.88 * (ring.r1 - ring.r0)));
       const t = String(index + 1);
-      outlinedText(ctx, t, q.x - ctx.measureText(t).width / 2, q.y, color);
+      const w = ctx.measureText(t).width;
+      // Text box (11 px font, 3 px outline) in page px, half sizes.
+      const half = { w: (w / 2 + 3) / v.scale, h: 9 / v.scale };
+      const mid = sliceMidAngle(slice);
+      const q = v.toScreen(at(c, mid, labelRadius(im, c, mid, ring, slice.rgb, half)));
+      outlinedText(ctx, t, q.x - w / 2, q.y, color);
     }
   }
 

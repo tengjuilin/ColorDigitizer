@@ -5,7 +5,7 @@
 
 import { type AxisCal, axisMisfit, axisProblem, axisValueFn } from '../../core/axis.ts';
 import { type AngleCal, angleCal, angleDiff, normAngle, sweep, TAU } from '../../core/polar/angles.ts';
-import type { Point, PolarKind, PolarSettings, Rgb, Slice } from '../../types/index.ts';
+import type { PixelImage, Point, PolarKind, PolarSettings, Rgb, Slice } from '../../types/index.ts';
 import { formatNumber } from '../project/project-files.ts';
 
 /**
@@ -301,4 +301,37 @@ export function orderedSlices(polar: PolarSettings): { slice: Slice; index: numb
     counts.set(g, index + 1);
     return { slice, index, name: slice.name || `Slice ${index + 1}` };
   });
+}
+
+/**
+ * Where along its middle angle a slice's row number goes: the outermost of a few radii where a box of
+ * `half.w` × `half.h` (page px, half sizes) around it holds only the slice's color, so the number does not
+ * cover a label printed in the slice. Falls back to 88% of the ring (a slice too thin for the box, or covered).
+ */
+export function labelRadius(
+  img: PixelImage | null,
+  c: Point,
+  a: number,
+  ring: { r0: number; r1: number },
+  rgb: Rgb,
+  half: { w: number; h: number },
+): number {
+  const thick = ring.r1 - ring.r0;
+  const fallback = ring.r0 + 0.88 * thick;
+  if (!img) return fallback;
+  const plain = (p: Point) => {
+    for (let y = Math.round(p.y - half.h); y <= p.y + half.h; y++)
+      for (let x = Math.round(p.x - half.w); x <= p.x + half.w; x++) {
+        if (x < 0 || y < 0 || x >= img.width || y >= img.height) return false;
+        const i = 4 * (y * img.width + x);
+        const d = Math.hypot(img.data[i] - rgb[0], img.data[i + 1] - rgb[1], img.data[i + 2] - rgb[2]);
+        if (d > 40) return false;
+      }
+    return true;
+  };
+  for (const f of [0.85, 0.72, 0.6, 0.48, 0.36]) {
+    const r = ring.r0 + f * thick;
+    if (plain({ x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) })) return r;
+  }
+  return fallback;
 }

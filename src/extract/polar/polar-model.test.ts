@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { angleDiff, normAngle, TAU } from '../../core/polar/angles.ts';
+import { fillRect, fillWedge } from '../../testing/chart-paint.ts';
+import { makeImage } from '../../testing/helpers.ts';
 import type { PolarSettings, Rgb, Slice } from '../../types/index.ts';
 import { createPolarSettings } from '../project/chart-project.ts';
 import {
   addBoundary,
   boundariesOf,
+  labelRadius,
   MIN_SLICE,
   moveBoundary,
   orderedSlices,
@@ -295,4 +298,19 @@ test('setPieRadius keeps the hole inside the edge and follows the edge in polar.
   assert.equal(polar.rings[0].r0, 0);
   setPieRadius(polar, 'hole', Number.NaN);
   assert.equal(polar.rings[0].r0, 0);
+});
+
+test('labelRadius: a slice number moves inward past a label printed in the slice, and keeps 88% without room', () => {
+  const img = makeImage(300, 300);
+  const c = { x: 150, y: 150 };
+  const red: Rgb = [200, 40, 40];
+  fillWedge(img, c, 0, 100, -Math.PI / 4, Math.PI / 4, red);
+  const half = { w: 6, h: 5 };
+  assert.equal(labelRadius(img, c, 0, { r0: 0, r1: 100 }, red, half), 85);
+  // A white label across 80–90% of the radius on the slice's middle.
+  fillRect(img, { x0: 230, y0: 145, x1: 241, y1: 156 }, [255, 255, 255]);
+  assert.equal(labelRadius(img, c, 0, { r0: 0, r1: 100 }, red, half), 72);
+  // Another slice's color at that angle: no plain spot.
+  assert.equal(labelRadius(img, c, Math.PI, { r0: 0, r1: 100 }, red, half), 88);
+  assert.equal(labelRadius(null, c, 0, { r0: 0, r1: 100 }, red, half), 88);
 });

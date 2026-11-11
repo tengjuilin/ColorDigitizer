@@ -191,6 +191,9 @@ export function setupWorkspaceInteract(w: WorkspaceContext): InteractMembers {
       if (k) Object.assign(k, pointAtT(cb.start!, cb.end!, projectT(cb.start!, cb.end!, p)));
     }
     w.changed({ light: true });
+    // The viewer reports no hover while a handle is dragged: without this the status line kept the readout from
+    // before the drag (a slice's old share) until the pointer moved again after the drop.
+    onHover(p);
   }
 
   // Current page position of a dragged shared handle, for the loupe.
