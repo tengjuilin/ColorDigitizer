@@ -177,6 +177,11 @@ export interface JevSim {
   /** Page px of uniform noise on each box edge before the two-decimal rounding. */
   jitter: number;
   seed: number;
+  /**
+   * Answer like real Jev at its worst (real bar-5, bar-6, bar-17): a plot-area box covering a random part of the
+   * crop, every element box at one random spot, and a legend-swatch box over half the region.
+   */
+  bad?: boolean;
 }
 
 /** A decide() answering from the truth of the charts on the page. */
@@ -184,6 +189,7 @@ export function simulatedJev(charts: TruthChart[], sim: JevSim, frames: Map<stri
   const rand = rng(sim.seed);
   const chartOf = (text: string) => charts.find((c) => text.includes(`"${c.name}"`)) ?? charts[0];
   let current = charts[0];
+  let spot: { left: number; top: number; right: number; bottom: number } | undefined;
   return async ({ state, questions }) => {
     const frame = frames.get(state[0].image_url.url)!;
     const toAnswer = (b: Box | null): DecisionAnswer | undefined => {
@@ -209,6 +215,14 @@ export function simulatedJev(charts: TruthChart[], sim: JevSim, frames: Map<stri
       if (key === 'chart') {
         current = chartOf(text);
         answers[key] = toAnswer(pad(chartBox(current), 2))!;
+      } else if (sim.bad && current.tool === 'plot' && key !== 'pie') {
+        const r = () => Math.round(rand() * 100) / 100;
+        if (key === 'swatch') answers[key] = { box: { left: 0.2, top: 0.1, right: 0.8, bottom: 0.7 } };
+        else {
+          const [l, t] = [r() * 0.5, r() * 0.5];
+          spot ??= { left: l, top: t, right: l + 0.1 + r() * 0.4, bottom: t + 0.1 + r() * 0.4 };
+          answers[key] = { box: key === 'area' ? { left: l, top: t, right: l + 0.2, bottom: t + 0.3 } : spot };
+        }
       } else if (key === 'area' && current.tool === 'plot') answers[key] = toAnswer(current.plotArea)!;
       else if (key === 'pie') answers[key] = toAnswer(chartBox(current))!;
       else if (key === 'swatch' && current.tool === 'plot') {
@@ -268,14 +282,35 @@ const usage = (): RunUsage => ({
 });
 
 /** Runs one chart of a page through the decision tools as the prompt tells the LLM to, and scores it. */
-export async function runChart(img: PixelImage, charts: TruthChart[], chart: TruthChart, sim: JevSim): Promise<Score> {
+/** A real decision model instead of the simulated one (the browser harness): its decide and a renderView that
+ * draws the page's pixels. */
+export interface RealJev {
+  decide: DecideFn;
+  model: string;
+  render: (opts: RenderViewOptions) => Promise<RenderedView>;
+}
+
+export async function runChart(
+  img: PixelImage,
+  charts: TruthChart[],
+  chart: TruthChart,
+  sim: JevSim,
+  real?: RealJev,
+): Promise<Score> {
   const tool = chart.tool;
   const { ws, api } = fakeWorkspace(img, tool);
   const frames = new Map<string, RenderedView['frame']>();
   const marks: RenderViewOptions['marks'][] = [];
+  const realView = real
+    ? async (opts: RenderViewOptions = {}) => {
+        if (opts.marks?.length) marks.push(opts.marks);
+        return real.render(opts);
+      }
+    : null;
   const tools = createChartDecisionTools(tool, ws, api, {
-    renderView: fakeRenderView(img, frames, marks),
-    decide: simulatedJev(charts, sim, frames),
+    renderView: realView ?? fakeRenderView(img, frames, marks),
+    decide: real?.decide ?? simulatedJev(charts, sim, frames),
+    ...(real ? { model: real.model } : {}),
     usage: usage(),
     kinds: ['bar', 'scatter', 'line'],
   });
