@@ -635,30 +635,43 @@ export function createChartDecisionTools(
     return { bars: findBars(img(), area, dir, base, signs, 0.1 * (v1 - v0)), dir };
   }
 
-  function pixelBars(panel: Panel, find: ChartFind, series: Panel['plot']['series'][number], count: number) {
+  function pixelBars(panel: Panel, find: ChartFind, series: Panel['plot']['series'][number], count: number, tol = 18) {
     const on = barsOn(panel, find);
     if (!on) return null;
     const { bars, dir } = on;
-    const colors = barColors(bars);
+    // (told apart finely in both passes: real bar-18's light green would merge into the light blue at ΔE 18)
+    const colors = barColors(bars, 10);
     if (!colors.length) return null;
-    const near = (a: Rgb, b: number[]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) <= 45;
+    const near = (a: Rgb, b: number[]) =>
+      tol < 18
+        ? deltaE76(rgbToLab(a), rgbToLab(b as Rgb)) < tol
+        : Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) <= 45;
+    // Each other group claims the bar color nearest its own (when near): real bar-18's light green is 39 from
+    // the gray group's gray but nearer no other group's color.
+    const dE = (a: number[], b: number[]) => deltaE76(rgbToLab(a as Rgb), rgbToLab(b as Rgb));
+    const claimed = panel.plot.series
+      .filter((s) => s.id !== series.id && s.rgb)
+      .map((s) => colors.reduce((b, c) => (dE(c, s.rgb!) < dE(b, s.rgb!) ? c : b)))
+      .filter((c, i, all) => all.indexOf(c) === i);
     const others = panel.plot.series.filter((s) => s.id !== series.id && s.rgb).map((s) => s.rgb!);
+    const free = (c: Rgb) => !claimed.includes(c) && !others.some((o) => dE(c, o) < 5);
     const rgb =
-      (series.rgb && colors.find((c) => near(c, series.rgb!) && !others.some((o) => near(c, o)))) ||
+      (series.rgb && colors.find((c) => near(c, series.rgb!) && free(c))) ||
       // (a color some bar stands on first: a bar's outline shade is a top segment, real bar-2)
-      colors.find((c) => !others.some((o) => near(c, o)) && bars.some((b) => near(b.segments[0].rgb, c))) ||
-      colors.find((c) => !others.some((o) => near(c, o)));
+      colors.find((c) => free(c) && bars.some((b) => near(b.segments[0].rgb, c))) ||
+      colors.find(free);
     if (!rgb) return null;
     // Grouped bars: the bars whose base segment has the color, when as many as asked (real bar-2: a light gray
     // outline on a green bar's top reads as close to the light blue group).
-    const base = bars.filter((b) => deltaE76(rgbToLab(b.segments[0].rgb), rgbToLab(rgb)) < 18);
-    const all = segmentBoxes(bars, rgb, dir);
+    const base = bars.filter((b) => deltaE76(rgbToLab(b.segments[0].rgb), rgbToLab(rgb)) < tol);
+    const all = segmentBoxes(bars, rgb, dir, tol);
     const boxes =
       all.length !== count && base.length === count
         ? segmentBoxes(
             base.map((b) => ({ ...b, segments: b.segments.slice(0, 1) })),
             rgb,
             dir,
+            tol,
           )
         : all;
     // One group whose bars each have their own color (real bar-5): every bar's end segment.
@@ -668,12 +681,13 @@ export function createChartDecisionTools(
       );
       return { boxes: ends, rgb: null };
     }
-    if (boxes.length === count) return { boxes, rgb };
+    // (with the finer tolerance only fills the bars stand on: real bar-12's dark strokes are colors too)
+    if (boxes.length === count && (tol >= 18 || base.length === count)) return { boxes, rgb };
     // Stacked bars, one per category, where this group's segment is too thin to show on some (real bar-16: a
     // 1–2 px "High" blends into "Medium"): there it has zero height, on top of the earlier groups' segments.
     const at = panel.plot.series.findIndex((s) => s.id === series.id);
     if (bars.length === count && bars.some((b) => b.segments.length > 1) && at >= 0) {
-      const like = (a: Rgb, b: Rgb) => deltaE76(rgbToLab(a), rgbToLab(b)) < 18;
+      const like = (a: Rgb, b: Rgb) => deltaE76(rgbToLab(a), rgbToLab(b)) < tol;
       const below = panel.plot.series.slice(0, at).flatMap((s) => (s.rgb ? [s.rgb as Rgb] : []));
       const stacked = bars.map((bar) => {
         const own = bar.segments.find((g) => like(g.rgb, rgb));
@@ -696,7 +710,11 @@ export function createChartDecisionTools(
     const dir = axisDir(panel.plot.value) ?? 'y';
     // Bars found on the pixels, when as many of the group's color as the LLM named: Jev's element boxes are
     // often no use (real bar-6: all nine at one spot, confidence 0.05).
-    const pixel = args.role === 'bar-end' ? pixelBars(panel, find, series, args.items.length) : null;
+    // Pale fills a little apart (real bar-13: pale blue, pale pink and gray within ΔE 18) need a finer tolerance.
+    const pixel =
+      args.role === 'bar-end'
+        ? (pixelBars(panel, find, series, args.items.length) ?? pixelBars(panel, find, series, args.items.length, 10))
+        : null;
     const found = pixel ? pixel.boxes : await askElements(find, args.items);
     if (pixel?.rgb && pixel.rgb !== series.rgb) {
       const rgb = pixel.rgb;
