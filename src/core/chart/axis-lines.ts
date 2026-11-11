@@ -119,8 +119,10 @@ export function findAxisTickMarks(img: PixelImage, line: AxisLine): { marks: Axi
   const dark = framed(horizontal, (x, y) => (S.dark(x, y) ? 1 : 0));
   const darkness = framed(horizontal, S.darkness);
   const maxW = Math.max(4, 2 * (hi - lo + 1) + 1);
-  const a0 = Math.floor(u0) - 2;
-  const a1 = Math.ceil(u1) + 2;
+  // Past the line's ends by a mark's width: the line found may stop short of the end marks (real bar-2: its
+  // 7 px end ticks were cut in half, 1.5–2 px off).
+  const a0 = Math.floor(u0) - maxW;
+  const a1 = Math.ceil(u1) + maxW;
   const onLine = (u: number) => {
     for (let a = lo; a <= hi; a++) if (dark(u, a)) return true;
     return false;
@@ -163,7 +165,9 @@ export function findAxisTickMarks(img: PixelImage, line: AxisLine): { marks: Axi
       };
       const straight = Math.abs(middle(i, j, length, length) - middle(i, j, 1, 1)) <= 1;
       if (!run.includes(-1) && j - i + 1 <= maxW && (beside(i - 3, i - 1) || beside(j + 1, j + 3)) && straight)
-        marks.push({ pos: middle(i, j, 1, length), length });
+        // From its outer half: next to the axis a crossing line (the other axis, a gridline at a corner) runs on
+        // past it and pulls the middle its way (real bar-2: 1.5–2 px at both end ticks).
+        marks.push({ pos: middle(i, j, length >= 4 ? Math.ceil(length / 2) : 1, length), length });
       i = j;
     }
     return marks;

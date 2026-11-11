@@ -82,13 +82,22 @@ function framed(img: PixelImage, valueDir: 'x' | 'y'): Px {
   return valueDir === 'y' ? (a, v) => read(a, v) : (a, v) => read(v, a);
 }
 
-// The page color around a point: the commonest color on a window's border.
-function pageAround(img: PixelImage, p: Point, r: number): Rgb {
-  const x0 = clamp(Math.floor(p.x - r), 0, img.width - 1);
-  const y0 = clamp(Math.floor(p.y - r), 0, img.height - 1);
-  const x1 = clamp(Math.ceil(p.x + r), x0 + 1, img.width);
-  const y1 = clamp(Math.ceil(p.y + r), y0 + 1, img.height);
-  return background(img, x0, y0, x1, y1) as Rgb;
+// The page color around a point: the commonest color on a window's border; for a bar end, voted over three
+// window sizes (a wide bar's fill can take most of a small window's border: real bar-2, upscaled 2.5×).
+function pageAround(img: PixelImage, p: Point, r: number, wide = false): Rgb {
+  const at = (r: number) => {
+    const x0 = clamp(Math.floor(p.x - r), 0, img.width - 1);
+    const y0 = clamp(Math.floor(p.y - r), 0, img.height - 1);
+    const x1 = clamp(Math.ceil(p.x + r), x0 + 1, img.width);
+    const y1 = clamp(Math.ceil(p.y + r), y0 + 1, img.height);
+    return background(img, x0, y0, x1, y1) as Rgb;
+  };
+  // Only for bar ends: an error end inside a bar has the bar's fill around it as its page.
+  if (!wide) return at(r);
+  // The one at least two agree on (a gray plot panel inside a white page: the panel), else the lightest.
+  const all = [at(r), at(2.5 * r), at(5 * r)];
+  const agree = all.find((c, i) => all.some((o, j) => j !== i && diff(c, o) < 12));
+  return agree ?? all.reduce((b, c) => (mean(c) > mean(b) ? c : b));
 }
 
 /** The middle of the largest group of estimates that agree within AGREE px, and its size. */
@@ -125,6 +134,9 @@ export function runStroke(run: Rgb[], stroke: Rgb | null = null): { at: number; 
   const F = run[0];
   let m = 1;
   for (let k = 2; k < n; k++) if (mean(run[k]) < mean(run[m])) m = k;
+  // The last of a stretch of equally dark pixels after it: a thick flat stroke is dark for several, and the
+  // color beyond is past them (not a cap further out as dark as the stroke).
+  while (m + 1 < n && mean(run[m + 1]) <= mean(run[m]) + 2) m++;
   // The color beyond: where the pixels after the darkest stop getting lighter (a cap or dot further out
   // does not count).
   let j = Math.min(m + 1, n - 1);
@@ -256,9 +268,13 @@ function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number, 
     for (let k = 3; k <= 6 && !is(a, e - k * d); k++) v0 = e - (k + 1) * d;
     // ...and stop 7 lines past the end, short of an error cap above the bar.
     const run: Rgb[] = [];
-    for (let k = 0; k <= Math.abs(e + 7 * d - v0); k++) {
+    const lim = Math.abs(e + 7 * d - v0);
+    for (let k = 0; k <= lim + 12; k++) {
       const c = px(a, v0 + k * d);
       if (!c) break;
+      // Past the limit only while still inside a dark stroke: a thick outline (real bar-2: 7 px upscaled, with
+      // a 3 px blend inside it) must end on the page to be read as a stroke.
+      if (k > lim && mean(c) >= mean(run[0]) - 15) break;
       run.push(c);
       // The page past the end closes the run: a cap a few px further would be a second edge.
       if (k > 0 && diff(c, bg) < 20 && dE(run[0], rgb) <= MATCH) break;
@@ -342,15 +358,30 @@ function hollowBarEnd(px: Px, pa: number, pvf: number, reach: number, bg: Rgb) {
   const est: number[] = [];
   let n = 0;
   // Away from the bar's sides: their outlines run along the value direction.
+  // Past a flat band of gray on either side, as far as the page (real bar-2: a 6 px outline with 7 rows of
+  // gray anti-aliasing above it, upscaled); not into a marker or cap (dark) or a fill (colored).
+  const aq = Math.round(best.a0 + (best.a1 - best.a0) / 4);
+  const band = (dir: number) => {
+    let k = 5;
+    while (k < 24) {
+      const c = px(aq, best.v + dir * (k + 1));
+      if (!c || Math.max(...c) - Math.min(...c) > 20 || mean(c) < mean(bg) - 3 * DARK) break;
+      k++;
+      // (the first page pixel past the band ends the run)
+      if (mean(c) > mean(bg) - 20) break;
+    }
+    return k;
+  };
+  const [w0, w1] = [band(-1), band(1) + 1];
   for (let a = best.a0 + 3; a <= best.a1 - 3; a++, n++) {
     const run: Rgb[] = [];
-    for (let k = -5; k <= 6; k++) {
+    for (let k = -w0; k <= w1; k++) {
       const c = px(a, best.v + k);
       if (c) run.push(c);
     }
-    if (run.length < 12) continue;
+    if (run.length < w0 + w1 + 1) continue;
     const s = runEdge(run);
-    if (s !== null) est.push(best.v - 5 + s);
+    if (s !== null) est.push(best.v - w0 + s);
   }
   const g = agreeing(est);
   if (!g || g.n < Math.max(3, 0.15 * n)) return null;
@@ -756,7 +787,7 @@ function lineAcross(px: Px, pa: number, pv: number, rgb: Rgb | null, reach: numb
 export function snapChartPoint(img: PixelImage, p: Point, opts: SnapOptions): SnapResult | null {
   const { rgb, role, valueDir } = opts;
   const reach = Math.max(1, Math.round(opts.reach));
-  const bg = pageAround(img, p, reach + 24);
+  const bg = pageAround(img, p, reach + 24, role === 'bar-end');
   const px = framed(img, valueDir);
   const [pa, pv] = valueDir === 'y' ? [Math.floor(p.x), Math.floor(p.y)] : [Math.floor(p.y), Math.floor(p.x)];
   const pv0 = valueDir === 'y' ? p.y : p.x;

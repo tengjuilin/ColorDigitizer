@@ -498,6 +498,18 @@ export function createChartDecisionTools(
       const own = fills[i];
       const rgb = own && (!common || off(own, common) <= 45) ? own : (common ?? own ?? series.rgb);
       const colors = own && rgb !== own ? [rgb, own] : [rgb];
+      // A bar shaded along its length (real bar-3's gradients) differs from its middle at the end: the color a
+      // little inside the rough end, last.
+      if (args.role === 'bar-end' && rgb) {
+        const b0 = boxes[i];
+        const along = dir === 'y' ? b0.y1 - b0.y0 : b0.x1 - b0.x0;
+        const c0 = centerOf(b0);
+        const k = Math.min(10, 0.1 * along);
+        const q =
+          dir === 'y' ? { x: p.x, y: p.y + Math.sign(c0.y - p.y) * k } : { x: p.x + Math.sign(c0.x - p.x) * k, y: p.y };
+        const near = fillOf({ x0: q.x - 3, y0: q.y - 3, x1: q.x + 3, y1: q.y + 3 }, dir);
+        if (near && colors.every((c) => !c || off(c, near) > 20)) colors.push(near);
+      }
       // A box a little off the bar's end leaves the rough point out of reach: try again reaching twice as far,
       // from off the bar's middle across, where an error bar line runs through it.
       const b = boxes[i];
