@@ -8,9 +8,11 @@ const KIND_WORDS: Record<PlotKind, string> = {
   scatter: 'scatter plots',
   line: 'line plots',
 };
-/** The selected plot types in words, e.g. "bar or box plots and line plots". */
-export const kindsText = (kinds: readonly PlotKind[]) =>
-  kinds.length ? kinds.map((k) => KIND_WORDS[k]).join(' and ') : 'plots';
+/** The selected plot types in words, e.g. "bar or box plots and line plots", or "a, b and c" for three. */
+export const kindsText = (kinds: readonly PlotKind[]) => {
+  const w = kinds.map((k) => KIND_WORDS[k]);
+  return w.length ? (w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : w[0]) : 'plots';
+};
 
 /** Coordinates and precision: shared by the chart agents (same rules as the heatmap agent's). */
 export const COORDS_TEXT = `Coordinates are pixels of the current page image (its width and height are in get_state). Each image you receive shows a region of the page: image pixel (0, 0) is the region's top-left corner, and its note gives the conversion page x = x0 + image x / scale (same for y). Rulers on the bottom and right edges are labelled in page pixels; use them to check your conversion. Always zoom in (view_page with a small region, so the scale is high) before placing anything, and read the coordinates off the rulers. Points snap onto the chart (tick marks, bar ends, markers, the pie's circle) when they are within about 1% of the page of it, and each result says how far a point moved; a point that "found nothing to snap to" stays where you put it, so check it.`;

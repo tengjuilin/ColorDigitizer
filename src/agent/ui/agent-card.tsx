@@ -318,7 +318,7 @@ export function AgentCard() {
           label="Decision model"
           id="agent-decision-field"
           hidden={!decisionMode}
-          title="OpenRouter model that reads page images and answers with decisions (boxes and choices), one heatmap at a time"
+          title={`OpenRouter model that reads page images and answers with decisions (boxes and choices), one ${tool === 'heatmap' ? 'heatmap' : 'chart'} at a time`}
         >
           <BoundInput
             id="agent-decision"

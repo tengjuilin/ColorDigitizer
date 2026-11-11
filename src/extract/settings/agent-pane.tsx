@@ -17,6 +17,7 @@ import {
   SecretInput,
   useSettings,
 } from '../../ui/index.ts';
+import { AGENT_TOOLS } from '../workspace/sections.ts';
 import { useSettingsCtl } from './settings-ctl.ts';
 
 interface PromptSpec {
@@ -84,7 +85,11 @@ export function AgentPane() {
   const ctl = useSettingsCtl();
   const { settings } = useSettings();
   const a = settings.agent;
-  const [tool, setTool] = useState<AgentTool>('heatmap');
+  // The active tool's prompts first, when it has an agent.
+  const active = ctl.ws.tool?.()?.kind ?? 'heatmap';
+  const [tool, setTool] = useState<AgentTool>(
+    (AGENT_TOOLS as readonly string[]).includes(active) ? (active as AgentTool) : 'heatmap',
+  );
 
   // Numbers apply on change; an empty or invalid entry goes back to the stored value.
   const number =
@@ -188,7 +193,7 @@ export function AgentPane() {
       {agentPrompts(tool, a).map((p) => (
         <PromptField key={`${tool}-${p.id}`} p={p} value={p.get(a)} />
       ))}
-      <PromptField p={LABELS} value={a.labelsPrompt} />
+      {tool === 'heatmap' && <PromptField p={LABELS} value={a.labelsPrompt} />}
     </>
   );
 }
