@@ -99,7 +99,11 @@ function pageAround(img: PixelImage, p: Point, r: number, wide = false): Rgb {
   // Only for bar ends: an error end inside a bar has the bar's fill around it as its page.
   if (!wide) return at(r);
   // The one at least two agree on (a gray plot panel inside a white page: the panel), else the lightest.
-  const all = [at(r), at(2.5 * r), at(5 * r)];
+  // Not near-black, while another is lighter: window borders running along black outlines (real bar-22's
+  // narrow bars) read the outline as the page.
+  const voted = [at(r), at(2.5 * r), at(5 * r)];
+  const light = voted.filter((c) => mean(c) >= 60);
+  const all = light.length ? light : voted;
   const agree = all.find((c, i) => all.some((o, j) => j !== i && diff(c, o) < 12));
   return agree ?? all.reduce((b, c) => (mean(c) > mean(b) ? c : b));
 }
