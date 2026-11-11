@@ -311,3 +311,21 @@ test('a stacked bar: the end of a segment under a thin one, with blurred edges (
   );
   assert.ok(hit && Math.abs(hit.point.y - 120.4) < 0.6, JSON.stringify(hit));
 });
+
+test('a bar with an 11 px black outline: the end is its middle, not its inner edge (real bar-20)', () => {
+  // Red fill from y 120 down, outline rows 109–119 and columns 40–50 / 150–160, on white.
+  const [W, H] = [200, 220];
+  const data = new Uint8ClampedArray(W * H * 4).fill(255);
+  for (let y = 109; y < H; y++)
+    for (let x = 40; x < 161; x++) {
+      const line = y < 120 || x < 51 || x > 149;
+      const i = (y * W + x) * 4;
+      [data[i], data[i + 1], data[i + 2]] = line ? [0, 0, 0] : [253, 1, 0];
+    }
+  const hit = snapChartPoint(
+    { width: W, height: H, data },
+    { x: 100, y: 112 },
+    { rgb: [253, 1, 0], role: 'bar-end', valueDir: 'y', reach: 30 },
+  );
+  assert.ok(hit && Math.abs(hit.point.y - 114.5) < 0.3, JSON.stringify(hit));
+});

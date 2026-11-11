@@ -279,8 +279,12 @@ function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number, 
       if (!c) break;
       // Past the limit only while still inside a dark stroke: a thick outline (real bar-2: 7 px upscaled, with
       // a 3 px blend inside it) must end on the page to be read as a stroke.
-      // A stacked bar's next segment is darker too, but a fill, not a stroke: only gray or near-black counts.
-      if (k > lim && (mean(c) >= mean(run[0]) - 15 || (Math.max(...c) - Math.min(...c) > 40 && mean(c) >= 70))) break;
+      // A stacked bar's next segment is darker too, but a fill, not a stroke: only gray or near-black counts. The
+      // pixel after the stroke is read too (real bar-20: an 11 px black outline whose page lay past the limit).
+      const last = run[run.length - 1];
+      const inStroke = (q: Rgb) =>
+        mean(q) < mean(run[0]) - 15 && (Math.max(...q) - Math.min(...q) <= 40 || mean(q) < 70);
+      if (k > lim && !inStroke(last)) break;
       run.push(c);
       // The page past the end closes the run: a cap a few px further would be a second edge.
       if (k > 0 && diff(c, bg) < 20 && dE(run[0], rgb) <= MATCH) break;
