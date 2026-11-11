@@ -317,12 +317,24 @@ export function createChartDecisionTools(
       const area = { ...tight };
       if (side === 'left' && lines.bottom) area.x0 = lines.bottom.from;
       if (side === 'bottom' && other) area.y1 = other.to;
+      // Labels a quarter past the area box's ends along the axis, within the chart's box grown by half: Jev's
+      // area and chart boxes can both stop short of the top (real bar-7: 3 of 6 labels).
+      if (side === 'left' && !other) {
+        const g = 0.25 * (area.y1 - area.y0);
+        const lim = clip(grow(rough, 0.5, 8));
+        [area.y0, area.y1] = [Math.max(lim.y0, area.y0 - g), Math.min(lim.y1, area.y1 + g)];
+      }
       const line = virtualAxis(area, side);
       const rows = labelRows(img(), line).map((pos) => ({ pos, major: true }));
       const labelled = findAxisTickLabels(img(), line, rows);
       if (labelled.length >= 2) {
         for (let i = ticks.length - 1; i >= 0; i--) if (ticks[i].side === side) ticks.splice(i, 1);
         add(side, labelled, 'labels only, ticks at their middles');
+        // The plot area reaches the outermost labels.
+        if (side === 'left') {
+          const ys = labelled.map((t) => t.pos.y);
+          tight = { ...tight, y0: Math.min(tight.y0, ...ys), y1: Math.max(tight.y1, ...ys) };
+        }
       }
     }
     const find: ChartFind = { chart: union([rough, tight]), area: tight, ticks };
