@@ -94,10 +94,20 @@ export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSid
       (S.dark(...((horizontal ? [u, a] : [a, u]) as [number, number])) || gray(u, a) === 1) &&
       lighter(u, a, -1) &&
       lighter(u, a, 1);
+    // On the line where a tick mark leaves it (page on one side only): thick marks on a log axis, 6 px every
+    // few dozen, cut its cover and its runs into pieces (real bar-20).
+    const onLine = (u: number, a: number) =>
+      (S.dark(...((horizontal ? [u, a] : [a, u]) as [number, number])) || gray(u, a) === 1) &&
+      (lighter(u, a, -1) || lighter(u, a, 1));
     const cover = (a: number) => {
       let n = 0;
-      for (let u = u0; u <= u1; u++) n += stroke(u, a) ? 1 : 0;
-      return n;
+      let k = 0;
+      for (let u = u0; u <= u1; u++) {
+        n += stroke(u, a) ? 1 : 0;
+        k += onLine(u, a) ? 1 : 0;
+      }
+      // Marks count only up to a fifth of the stroke: a bar's side with its fill on one side is not a line.
+      return n + Math.min(k - n, 0.25 * n);
     };
     const covers: [number, number][] = [];
     for (let a = Math.round(edge - band); a <= Math.round(edge + band); a++) covers.push([a, cover(a)]);
@@ -121,7 +131,7 @@ export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSid
     for (let u = u0; u <= u1; u++) {
       if (!stroke(u, mid)) continue;
       let v = u;
-      while (v + 1 <= u1 && (stroke(v + 1, mid) || stroke(v + 2, mid) || stroke(v + 3, mid))) v++;
+      while (v + 1 <= u1 && (onLine(v + 1, mid) || onLine(v + 2, mid) || onLine(v + 3, mid))) v++;
       if (v - u + 1 >= 0.08 * L) runs.push([u, v]);
       u = v;
     }

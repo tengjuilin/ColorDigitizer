@@ -247,6 +247,22 @@ export function createChartDecisionTools(
         add(side, labelled, 'gridlines');
       }
     }
+    // No line and no gridlines (real bar-7: faint tick dashes, labels only): the label middles beside the plot
+    // area's edge, where the other axis' line starts when there is one.
+    for (const side of ['left', 'bottom'] as AxisSide[]) {
+      if (ticks.filter((t) => t.side === side).length >= 2 || lines[side]) continue;
+      const other = horizontal(side) ? (lines.left ?? lines.right) : (lines.bottom ?? lines.top);
+      const area = { ...tight };
+      if (side === 'left' && lines.bottom) area.x0 = lines.bottom.from;
+      if (side === 'bottom' && other) area.y1 = other.to;
+      const line = virtualAxis(area, side);
+      const rows = labelRows(img(), line).map((pos) => ({ pos, major: true }));
+      const labelled = findAxisTickLabels(img(), line, rows);
+      if (labelled.length >= 2) {
+        for (let i = ticks.length - 1; i >= 0; i--) if (ticks[i].side === side) ticks.splice(i, 1);
+        add(side, labelled, 'labels only, ticks at their middles');
+      }
+    }
     const find: ChartFind = { chart: union([rough, tight]), area: tight, ticks };
     finds.set(panel.id, find);
     const head = `Panel ${panel.id} "${panel.name}" (${args.kind}): plot area ${boxText(tight)}.`;
