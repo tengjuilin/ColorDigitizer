@@ -310,7 +310,7 @@ function seriesRank(plot: PlotSettings): (id: string) => number {
 }
 
 /** The most points any one series has: as many categories as that, since a series has one point per category. */
-function mostPerSeries(plot: PlotSettings): number {
+export function mostPerSeries(plot: PlotSettings): number {
   const n = new Map<string, number>();
   for (const q of plot.points) n.set(q.seriesId, (n.get(q.seriesId) ?? 0) + 1);
   return Math.max(0, ...n.values());

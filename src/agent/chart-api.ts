@@ -19,7 +19,7 @@ import {
   setCategoryNames,
   setPlotKind,
 } from '../extract/plot/plot-edit.ts';
-import { axesOf, axisDir, axisValue, categoriesOf } from '../extract/plot/plot-model.ts';
+import { axesOf, axisDir, axisValue, categoriesOf, mostPerSeries } from '../extract/plot/plot-model.ts';
 import {
   addPolarPoint,
   addPolarSeries,
@@ -198,6 +198,9 @@ export function createChartHandlers({ ws, takePanel, imageOf, snapOn }: ChartApi
       ws.commit((p) => {
         if (names) setCategoryNames(p.plot, names);
         if (count !== undefined) setCategoryCount(p.plot, count);
+        // More names than any series has bars (one bar per color: each group its own category): that many
+        // categories, or the groups' bars would share one.
+        else if (names && names.length > mostPerSeries(p.plot)) setCategoryCount(p.plot, names.length);
       });
       const plot = ws.activePanel().plot;
       return { categories: plot.kind === 'bar' ? categoriesOf(plot).categories.map((c) => c.name) : [] };

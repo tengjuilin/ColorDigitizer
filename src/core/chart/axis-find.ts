@@ -4,7 +4,7 @@
 // i covers [i, i + 1)), unlike axis-lines.ts, whose pixel middles are at i: axisTicks converts both ways.
 
 import type { AxisSide, Box, PixelImage, Point, Rgb } from '../../types/index.ts';
-import { background, clamp, INK, STRONG } from '../locate/helpers.ts';
+import { background, clamp, INK, NEUTRAL, STRONG } from '../locate/helpers.ts';
 import { type AxisTickMark, findAxisTickMarks, framed, strokes } from './axis-lines.ts';
 import { agreeing, runEdge } from './snap-point.ts';
 
@@ -69,27 +69,47 @@ export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSid
     const edge = { bottom: box.y1, top: box.y0, left: box.x0, right: box.x1 }[side];
     const band = Math.max(12, 0.12 * (horizontal ? H : W));
     const darkness = framed(horizontal, S.darkness);
+    // Brightness, for a page darker than the plot area (bar-1: a gray frame between a gray page and a white
+    // plot, where the white reads as "dark" next to the gray page).
+    const bright = framed(horizontal, (x, y) => {
+      const i = (clamp(y, 0, img.height - 1) * img.width + clamp(x, 0, img.width - 1)) * 4;
+      return (img.data[i] + img.data[i + 1] + img.data[i + 2]) / 3;
+    });
     const lighter = (u: number, a: number, dir: number) => {
       const d = darkness(u, a) - STRONG;
-      for (let k = 1; k <= MAX_WIDTH + 1; k++) if (darkness(u, a + dir * k) <= d) return true;
+      const b = bright(u, a) + STRONG;
+      for (let k = 1; k <= MAX_WIDTH + 1; k++)
+        if (darkness(u, a + dir * k) <= d || bright(u, a + dir * k) >= b) return true;
       return false;
     };
+    // Dark against the page, or gray or near-black (navy axes: real bar-3, bar-21) and darker than both sides by
+    // STRONG (the page estimate may fall between a gray page and a white plot area).
+    const gray = framed(horizontal, (x, y) => {
+      const i = (clamp(y, 0, img.height - 1) * img.width + clamp(x, 0, img.width - 1)) * 4;
+      const c = [img.data[i], img.data[i + 1], img.data[i + 2]];
+      const lum = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+      return Math.max(...c) - Math.min(...c) < NEUTRAL || lum < 70 ? 1 : 0;
+    });
     const stroke = (u: number, a: number) =>
-      S.dark(...((horizontal ? [u, a] : [a, u]) as [number, number])) && lighter(u, a, -1) && lighter(u, a, 1);
+      (S.dark(...((horizontal ? [u, a] : [a, u]) as [number, number])) || gray(u, a) === 1) &&
+      lighter(u, a, -1) &&
+      lighter(u, a, 1);
     const cover = (a: number) => {
       let n = 0;
       for (let u = u0; u <= u1; u++) n += stroke(u, a) ? 1 : 0;
       return n;
     };
-    let best = -1;
-    let bestCover = 0;
-    for (let a = Math.round(edge - band); a <= Math.round(edge + band); a++) {
-      const c = cover(a);
-      // (ties: the line nearest the box's edge)
-      if (c > bestCover + 0.5 || (Math.abs(c - bestCover) <= 0.5 && Math.abs(a - edge) < Math.abs(best - edge)))
-        [best, bestCover] = [a, c];
-    }
-    if (best < 0 || bestCover < MIN_COVER * L) continue;
+    const covers: [number, number][] = [];
+    for (let a = Math.round(edge - band); a <= Math.round(edge + band); a++) covers.push([a, cover(a)]);
+    const most = Math.max(0, ...covers.map(([, c]) => c));
+    if (most < MIN_COVER * L) continue;
+    // The outermost line nearly as long as the longest: a hollow bar's side as long as the axis can win by the
+    // few rows where tick marks darken the axis' outer side (real bar-10, bar-15).
+    const out0 = outwardSign(side);
+    let [best, bestCover] = [-1, 0];
+    for (const [a, c] of covers) if (c >= 0.9 * most && (best < 0 || (a - best) * out0 > 0)) [best, bestCover] = [a, c];
+    // Its column of most cover (a line 2–3 px wide covers its neighbours nearly as much).
+    for (const [a, c] of covers) if (Math.abs(a - best) <= MAX_WIDTH && c > bestCover) [best, bestCover] = [a, c];
     let lo = best;
     let hi = best;
     while (hi - lo < MAX_WIDTH && cover(lo - 1) >= 0.5 * bestCover) lo--;

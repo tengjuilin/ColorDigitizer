@@ -44,7 +44,8 @@ export function strokes(img: PixelImage, bg: Rgb) {
     const r = a < 1 ? onWhite(d[i], a) : d[i];
     const g = a < 1 ? onWhite(d[i + 1], a) : d[i + 1];
     const b = a < 1 ? onWhite(d[i + 2], a) : d[i + 2];
-    if (Math.max(r, g, b) - Math.min(r, g, b) >= NEUTRAL) return 0;
+    // Gray, or near black whatever its hue (navy axes and ticks: real bar-3, bar-21).
+    if (Math.max(r, g, b) - Math.min(r, g, b) >= NEUTRAL && 0.299 * r + 0.587 * g + 0.114 * b >= 70) return 0;
     return Math.abs((r + g + b) / 3 - bgm);
   };
   return { darkness, dark: (x: number, y: number) => darkness(x, y) > STRONG };

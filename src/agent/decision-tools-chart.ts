@@ -493,8 +493,11 @@ export function createChartDecisionTools(
       if (!snapOn) return { at: p, ok: false };
       // An element's own fill only where it differs from the group's by little (a box on the next bar would
       // read that bar's color); box plots, which color each box, have no common fill.
+      // Bars of one group in different colors (real bar-15) snap with their own fill when the shared one finds
+      // nothing.
       const own = fills[i];
       const rgb = own && (!common || off(own, common) <= 45) ? own : (common ?? own ?? series.rgb);
+      const colors = own && rgb !== own ? [rgb, own] : [rgb];
       // A box a little off the bar's end leaves the rough point out of reach: try again reaching twice as far,
       // from off the bar's middle across, where an error bar line runs through it.
       const b = boxes[i];
@@ -507,10 +510,11 @@ export function createChartDecisionTools(
               [dir === 'y' ? { x: p.x + side, y: p.y } : { x: p.x, y: p.y + side }, 2 * reach],
             ]
           : [[p, reach]];
-      for (const [q, r] of tries) {
-        const hit = snapChartPoint(img(), q, { rgb, role: args.role as ChartPointRole, valueDir: dir, reach: r });
-        if (hit) return { at: hit.point, ok: true };
-      }
+      for (const c of colors)
+        for (const [q, r] of tries) {
+          const hit = snapChartPoint(img(), q, { rgb: c, role: args.role as ChartPointRole, valueDir: dir, reach: r });
+          if (hit) return { at: hit.point, ok: true };
+        }
       return { at: p, ok: false };
     });
     const r = (await act('add_points', {
