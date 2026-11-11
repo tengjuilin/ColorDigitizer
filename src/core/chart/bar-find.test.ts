@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { makeImage, setPixel } from '../../testing/helpers.ts';
 import type { PixelImage, Rgb } from '../../types/index.ts';
-import { findAxisFrame } from './axis-find.ts';
+import { findAxisFrame, findAxisFrames } from './axis-find.ts';
 import { barColors, findBars, segmentBoxes } from './bar-find.ts';
 
 const rect = (img: PixelImage, x0: number, y0: number, x1: number, y1: number, c: Rgb) => {
@@ -109,4 +109,29 @@ test('findAxisFrame: the L of the axes over a loose chart box, through tick mark
   rect(img, 240, 90, 242, 300, BLACK);
   assert.deepEqual(findAxisFrame(img, { x0: 0, y0: 0, x1: 500, y1: 340 }), { x0: 51, y0: 40, x1: 450, y1: 301 });
   assert.equal(findAxisFrame(makeImage(200, 200), { x0: 0, y0: 0, x1: 200, y1: 200 }), null);
+});
+
+test('findBars: a one-pixel speck does not split a bar in two', () => {
+  const img = makeImage(500, 340);
+  axes(img);
+  rect(img, 100, 150, 160, 300, BLUE);
+  rect(img, 130, 100, 131, 300, [200, 200, 205]);
+  const bars = findBars(img, { x0: 52, y0: 40, x1: 450, y1: 300 }, 'y', 300, [-1]);
+  assert.deepEqual(
+    bars.map((b) => [b.across0, b.across1]),
+    [[100, 160]],
+  );
+});
+
+test('findAxisFrames: panels side by side on one row, and an x axis crossing the y axis', () => {
+  const img = makeImage(900, 340);
+  axes(img);
+  // A second panel: its x axis runs on 20 px left of its y axis.
+  rect(img, 530, 40, 532, 302, BLACK);
+  rect(img, 510, 300, 860, 302, BLACK);
+  const frames = findAxisFrames(img, { x0: 0, y0: 0, x1: 900, y1: 340 }, { w: 150, h: 150 });
+  assert.deepEqual(
+    frames.map((f) => f.x0).sort((u, v) => u - v),
+    [51, 531],
+  );
 });

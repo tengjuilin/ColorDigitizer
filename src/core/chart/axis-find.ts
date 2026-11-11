@@ -313,11 +313,11 @@ export function findAxisFrame(img: PixelImage, box: Box): Box | null {
 
 /**
  * Plot areas from the axes' L, searched over `box`: for when the decision model's plot-area box is wrong (real
- * Jev boxed a fifth of bar-6's plot area, or a random spot of it). Per column and row the longest stroke (dark,
+ * Jev boxed a fifth of bar-6's plot area, or a random spot of it). Per column and row every stroke (dark,
  * page within the line width on both sides, or on one side where a tick mark leaves it, gaps of 2 px bridged)
  * at least `minLen` long (35% of the box by default); each vertical and horizontal pair meeting at the lower left
- * (within 3% of the box and 6 px) makes a box from the vertical's top to the horizontal's right end. Longest
- * pairs first.
+ * (within 3% of the longer line and 6 px, or crossing by up to 6%) makes a box from the vertical's top to the
+ * horizontal's right end. Longest pairs first.
  */
 export function findAxisFrames(img: PixelImage, box: Box, minLen?: { w: number; h: number }): Box[] {
   const x0 = clamp(Math.floor(box.x0), 0, img.width - 1);
@@ -339,9 +339,13 @@ export function findAxisFrames(img: PixelImage, box: Box, minLen?: { w: number; 
   };
   const longest = (vertical: boolean): LongLine[] => {
     const [a0, a1, u0, u1] = vertical ? [x0, x1, y0, y1] : [y0, y1, x0, x1];
+    const min = vertical ? (minLen?.h ?? 0.35 * (u1 - u0)) : (minLen?.w ?? 0.35 * (u1 - u0));
     const out: (LongLine & { n: number })[] = [];
+    // Lines still growing across (2–3 px wide lines become one line at their middle).
+    let open: (LongLine & { n: number })[] = [];
     for (let a = a0; a < a1; a++) {
-      let best: LongLine | null = null;
+      // Every run long enough, not only the longest: panels side by side put their axes on one row (bar-20).
+      const runs: LongLine[] = [];
       let start = -1;
       let gap = 0;
       for (let u = u0; u <= u1; u++) {
@@ -350,41 +354,47 @@ export function findAxisFrames(img: PixelImage, box: Box, minLen?: { w: number; 
         if (on === 2 || (on === 1 && start >= 0)) {
           if (start < 0) start = u;
           gap = 0;
-        } else if (start >= 0 && ++gap > 2) {
+        } else if (start >= 0 && (++gap > 2 || u === u1)) {
           const end = u - gap + 1;
-          if (!best || end - start > best.to - best.from) best = { at: a + 0.5, from: start, to: end };
+          if (end - start >= min) runs.push({ at: a + 0.5, from: start, to: end });
           start = -1;
           gap = 0;
         }
       }
-      if (start >= 0 && (!best || u1 - gap - start > best.to - best.from))
-        best = { at: a + 0.5, from: start, to: u1 - gap };
-      if (!best || best.to - best.from < (vertical ? (minLen?.h ?? 0.35 * (u1 - u0)) : (minLen?.w ?? 0.35 * (u1 - u0))))
-        continue;
-      // A line 2–3 px wide: one line at its middle.
-      const last = out.at(-1);
-      if (
-        last &&
-        a + 0.5 - last.at <= 1.5 + (last.n - 1) / 2 &&
-        Math.abs(last.from - best.from) <= 3 &&
-        Math.abs(last.to - best.to) <= 3
-      ) {
-        last.at = (last.at * last.n + best.at) / (last.n + 1);
-        last.n++;
-        last.from = Math.min(last.from, best.from);
-        last.to = Math.max(last.to, best.to);
-      } else out.push({ ...best, n: 1 });
+      const next: typeof open = [];
+      for (const r of runs) {
+        const last = open.find(
+          (l) => r.at - l.at <= 1.5 + (l.n - 1) / 2 && Math.abs(l.from - r.from) <= 3 && Math.abs(l.to - r.to) <= 3,
+        );
+        if (last && !next.includes(last)) {
+          last.at = (last.at * last.n + r.at) / (last.n + 1);
+          last.n++;
+          last.from = Math.min(last.from, r.from);
+          last.to = Math.max(last.to, r.to);
+          next.push(last);
+        } else {
+          const line = { ...r, n: 1 };
+          out.push(line);
+          next.push(line);
+        }
+      }
+      open = next;
     }
     return out;
   };
   const vs = longest(true);
   if (!vs.length) return [];
   const hs = longest(false);
-  const tol = Math.max(6, 0.03 * Math.max(x1 - x0, y1 - y0));
   const pairs: { b: Box; len: number }[] = [];
   for (const v of vs)
     for (const h of hs) {
-      if (Math.abs(h.at - v.to) > tol || Math.abs(v.at - h.from) > tol) continue;
+      // Within 3% of the longer line (6 px at least) at the lower left; an x axis may run on past the y axis
+      // to the left, or the y axis below the x axis, by 6% (crossing axes, bar-20's middle panel).
+      const tol = Math.max(6, 0.03 * Math.max(v.to - v.from, h.to - h.from));
+      const dx = v.at - h.from;
+      const dy = v.to - h.at;
+      if (dx < -tol || dx > Math.max(tol, 0.06 * (h.to - h.from))) continue;
+      if (dy < -tol || dy > Math.max(tol, 0.06 * (v.to - v.from))) continue;
       pairs.push({ b: { x0: v.at, y0: v.from, x1: h.to, y1: h.at }, len: v.to - v.from + h.to - h.from });
     }
   return pairs.sort((p, q) => q.len - p.len).map((p) => p.b);

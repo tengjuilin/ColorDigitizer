@@ -206,8 +206,8 @@ export function createChartDecisionTools(
     // Jev's plot-area box can be a fifth of the plot area or a random spot in it (real bar-6, bar-5), and its
     // page box only the left quarter of a chart filling the page (bar-5, 9, 14, 17). So the axes' Ls are also
     // searched over the whole page (lines at least 35% of the page box), and the one overlapping the page box
-    // most (the longest of those) replaces an L from the area box that it holds and is a third larger than, or stands in for none. A
-    // neighbouring panel's L overlaps the page box less (real bar-20).
+    // most (the longest of those) replaces an L from the area box that it holds and is a third larger than, that
+    // mostly agrees with it, or stands in for none. A neighbouring panel's L overlaps the page box less (bar-20).
     const sized = (b: Box | null) => (b ? Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0) : 0);
     const meet = (a: Box, b: Box) => ({
       x0: Math.max(a.x0, b.x0),
@@ -220,14 +220,19 @@ export function createChartDecisionTools(
       await new Promise((r) => setTimeout(r, 0));
       const [w, h] = [rough.x1 - rough.x0, rough.y1 - rough.y0];
       const frames = findAxisFrames(img(), { x0: 0, y0: 0, x1: size().W, y1: size().H }, { w: 0.35 * w, h: 0.35 * h });
-      const frame = frames.reduce<Box | null>(
-        (b, f) => (sized(meet(f, rough)) > sized(b && meet(b, rough)) ? f : b),
-        null,
-      );
+      // The frame most inside Jev's box; Jev's box grown by half breaks ties (real bar-14 and bar-10: the box
+      // held only the y-axis labels, left of the plot area), never outweighing it (real bar-20: three panels
+      // side by side).
+      const near = grow(rough, 0.5, 8);
+      const score = (f: Box) => sized(meet(f, rough)) + 0.01 * sized(meet(f, near));
+      const frame = frames.reduce<Box | null>((b, f) => (score(f) > (b ? score(b) : 0) ? f : b), null);
       const takes =
-        frame && sized(meet(frame, rough)) > 0
+        frame && sized(meet(frame, near)) > 0
           ? fromTight
-            ? sized(meet(fromTight, frame)) >= 0.8 * sized(fromTight) && sized(frame) > 1.3 * sized(fromTight)
+            ? (sized(meet(fromTight, frame)) >= 0.8 * sized(fromTight) && sized(frame) > 1.3 * sized(fromTight)) ||
+              // or one that mostly agrees with it: the area box's lines can take in the neighbouring panel's
+              // right spine as their left axis (real bar-20's middle panel).
+              sized(meet(fromTight, frame)) >= 0.6 * (sized(fromTight) + sized(frame) - sized(meet(fromTight, frame)))
             : true
           : false;
       if (frame && takes) {
@@ -263,11 +268,27 @@ export function createChartDecisionTools(
     // at the plot area's edge.
     for (const side of ['left', 'bottom'] as AxisSide[]) {
       if (ticks.filter((t) => t.side === side).length >= 2) continue;
-      const grid = findGridlines(img(), tight, horizontal(side) ? 'x' : 'y');
+      const across = horizontal(side) ? 'x' : 'y';
+      let grid = findGridlines(img(), tight, across);
       if (grid.length < 2) continue;
-      const starts = grid.map((g) => g.from).sort((u, v) => u - v);
-      const ends = grid.map((g) => g.to).sort((u, v) => u - v);
-      const edge = side === 'left' ? starts[starts.length >> 1] : ends[ends.length >> 1];
+      const mid = (vs: number[]) => vs.sort((u, v) => u - v)[vs.length >> 1];
+      // Lines that run to the search box's ends run on past a plot area box that was too short (real bar-4,
+      // Jev's area box two thirds of the plot): the box grows along them by half, up to three times.
+      let box = tight;
+      for (let k = 0; k < 3; k++) {
+        const [a0, a1] = across === 'y' ? [box.x0, box.x1] : [box.y0, box.y1];
+        const len = a1 - a0;
+        const lo = mid(grid.map((g) => g.from)) <= a0 - 0.1 * len + 2;
+        const hi = mid(grid.map((g) => g.to)) >= a1 + 0.1 * len - 2;
+        if (!lo && !hi) break;
+        const [b0, b1] = [a0 - (lo ? 0.5 * len : 0), a1 + (hi ? 0.5 * len : 0)];
+        box = clip(across === 'y' ? { ...box, x0: b0, x1: b1 } : { ...box, y0: b0, y1: b1 });
+        const more = findGridlines(img(), box, across);
+        if (more.length < 2) break;
+        grid = more;
+      }
+      const [s0, s1] = [mid(grid.map((g) => g.from)), mid(grid.map((g) => g.to))];
+      const edge = side === 'left' ? s0 : s1;
       const area = horizontal(side) ? { ...tight, y1: edge } : { ...tight, x0: edge };
       const line = virtualAxis(area, side);
       const labelled = findAxisTickLabels(
@@ -280,6 +301,8 @@ export function createChartDecisionTools(
         const at = found.findIndex((f) => f.startsWith(`${side} `));
         if (at >= 0) found.splice(at, 1);
         add(side, labelled, 'gridlines');
+        // The plot area runs along the gridlines.
+        tight = across === 'y' ? { ...tight, x0: s0, x1: s1 } : { ...tight, y0: s0, y1: s1 };
       }
     }
     // No line and no gridlines (real bar-7: faint tick dashes, labels only): the label middles beside the plot
@@ -352,8 +375,12 @@ export function createChartDecisionTools(
       const { answers, frame } = await askRegion(grow(find.chart, 0.6, 40), chartQuestions.swatch(args.name));
       const present = answers.present?.noul as number | undefined;
       const b = answers.swatch?.box ? boxToPage(answers.swatch.box, frame) : null;
-      // A box under 2 px across is the region's edge: the swatch lies outside the region asked about.
-      if (b && Math.min(b.x1 - b.x0, b.y1 - b.y0) >= 2 && !(Number.isFinite(present) && present! < 0.3)) {
+      // A box under 2 px across is the region's edge: the swatch lies outside the region asked about. One over
+      // 8% of the chart's width or height is not a swatch (real bar-4: a box on a bar gave a group its color).
+      const cw = find.chart.x1 - find.chart.x0;
+      const ch = find.chart.y1 - find.chart.y0;
+      const small = (q: Box) => Math.max(q.x1 - q.x0, q.y1 - q.y0) <= 0.08 * Math.max(cw, ch) + 4;
+      if (b && Math.min(b.x1 - b.x0, b.y1 - b.y0) >= 2 && small(b) && !(Number.isFinite(present) && present! < 0.3)) {
         const r = Math.max(1, Math.min(6, Math.round(Math.min(b.x1 - b.x0, b.y1 - b.y0) / 3)));
         color = swatchColor(img(), centerOf(b), r);
         note = ` Swatch at ${boxText(b)}, color rgb(${color.join(', ')}).`;

@@ -48,7 +48,7 @@ const SAME = 14;
 /**
  * The bars standing on (or hanging from) the baseline `base` (page coordinate along `dir`, the value direction)
  * inside the plot area `area`. `signs` are the ways bars may grow from it (−1 up/left, +1 down/right). Runs of
- * fill along a line 3 px (or 1% of the area) off the baseline, split where the color changes and without
+ * fill along a line 4 px (or 2% of the area) off the baseline, split where the color changes and without
  * strokes narrower than a quarter of the widest run, are the bars; pairs of thin strokes of one color with page
  * between are hollow bars. Each bar is walked from there along seven lines across until 3 px of page (walks
  * may run `ext` px past the area's far end: a bar to the top of a clipped axis), and its color stretches are
@@ -89,7 +89,8 @@ export function findBars(
   const fill = common && common.length >= 0.3 * total ? median(common) : null;
   const pageColor = fill ?? bg;
   const page = (c: Rgb) => dE(c, pageColor) < PAGE;
-  const off = Math.max(3, Math.round(0.01 * (v1 - v0)));
+  // (2% off: a baseline estimate 1 px low put a 1% line on the axis line's edge, real bar-14)
+  const off = Math.max(4, Math.round(0.02 * (v1 - v0)));
   const bars: FoundBar[] = [];
   for (const sign of signs) {
     const v = Math.round(base + sign * off);
@@ -108,6 +109,20 @@ export function findBars(
         continue;
       }
       pieces.push({ a0: a, a1: a + 1, rgb: c, dark: darkLine(c), sum: [...c] });
+    }
+    // One odd pixel (a JPEG speck, real bar-3's grainy fill) splits a fill in two: pieces of one color with at
+    // most 2 px between are one.
+    for (let i = 1; i < pieces.length; i++) {
+      let j = i - 1;
+      while (j > 0 && pieces[j].a1 - pieces[j].a0 <= 2 && pieces[i].a0 - pieces[j - 1].a1 <= 2) j--;
+      const [l, r] = [pieces[j], pieces[i]];
+      if (j === i || l.dark || r.dark || r.a0 - l.a1 > 2 || l.a1 - l.a0 < 3 || r.a1 - r.a0 < 3) continue;
+      if (dE(l.rgb, r.rgb) >= SAME) continue;
+      l.a1 = r.a1;
+      l.sum = l.sum.map((u, k) => u + r.sum[k]);
+      l.rgb = l.sum.map((u) => u / (l.a1 - l.a0)) as Rgb;
+      pieces.splice(j + 1, i - j);
+      i = j;
     }
     // Pieces of fill wide enough to be a bar (outlines, error bars and anti-aliased edges are narrower; 0.8% of
     // the area keeps a hollow bar's 3 px outline out, real bar-9).
