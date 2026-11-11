@@ -656,7 +656,23 @@ export function createChartDecisionTools(
       );
       return { boxes: ends, rgb: null };
     }
-    return boxes.length === count ? { boxes, rgb } : null;
+    if (boxes.length === count) return { boxes, rgb };
+    // Stacked bars, one per category, where this group's segment is too thin to show on some (real bar-16: a
+    // 1–2 px "High" blends into "Medium"): there it has zero height, on top of the earlier groups' segments.
+    const at = panel.plot.series.findIndex((s) => s.id === series.id);
+    if (bars.length === count && bars.some((b) => b.segments.length > 1) && at >= 0) {
+      const like = (a: Rgb, b: Rgb) => deltaE76(rgbToLab(a), rgbToLab(b)) < 18;
+      const below = panel.plot.series.slice(0, at).flatMap((s) => (s.rgb ? [s.rgb as Rgb] : []));
+      const stacked = bars.map((bar) => {
+        const own = bar.segments.find((g) => like(g.rgb, rgb));
+        if (own) return segmentBoxes([{ ...bar, segments: [own] }], own.rgb, dir)[0];
+        const under = bar.segments.filter((g) => below.some((c) => like(g.rgb, c)));
+        const end = under.length ? under[under.length - 1].to : bar.segments[0].from;
+        return segmentBoxes([{ ...bar, segments: [{ from: end, to: end, rgb }] }], rgb, dir)[0];
+      });
+      if (stacked.every(Boolean)) return { boxes: stacked, rgb };
+    }
+    return null;
   }
 
   async function locatePoints(args: { panelId?: string; seriesId: string; role: string; items: string[] }) {

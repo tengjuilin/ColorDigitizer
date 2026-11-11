@@ -161,7 +161,21 @@ export function findBars(
       if (dE(strongest(p), strongest(q)) < 25 && width(p) < 0.25 * gap && width(q) < 0.25 * gap)
         for (const x of [...p, ...q]) sides.add(x);
     }
-    const fills = pieces.filter((p) => p.a1 - p.a0 >= minW && !p.dark && !sides.has(p));
+    // A grayer strip between two touching fills, darker than both and under half as wide, is their outlines
+    // (real bar-11: two touching bars of one color, 8 px of double outline between).
+    const between = (p: (typeof pieces)[number]) => {
+      const w = p.a1 - p.a0;
+      // (anti-aliased pixels may lie between)
+      const l = pieces.find((q) => q.a1 <= p.a0 && q.a1 >= p.a0 - 3 && q.a1 - q.a0 > 2 * w);
+      const r = pieces.find((q) => q.a0 >= p.a1 && q.a0 <= p.a1 + 3 && q.a1 - q.a0 > 2 * w);
+      return (
+        !!l &&
+        !!r &&
+        chroma(p.rgb) < 0.6 * Math.min(chroma(l.rgb), chroma(r.rgb)) + 10 &&
+        lum(p.rgb) < Math.min(lum(l.rgb), lum(r.rgb))
+      );
+    };
+    const fills = pieces.filter((p) => p.a1 - p.a0 >= minW && !p.dark && !sides.has(p) && !between(p));
     const wide = fills.length
       ? fills
       : pieces.filter(

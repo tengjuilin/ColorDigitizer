@@ -208,3 +208,13 @@ test('findAxisFrames: axes that stop short of each other (R) still make the fram
     y1: 301,
   });
 });
+
+test('findBars: the double outline between two touching bars is not a bar', () => {
+  const img = makeImage(500, 340);
+  axes(img);
+  rect(img, 100, 150, 140, 300, BLUE);
+  rect(img, 148, 180, 188, 300, BLUE);
+  rect(img, 140, 150, 148, 300, [80, 85, 95]);
+  const bars = findBars(img, { x0: 52, y0: 40, x1: 450, y1: 300 }, 'y', 300, [-1]);
+  assert.equal(bars.length, 2);
+});
