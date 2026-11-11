@@ -1,5 +1,5 @@
 // Prompts and LLM tool lists of the Plot and Polar agents, agent-only mode (pure). The decision-mode prompts are
-// in decide/chart/prompt.ts. agent/profiles.ts picks them by tool; the Heatmap agent's are in llm.ts.
+// in decide/chart.ts. agent/profiles.ts picks them by tool; the Heatmap agent's are in llm.ts.
 
 import type { ActionSpec, JsonSchema, PlotKind } from '../../types/index.ts';
 

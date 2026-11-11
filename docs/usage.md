@@ -72,11 +72,36 @@ What the numbers can and cannot tell you:
 Large maps take a moment: a 600 × 400 px map at bin 1 takes about 1–2 s with CIEDE2000, and CIE76 (in *Settings*) is about 10× faster.
 
 
+## Plot tool
+
+1. **Open** the figure as for the heatmap tool. Add one panel per chart.
+2. **Axes**: pick the *Plot type*: *Bar or box* (one value axis), *Scatter* or *Line* (x and y axes). Press *Place value axis points* (`V`), or *Place x points* (`X`) and *Place y points* (`Y`), click two labelled ticks on the axis and type their values. Points snap onto the nearest tick mark (Alt places them as clicked). Choose *Log10* for axes labelled 1, 10, 100. A third point starts the axis over; points can be dragged.
+3. **Datasets**: *Add legend group* for each legend entry, and *Pick color* on its swatch. Press *Add points* (`A`) and click each bar's value end (anywhere along the top of a vertical bar), each marker, or each box line. Error bar ends and box statistics go in groups of their own (e.g. "Control upper"). On a bar plot each group has one point per axes group; clicking an axes group that already has one moves it. Click selects, drag moves, Delete removes.
+4. **Results**: bar plots give one row per point (axes group, legend group, value); *Download CSV* also has a wide table with one column per legend group. Scatter and line plots give x and y per point.
+
+## Polar tool
+
+1. **Chart**: pick *Pie or donut* or *Polar scatter*, press *Place center* (`O`) and click the middle. On a pie it snaps onto the circle and finds the hole of a donut; when it cannot, click once more on the outer edge.
+2. **Slices** (pies): *Detect slices* (`D`) splits the ring at its color changes, from 12 o'clock clockwise. *Add boundaries* (`S`) splits a slice where you click; select a boundary to drag it or *Delete boundary* to merge two slices. Name the slices in the table; *Ring total* turns shares into values (e.g. n = 250).
+3. **Polar scatter**: *Place radius ticks* (`R`) on two labelled rings and *Place angle ticks* (`A`) on two labelled spokes, typing their values. Then add series and points as in the Plot tool.
+4. **Results**: per slice its name, percent, sweep angle, value and color; per point its angle and radius.
+
+## Agents
+
+The Heatmap, Plot and Polar tools each have an *Agent* card that extracts that tool's charts on the chosen pages.
+
+1. Enter an [OpenRouter](https://openrouter.ai/keys) key under *API key and limits* (*Settings → Agent*), or run a proxy that adds it and set *API base URL*.
+2. Pick the mode at the top of the card: **Agent only** (the LLM places everything) or **Agent decision** (the LLM describes each chart and reads its labels; a decision model locates charts, legend swatches and bars; the app finds the axes, tick marks, bar ends, box lines, pie circles and slices exactly).
+3. Plot: tick the *Plot types* to extract (*Bar or box*, *Scatter*, *Line*); other charts are skipped and named at the end. Plot and Polar: *Snap points* moves the points the agent gives onto tick marks, bar ends, markers and the pie's circle.
+4. Choose the pages and press *Run agent*. The log shows each step and its cost; *Stop agent* stops the run. Each chart gets its own panel, named after its figure label; check each one on the image and fix anything by hand (Undo works on every agent step).
+
+Page images and values are sent to OpenRouter and the models you pick. A page costs about $0.05–0.30 with Claude Sonnet 5.5.
+
 ## Settings
 
 *Settings* (top right) holds what belongs to you rather than to a figure. It is saved in the browser as you change it.
 
-- **Agent**: OpenRouter key (stored only if *Remember* is ticked), *Min. confidence*, *Max. steps*, *API base URL*, and the prompts of both agent modes and the label reader.
+- **Agent**: OpenRouter key (stored only if *Remember* is ticked), *Min. confidence*, *Max. steps*, *API base URL*, and the prompts of both agent modes for each tool's agent (pick it in *Agent*) and the label reader (Heatmap).
 - **Matching**: color difference, ΔE flag limit and, for ROI, the gray threshold. New panels start with these values; changing one applies it to every panel of that tool in the open project (Undo reverts it). Each panel keeps its own copy in the project zip, so a project reopens with the values it was made with.
 - **Hotkeys**, in sections (General, View and pages, Calibration, ROI, Map): press *Change* and then the new key. A key taken from another action of the same tool moves to the new one; ROI and Map actions can share keys, since only one tool is active. Esc, Space, Enter, Backspace and Delete are fixed. Keys are shown for your computer: Ctrl on Windows and Linux is ⌘ on a Mac, so the same settings work on both. Control (⌃) on a Mac and the Windows key are left to the system.
 - **Colors**: the colors of marks drawn over figures (grid and plot area, colorbar, flags, highlight, scale bar, ROI regions and masks, map axis ticks, profiles, trace and flags). Change them when they blend into a figure's colormap; *Reset* restores a default.
