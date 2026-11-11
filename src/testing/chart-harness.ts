@@ -169,7 +169,7 @@ function elementBox(c: TruthPlot, desc: string): Box | null {
   if (!bx) return null;
   const { center, halfWidth, q } = bx.page;
   const stat = ['whisker low', 'q1', 'median', 'q3', 'whisker high'].findIndex((w) => desc.includes(w));
-  if (stat < 0) return across(center, halfWidth, q[1], q[3]);
+  if (stat < 0) return across(center, halfWidth, q[0], q[4]);
   return across(center, stat === 0 || stat === 4 ? halfWidth / 2 : halfWidth, q[stat] - 2, q[stat] + 2);
 }
 
@@ -191,14 +191,13 @@ export function simulatedJev(charts: TruthChart[], sim: JevSim, frames: Map<stri
       const j = () => (rand() * 2 - 1) * sim.jitter;
       const f = (v: number, o: number, side: number) => Math.round((((v + j() - o) * frame.scale) / side) * 100) / 100;
       const clamp = (v: number) => Math.min(1, Math.max(0, v));
-      return {
-        box: {
-          left: clamp(f(b.x0, frame.x0, frame.width)),
-          top: clamp(f(b.y0, frame.y0, frame.height)),
-          right: clamp(f(b.x1, frame.x0, frame.width)),
-          bottom: clamp(f(b.y1, frame.y0, frame.height)),
-        },
-      };
+      const [l, r] = [clamp(f(b.x0, frame.x0, frame.width)), clamp(f(b.x1, frame.x0, frame.width))].sort(
+        (u, v) => u - v,
+      );
+      const [t, d] = [clamp(f(b.y0, frame.y0, frame.height)), clamp(f(b.y1, frame.y0, frame.height))].sort(
+        (u, v) => u - v,
+      );
+      return { box: { left: l, top: t, right: r, bottom: d } };
     };
     const answers: Record<string, DecisionAnswer> = {};
     for (const [key, q] of Object.entries(questions)) {
@@ -333,27 +332,23 @@ async function runPlot(
   const hasLegend = !!chart.legend?.entries.length;
   const panelId = ws.activePanel().id;
   for (const [si, s] of chart.series.entries()) {
-    const groups: { name: string; role: string; what: string; swatch: boolean }[] =
+    const has = (ci: number) =>
       chart.kind === 'box'
-        ? ['median', 'q1', 'q3', 'whisker low', 'whisker high'].map((w) => ({
-            name: `${s.name} ${w}`,
-            role: w.startsWith('whisker') ? 'error-end' : w === 'median' ? 'line' : 'bar-end',
-            what: w,
-            swatch: false,
-          }))
-        : [{ name: s.name, role: 'bar-end', what: 'bar', swatch: hasLegend }];
-    for (const g of groups) {
-      const r = (await call('add_legend_group', { name: g.name, swatch: g.swatch })) as { result: string };
-      const seriesId = /seriesId (\S+?)\./.exec(r.result)![1];
-      const items = cats
-        .filter((_, ci) =>
-          chart.kind === 'box'
-            ? chart.boxes?.some((b) => b.series === si && b.category === ci)
-            : chart.bars?.some((b) => b.series === si && b.category === ci),
-        )
-        .map((c) => `the "${s.name}" ${g.what} at "${c.name}"`);
-      if (items.length) await call('locate_points', { seriesId, role: g.role, items });
+        ? !!chart.boxes?.some((b) => b.series === si && b.category === ci)
+        : !!chart.bars?.some((b) => b.series === si && b.category === ci);
+    const shown = cats.filter((_, ci) => has(ci));
+    if (chart.kind === 'box') {
+      await call('locate_boxes', { name: s.name, items: shown.map((c) => `the "${s.name}" box plot at "${c.name}"`) });
+      continue;
     }
+    const r = (await call('add_legend_group', { name: s.name, swatch: hasLegend })) as { result: string };
+    const seriesId = /seriesId (\S+?)\./.exec(r.result)![1];
+    if (shown.length)
+      await call('locate_points', {
+        seriesId,
+        role: 'bar-end',
+        items: shown.map((c) => `the "${s.name}" bar at "${c.name}"`),
+      });
   }
   const run = await api.run('set_categories', { panelId, names: cats.map((c) => c.name) }, { state: false });
   if (!run.ok) throw new Error(run.error);

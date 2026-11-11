@@ -17,9 +17,10 @@ For each page:
 1. Look at the page image. List in your message EVERY chart with its figure label and type. Extract only ${kindsText(kinds)}; skip other chart types, charts with two y axes, pies, heatmaps and images, and name them in finish.
 2. For each chart: locate_chart with a name (its figure label, e.g. "Fig 3b"), a description that singles it out on the page (label, title, axis titles, position), and its kind (bar for bars and box plots, scatter, line). The app makes the panel, finds the axis lines and tick marks, and returns an image with the tick labels numbered. Locate several charts in one turn when you can.
 3. set_axis_ticks: for each axis the panel needs (value for bar plots, x and y otherwise), give the numbered tick labels with the values you read (at least two, far apart; all of them is best). Read signs, decimals and ×10^n. A label that grows by constant factors (1, 10, 100) means scale log10. Its result shows the calibration; a misfit means a misread value or a wrong number.
-4. Series: add_legend_group for each legend entry (the decision model finds its swatch and the app takes its color). A chart without a legend: one group named after the value axis title. Error bars: groups "<name> upper" (and "<name> lower" when drawn) with swatch: false. Box plots: "<name> median", "<name> q1", "<name> q3", "<name> whisker low", "<name> whisker high" with swatch: false.
+4. Series: add_legend_group for each legend entry (the decision model finds its swatch and the app takes its color). A chart without a legend: one group named after the value axis title. Error bars: groups "<name> upper" (and "<name> lower" when drawn) with swatch: false. Box plots need no groups: locate_boxes makes them.
 5. Points:
-   - Bar and box plots: locate_points for one group at a time, with one item per axes group in axis order, each a short description of that element (e.g. "the red bar above Day 3", "the upper error bar cap of the second bar"), and the role (bar-end for bars and the box's quartile edges, line for a box's median line, error-end for caps and whiskers). The decision model boxes each element and the app snaps the point onto its end. Skip a group that has no such element.
+   - Box plots: locate_boxes for one legend entry at a time, with one item per axes group in axis order, each describing one whole box with its whiskers.
+   - Bar plots: locate_points for one group at a time, with one item per axes group in axis order, each a short description of that element (e.g. "the red bar above Day 3", "the upper error bar cap of the second bar"), and the role (bar-end for bars, error-end for error bar caps). The decision model boxes each element and the app snaps the point onto its end. Skip a group that has no such element.
    - Scatter and line plots: add_points with the markers' page points from a zoomed view_page (role marker, or line at the x ticks for a line without markers); they snap onto the markers.
 6. Bar plots: set_categories with the category labels in axis order.
 7. check_panel: it lists problems and shows the points with their values. Fix what it reports (move_point, remove_points, locate_points again with better descriptions).
@@ -123,6 +124,32 @@ export const PLOT_DECISION_TOOLS: Record<string, ActionSpec> = {
         },
       },
       required: ['seriesId', 'role', 'items'],
+    },
+  },
+  locate_boxes: {
+    description:
+      'Box plots: the decision model boxes each described box-and-whiskers (one item per axes group, in axis order) and the app reads its five statistics into the groups "<name> whisker low", "<name> q1", "<name> median", "<name> q3" and "<name> whisker high" (made when missing).',
+    args: {
+      type: 'object',
+      properties: {
+        panelId,
+        name: {
+          type: 'string',
+          minLength: 1,
+          description: 'The legend name of these boxes (or the value axis title).',
+        },
+        items: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 40,
+          items: {
+            type: 'string',
+            minLength: 3,
+            description: 'One whole box with its whiskers, e.g. "the red box plot above Day 3".',
+          },
+        },
+      },
+      required: ['name', 'items'],
     },
   },
   check_panel: {

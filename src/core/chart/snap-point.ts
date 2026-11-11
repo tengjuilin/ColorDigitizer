@@ -115,6 +115,11 @@ export function agreeing(values: number[]): { value: number; n: number } | null 
  * edge (the same color throughout).
  */
 export function runEdge(run: Rgb[], stroke: Rgb | null = null): number | null {
+  return runStroke(run, stroke)?.at ?? null;
+}
+
+/** runEdge with the stroke's width (its summed coverage, px) when the edge is a stroke, else width 0. */
+export function runStroke(run: Rgb[], stroke: Rgb | null = null): { at: number; width: number } | null {
   const n = run.length;
   if (n < 3) return null;
   const F = run[0];
@@ -148,13 +153,13 @@ export function runEdge(run: Rgb[], stroke: Rgb | null = null): number | null {
     const last = on[on.length - 1];
     const s0 = first + 1 + 1 - ks[first];
     const s1 = last + 1 + ks[last];
-    if (known && on.length >= 2 && Math.abs(s1 - s0 - sw) < 0.3) return (s0 + s1) / 2;
-    return ks.reduce((a, k, i) => a + k * (i + 1.5), 0) / sw;
+    if (known && on.length >= 2 && Math.abs(s1 - s0 - sw) < 0.3) return { at: (s0 + s1) / 2, width: sw };
+    return { at: ks.reduce((a, k, i) => a + k * (i + 1.5), 0) / sw, width: sw };
   }
   if (diff(F, B) < 24) return null;
   let s = 1;
   for (let k = 1; k < j; k++) s += 1 - share(run[k], F, B).k;
-  return s;
+  return { at: s, width: 0 };
 }
 
 // Run coordinates (outward from pixel v0 in direction d) back to page coordinates.
@@ -164,10 +169,10 @@ const fromRun = (v0: number, d: number, s: number) => (d > 0 ? v0 + s : v0 + 1 -
 
 function barEnd(px: Px, pa: number, pv: number, rgb: Rgb | null, reach: number, bg: Rgb) {
   const hollow = !rgb || dE(rgb, bg) < PAGE_LIKE;
-  return hollow ? hollowBarEnd(px, pa, pv, reach, bg) : filledBarEnd(px, pa, pv, rgb, reach);
+  return hollow ? hollowBarEnd(px, pa, pv, reach, bg) : filledBarEnd(px, pa, pv, rgb, reach, bg);
 }
 
-function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number) {
+function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number, bg: Rgb) {
   const pv = Math.floor(pvf);
   const is = (a: number, v: number) => {
     const c = px(a, v);
@@ -214,18 +219,29 @@ function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number) 
     .map((x) => ({ ...x, at: x.d > 0 ? x.e : x.e + 1 }));
   if (!ends.length) return null;
   const { d, e } = ends.reduce((b, x) => (Math.abs(x.at - pvf) < Math.abs(b.at - pvf) ? x : b));
-  const v0 = e - 3 * d;
   const est: number[] = [];
+  const inner: number[] = [];
+  const widths: number[] = [];
   for (const a of cols) {
+    // Start on the fill: a thick or off-grid outline can tint 3 lines inside the end.
+    let v0 = e - 3 * d;
+    for (let k = 3; k <= 6 && !is(a, e - k * d); k++) v0 = e - (k + 1) * d;
+    // ...and stop 7 lines past the end, short of an error cap above the bar.
     const run: Rgb[] = [];
-    for (let k = 0; k <= 10; k++) {
+    for (let k = 0; k <= Math.abs(e + 7 * d - v0); k++) {
       const c = px(a, v0 + k * d);
       if (!c) break;
       run.push(c);
+      // The page past the end closes the run: a cap a few px further would be a second edge.
+      if (k > 0 && diff(c, bg) < 20 && dE(run[0], rgb) <= MATCH) break;
     }
     if (!run.length || dE(run[0], rgb) > MATCH) continue;
-    const s = runEdge(run);
-    if (s !== null) est.push(fromRun(v0, d, s));
+    const s = runStroke(run);
+    if (s !== null) {
+      est.push(fromRun(v0, d, s.at));
+      inner.push(fromRun(v0, d, s.at - s.width / 2));
+      widths.push(s.width);
+    }
   }
   const g = agreeing(est);
   if (!g || g.n < Math.max(3, 0.15 * cols.length)) return null;
@@ -241,12 +257,28 @@ function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number) 
         run.push(c);
       }
       if (!run.length || dE(run[0], rgb) > MATCH) continue;
-      const s = runEdge(run);
-      if (s !== null) at.push(fromRun(from - 2 * dir, dir, s));
+      const s = runStroke(run);
+      if (s !== null) {
+        at.push(fromRun(from - 2 * dir, dir, s.at));
+        sideWidths.push(s.width);
+      }
     }
     return agreeing(at)?.value ?? (dir > 0 ? from + 1 : from);
   };
+  const sideWidths: number[] = [];
   const mid = (side(a0, -1) + side(a1, 1)) / 2;
+  // A cap or line drawn just past the end merges with the outline into one thicker stroke, whose middle is
+  // too far out: the end is then the stroke's inner edge plus half the outline as the bar's sides draw it.
+  const med = (v: number[]) => [...v].sort((x, y) => x - y)[v.length >> 1];
+  if (sideWidths.length >= 3 && widths.length >= 3) {
+    const sideW = med(sideWidths);
+    const endW = med(widths);
+    if (sideW > 0.3 && endW > sideW + 0.6) {
+      const gi = agreeing(inner);
+      if (gi)
+        return { a: mid, v: gi.value + (d * sideW) / 2, why: `bar end under a cap: ${gi.n} of ${cols.length} lines` };
+    }
+  }
   return { a: mid, v: g.value, why: `bar end: ${g.n} of ${cols.length} lines across agree` };
 }
 

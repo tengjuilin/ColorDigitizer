@@ -8,6 +8,8 @@
 
 import { axisMisfit } from '../core/axis.ts';
 import { axisTicks, findAxisLines, findAxisTickLabels } from '../core/chart/axis-find.ts';
+import { boxPlotPoints } from '../core/chart/box-plot.ts';
+import { snapChartPoint } from '../core/chart/snap-point.ts';
 import { sampleRgb } from '../core/polar/circle.ts';
 import { setSeriesColor } from '../extract/plot/plot-edit.ts';
 import { axisDir, axisValue } from '../extract/plot/plot-model.ts';
@@ -15,6 +17,8 @@ import type {
   ActionArgs,
   AxisSide,
   Box,
+  ChartPointRole,
+  DecisionBox,
   DecisionImagePart,
   DecisionQuestion,
   DecisionTools,
@@ -26,7 +30,7 @@ import type {
   ToolCallResult,
   Workspace,
 } from '../types/index.ts';
-import { swatchColor } from './chart-api.ts';
+import { snapReach, swatchColor } from './chart-api.ts';
 import { checkChart } from './chart-check.ts';
 import {
   chartQuestions,
@@ -332,15 +336,12 @@ export function createChartDecisionTools(
     return { x: right !== left ? b.x1 : b.x0, y: c.y };
   }
 
-  async function locatePoints(args: { panelId?: string; seriesId: string; role: string; items: string[] }) {
-    const panel = await takePanel(args.panelId);
-    const find = finds.get(panel.id);
-    if (!find) throw new Error('locate_chart this panel first.');
-    if (!panel.plot.series.some((s) => s.id === args.seriesId)) throw new Error(`No series "${args.seriesId}".`);
+  // Jev's box of each described element on a crop of the plot area, PER_REQUEST questions per request.
+  async function askElements(find: ChartFind, items: string[]): Promise<(Box | null)[]> {
     const region = grow(find.area ?? find.chart, 0.06, 12);
     const view = await renderView({ region, rulers: false, maxSide: JEV.cropSide, minSide: JEV.minSide, zoom: false });
     const chunks: string[][] = [];
-    for (let i = 0; i < args.items.length; i += PER_REQUEST) chunks.push(args.items.slice(i, i + PER_REQUEST));
+    for (let i = 0; i < items.length; i += PER_REQUEST) chunks.push(items.slice(i, i + PER_REQUEST));
     const answers = await Promise.all(
       chunks.map((chunk, k) =>
         ask(
@@ -349,45 +350,153 @@ export function createChartDecisionTools(
         ),
       ),
     );
-    const all = Object.assign({}, ...answers) as Record<
-      string,
-      { box?: { left: number; top: number; right: number; bottom: number } }
-    >;
-    const points: Point[] = [];
-    const boxes: Box[] = [];
-    const missed: string[] = [];
-    args.items.forEach((d, i) => {
+    const all = Object.assign({}, ...answers) as Record<string, { box?: DecisionBox }>;
+    return items.map((_, i) => {
       const box = all[`e${i}`]?.box;
-      if (!box) missed.push(`"${d}"`);
-      else {
-        const b = boxToPage(box, view.frame!);
-        boxes.push(b);
-        points.push(roughEnd(panel, b, args.role));
-      }
+      return box ? boxToPage(box, view.frame!) : null;
     });
-    if (!points.length) throw new Error('The decision model boxed none of the elements; describe them differently.');
-    // Bars snap to their fill: a group without a legend color takes the one its elements share.
-    const series = panel.plot.series.find((s) => s.id === args.seriesId)!;
-    if (args.role === 'bar-end' && !series.rgb) {
-      const dir = axisDir(panel.plot.value) ?? 'y';
-      const rgb = commonColor(boxes.map((b) => fillOf(b, dir)));
-      if (rgb) ws.commit((p) => setSeriesColor(p.plot, args.seriesId, rgb));
+  }
+
+  const BOX_STATS = ['whisker low', 'q1', 'median', 'q3', 'whisker high'] as const;
+
+  async function locateBoxes(args: { panelId?: string; name: string; items: string[] }) {
+    const panel = await takePanel(args.panelId);
+    const find = finds.get(panel.id);
+    if (!find) throw new Error('locate_chart this panel first.');
+    const V = axisValue(panel.plot, 'value');
+    if (!V) throw new Error('Calibrate the value axis first (set_axis_ticks).');
+    const dir = axisDir(panel.plot.value) ?? 'y';
+    const found = await askElements(find, args.items);
+    const ids: Record<string, string> = {};
+    for (const stat of BOX_STATS) {
+      const name = `${args.name} ${stat}`;
+      const s = ws.activePanel().plot.series.find((x) => x.name === name);
+      ids[stat] = s ? s.id : ((await act('add_series', { panelId: panel.id, name })) as { seriesId: string }).seriesId;
     }
-    const r = (await act('add_points', { panelId: panel.id, seriesId: args.seriesId, points, role: args.role })) as {
-      points: { value?: number | null; snappedBy: number | null }[];
-      note: string;
-    };
-    const vals = r.points.map((p, i) => `${i + 1}: ${p.value ?? '?'}${p.snappedBy === null ? ' (not snapped)' : ''}`);
+    const snapOn = ws.settings.agent.snap !== false;
+    const reach = snapReach(img());
+    const snap = (p: Point, role: ChartPointRole, rgb: Rgb | null) =>
+      snapOn ? (snapChartPoint(img(), p, { rgb, role, valueDir: dir, reach })?.point ?? null) : p;
+    const per: Record<string, Point[]> = Object.fromEntries(BOX_STATS.map((k) => [k, []]));
+    const missed: string[] = [];
+    const rough: string[] = [];
+    found.forEach((b, i) => {
+      const r = b && boxPlotPoints(img(), b, dir);
+      if (!r) {
+        missed.push(`"${args.items[i]}"`);
+        return;
+      }
+      const at = (p: Point, role: ChartPointRole, rgb: Rgb | null) => {
+        const q = snap(p, role, rgb);
+        if (!q) rough.push(`"${args.items[i]}"`);
+        return q ?? p;
+      };
+      // Page order → value order: the end with the smaller value is the low whisker and q1.
+      const ends = [at(r.ends[0], 'error-end', null), at(r.ends[1], 'error-end', null)].sort((p, q) => V(p) - V(q));
+      const edges = [at(r.edges[0], 'bar-end', r.fill), at(r.edges[1], 'bar-end', r.fill)].sort((p, q) => V(p) - V(q));
+      per['whisker low'].push(ends[0]);
+      per['whisker high'].push(ends[1]);
+      per.q1.push(edges[0]);
+      per.q3.push(edges[1]);
+      if (r.median) per.median.push(at(r.median, 'line', null));
+    });
+    if (!per.q1.length) throw new Error("No box found in the decision model's boxes; describe them differently.");
+    const lines: string[] = [];
+    for (const stat of BOX_STATS) {
+      if (!per[stat].length) continue;
+      const res = (await act('add_points', {
+        panelId: panel.id,
+        seriesId: ids[stat],
+        points: per[stat],
+        snap: false,
+      })) as {
+        points: { value?: number | null }[];
+      };
+      lines.push(`${stat}: ${res.points.map((p) => p.value ?? '?').join(', ')}`);
+    }
     const text = [
-      `Added ${r.points.length} point(s): ${vals.join(', ')}.`,
-      missed.length ? `Not found: ${missed.join(', ')}.` : '',
-      r.note,
+      `Boxes of "${args.name}" (${per.q1.length}): ${lines.join('; ')}.`,
+      missed.length ? `No box found for: ${missed.join(', ')}.` : '',
+      rough.length ? `Some ends of ${[...new Set(rough)].join(', ')} found nothing to snap to.` : '',
     ]
       .filter(Boolean)
       .join(' ');
     return { ok: true, result: text, image: await chartImage(find, 'reconstruction') };
   }
 
+  async function locatePoints(args: { panelId?: string; seriesId: string; role: string; items: string[] }) {
+    const panel = await takePanel(args.panelId);
+    const find = finds.get(panel.id);
+    if (!find) throw new Error('locate_chart this panel first.');
+    if (!panel.plot.series.some((s) => s.id === args.seriesId)) throw new Error(`No series "${args.seriesId}".`);
+    const found = await askElements(find, args.items);
+    const points: Point[] = [];
+    const boxes: Box[] = [];
+    const missed: string[] = [];
+    found.forEach((b, i) => {
+      if (!b) missed.push(`"${args.items[i]}"`);
+      else {
+        boxes.push(b);
+        points.push(roughEnd(panel, b, args.role));
+      }
+    });
+    if (!points.length) throw new Error('The decision model boxed none of the elements; describe them differently.');
+    // Each point snaps with its own element's fill (box plots color each box), else the group's shared fill,
+    // else the legend's. The shared fill becomes the group's color when the legend gave none or a different one:
+    // a swatch is a few px, and a box around it that is a little off reads the text or the page.
+    const series = panel.plot.series.find((s) => s.id === args.seriesId)!;
+    const dir = axisDir(panel.plot.value) ?? 'y';
+    const fills = args.role === 'bar-end' ? boxes.map((b) => fillOf(b, dir)) : boxes.map(() => null);
+    const common = commonColor(fills);
+    const off = (a: Rgb, b: Rgb) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+    if (common && (!series.rgb || off(common, series.rgb) > 45))
+      ws.commit((p) => setSeriesColor(p.plot, args.seriesId, common));
+    const snapOn = ws.settings.agent.snap !== false;
+    const reach = snapReach(img());
+    const snapped = points.map((p, i) => {
+      if (!snapOn) return { at: p, ok: false };
+      // An element's own fill only where it differs from the group's by little (a box on the next bar would
+      // read that bar's color); box plots, which color each box, have no common fill.
+      const own = fills[i];
+      const rgb = own && (!common || off(own, common) <= 45) ? own : (common ?? own ?? series.rgb);
+      // A box a little off the bar's end leaves the rough point out of reach: try again reaching twice as far,
+      // from off the bar's middle across, where an error bar line runs through it.
+      const b = boxes[i];
+      const side = (dir === 'y' ? b.x1 - b.x0 : b.y1 - b.y0) / 4;
+      const tries: [Point, number][] =
+        args.role === 'bar-end'
+          ? [
+              [p, reach],
+              [dir === 'y' ? { x: p.x + side, y: p.y } : { x: p.x, y: p.y + side }, reach],
+              [dir === 'y' ? { x: p.x + side, y: p.y } : { x: p.x, y: p.y + side }, 2 * reach],
+            ]
+          : [[p, reach]];
+      for (const [q, r] of tries) {
+        const hit = snapChartPoint(img(), q, { rgb, role: args.role as ChartPointRole, valueDir: dir, reach: r });
+        if (hit) return { at: hit.point, ok: true };
+      }
+      return { at: p, ok: false };
+    });
+    const r = (await act('add_points', {
+      panelId: panel.id,
+      seriesId: args.seriesId,
+      points: snapped.map((q) => q.at),
+      snap: false,
+    })) as { points: { value?: number | null }[]; note: string };
+    const unsnapped = snapped.filter((q) => snapOn && !q.ok).length;
+    const vals = r.points.map(
+      (p, i) => `${i + 1}: ${p.value ?? '?'}${snapOn && !snapped[i].ok ? ' (not snapped)' : ''}`,
+    );
+    const text = [
+      `Added ${r.points.length} point(s): ${vals.join(', ')}.`,
+      missed.length ? `Not found: ${missed.join(', ')}.` : '',
+      unsnapped ? `${unsnapped} point(s) found nothing to snap to and stay where the box put them.` : '',
+      r.note,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return { ok: true, result: text, image: await chartImage(find, 'reconstruction') };
+  }
   // ------------------------------------------------------------ polar
 
   async function locatePie(args: { name: string; description: string; panelId?: string; box?: Box }) {
@@ -479,6 +588,7 @@ export function createChartDecisionTools(
     set_axis_ticks: setAxisTicks,
     add_legend_group: addLegendGroup,
     locate_points: locatePoints,
+    locate_boxes: locateBoxes,
     locate_pie: locatePie,
     locate_polar_plot: locatePolarPlot,
     check_panel: checkPanel,

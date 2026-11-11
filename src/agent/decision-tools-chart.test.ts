@@ -7,10 +7,17 @@ import { test } from 'vitest';
 import { loadChartFixture } from '../core/chart/chart-fixtures.ts';
 import { runChart, type TruthChart, type TruthPie, type TruthPlot } from '../testing/chart-harness.ts';
 
-const BARS = ['bar-simple', 'bar-grouped', 'bar-hollow', 'bar-horizontal', 'bar-log', 'box', 'box-hollow'];
+const BARS = [
+  'bar-simple',
+  'bar-grouped',
+  'bar-stacked',
+  'bar-hollow',
+  'bar-horizontal',
+  'bar-log',
+  'box',
+  'box-hollow',
+];
 const PIES = ['pie', 'donut', 'pie-start-east-ccw'];
-// Still above the target (Phase 6 work list); test.fails turns red once one passes, so it moves out of here.
-const OPEN = new Set(['bar-grouped', 'box', 'box-hollow', 'pie-start-east-ccw', 'page-1', 'page-2', 'page-4']);
 const JITTERS = [
   { jitter: 0, seed: 1 },
   { jitter: 6, seed: 2 },
@@ -18,7 +25,7 @@ const JITTERS = [
 ];
 
 for (const name of [...BARS, ...PIES]) {
-  (OPEN.has(name) ? test.fails : test)(`decision tools: ${name}`, async () => {
+  test(`decision tools: ${name}`, async () => {
     const { img, truth } = loadChartFixture<TruthChart>(name);
     const limit = truth.tool === 'polar' ? 0.1 : 0.001;
     for (const sim of JITTERS) {
@@ -36,7 +43,7 @@ for (const name of [...BARS, ...PIES]) {
 
 // Composite pages: each bar or pie chart located among three neighbours.
 for (const page of ['page-1', 'page-2', 'page-3', 'page-4']) {
-  (OPEN.has(page) ? test.fails : test)(`decision tools on ${page}`, async () => {
+  test(`decision tools on ${page}`, async () => {
     const { img, truth } = loadChartFixture<{ charts: TruthChart[] }>(page);
     const wanted = truth.charts.filter(
       (c): c is TruthPlot | TruthPie =>
