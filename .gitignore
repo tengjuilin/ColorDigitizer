@@ -9,7 +9,8 @@ __pycache__
 
 # temporary excel file
 ~$*
-test-images/
+src/testing/real/*
+!src/testing/real/README.md
 
 .env
 .env.*

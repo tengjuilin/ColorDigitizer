@@ -60,24 +60,34 @@ export function plotWideTable(panel: Panel, r: PlotResult): TextTable {
   ];
 }
 
-/** The Results table of a polar panel: slices for a pie or donut, else one row per point (radar per spoke). */
+/**
+ * The Results table of a polar panel: slices for a pie or donut (in row order, with a ring column only for nested
+ * rings), else one row per point (radar per spoke).
+ */
 export function polarTable(panel: Panel, r: PolarResult): TextTable {
   const n = names(panel);
   const unit = panel.polar.angleUnit;
   if (r.kind === 'pie') {
-    const ringNo = new Map(panel.polar.rings.map((g, i) => [g.id, i + 1]));
+    // A ring column only when there is more than one ring; slice is the row number within its ring.
+    const rings = panel.polar.rings;
+    const ringNo = new Map(rings.map((g, i) => [g.id, i + 1]));
+    const many = rings.length > 1;
+    const row = new Map<string, number>();
     return [
-      ['ring', 'slice', 'percent', 'value', `start_${unit}`, `end_${unit}`, 'color', 'printed'],
-      ...r.slices.map((s) => [
-        ringNo.get(s.ringId) ?? '',
-        s.name,
-        f(s.percent),
-        f(s.value),
-        f(s.startDeg),
-        f(s.endDeg),
-        rgbToHex(s.rgb),
-        f(s.printed),
-      ]),
+      [...(many ? ['ring'] : []), 'slice', 'name', 'percent', `sweep_${unit}`, 'value', 'color'],
+      ...r.slices.map((s) => {
+        const n = (row.get(s.ringId) ?? 0) + 1;
+        row.set(s.ringId, n);
+        return [
+          ...(many ? [ringNo.get(s.ringId) ?? ''] : []),
+          n,
+          s.name,
+          f(s.percent),
+          f(s.sweep),
+          f(s.value),
+          rgbToHex(s.rgb),
+        ];
+      }),
     ];
   }
   if (r.kind === 'radar' || r.kind === 'rose')

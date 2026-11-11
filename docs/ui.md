@@ -67,6 +67,8 @@ Known exceptions, which are the standard for their cards:
 - **Colorbar and Axes**: the tick pair (Add ticks + Type a tick, Add x ticks + Add y ticks) sits right after the main step, before the fields, because ticks are placed next.
 - **Plot's Axes**: the *Plot type* field comes first, before the main step, because it decides which axes the card shows: *Place value axis points* (bar or box) or the pair *Place x points* + *Place y points* (scatter, line). Each axis then has its Scale and a table of its two points' values.
 - **Plot's Datasets**: after the legend groups (chips, Add legend group + Pick color, Name), a bar plot shows the table of axes groups its points form (name, points) and their count in Options, so the grouping is checked where the points are added. *Delete point* (danger) is last.
+- **Polar's Chart**: *Chart type* (Pie or donut, Polar scatter) comes first, then *Place center*. A pie then has its *Radius* and *Hole* (px). A polar scatter plot then has *Place radius ticks* + *Place angle ticks*, Radius scale and the two ticks' values per pair; *Angle unit* is in Options. The Hint says where angle 0 is and which way angles grow.
+- **Polar's Slices** (pie) and **Series** (polar scatter): one section that changes with the chart type. Slices: *Detect slices* (main step), *Add boundaries* + *Delete boundary*, the slices in row order (number with swatch, name, %), *Ring total*. Series: as Plot's Datasets without axes groups.
 - **Grid**: *Detect rows and columns* is a second block button right after Rows and Columns, since it fills them. *Read labels with AI* lives in the *Row and column labels* disclosure.
 - **Results** (all tools, one layout): head with toggles → `Notice` → summary `Hint` → fields (the measurement shown) → table → *Download CSV* (`MainStep`, primary) → `SplitActions` *Long CSV* + *Copy table* → `Options` (rarely changed settings such as Map's bin size). Results cards have no badge.
 
@@ -132,6 +134,11 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 | A gap in a Map axis | **Axis break** ("Add x break") | cut, split |
 | Values for evenly spaced ticks from two typed ones | **Fill values** | auto-fill, extrapolate |
 | Finding a chart's elements from its pixels (Polar) | **Detect** | find, scan |
+| The middle of a pie, donut or polar plot (Polar) | **Center** ("Place center") | origin, pole |
+| A share of a pie or donut ring (Polar) | **Slice** ("Detect slices"; rows numbered from 12 o'clock clockwise, "Slice n" until named) | wedge, sector |
+| The line between two slices (Polar) | **Boundary** ("Add boundaries", "Delete boundary") | edge, divider, spoke |
+| What a whole ring stands for, so a slice's value is its share × total | **Ring total** | sum, scale |
+| Clicked points of a polar scatter plot with typed values | **Radius ticks**, **Angle ticks** ("Place radius ticks") | axis points, rings |
 
 ## 7. Text
 

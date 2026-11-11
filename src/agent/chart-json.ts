@@ -34,14 +34,13 @@ export function polarResultJson(panel: Panel, res: PolarResult | ErrorResult) {
   if (res.error) return { panelId: panel.id, error: res.error };
   const r = res as PolarResult;
   const values: Record<string, (number | null)[][]> = {};
-  if (r.kind === 'pie')
-    for (const s of r.slices) (values[s.ringId] ??= []).push([s.percent, s.startDeg, s.endDeg, s.value].map(r6));
+  if (r.kind === 'pie') for (const s of r.slices) (values[s.ringId] ??= []).push([s.percent, s.sweep, s.value].map(r6));
   else for (const p of r.points) (values[p.seriesId] ??= []).push([p.theta, p.r].map(r6));
   return {
     panelId: panel.id,
     tool: 'polar',
     kind: r.kind,
-    columns: r.kind === 'pie' ? ['percent', 'startDeg', 'endDeg', 'value'] : ['theta', 'r'],
+    columns: r.kind === 'pie' ? ['percent', 'sweep', 'value'] : ['theta', 'r'],
     angleUnit: panel.polar.angleUnit,
     series: panel.polar.series.map((s) => ({ id: s.id, name: s.name, color: rgbToHex(s.rgb) })),
     slices: r.slices.map((s) => ({

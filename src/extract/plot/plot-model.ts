@@ -430,7 +430,7 @@ export function plotResult(panel: Panel): PlotResult | ErrorResult {
 }
 
 // Series colors when none was picked from the figure (Okabe–Ito, readable on light and dark figures).
-const PALETTE = ['#0072b2', '#e69f00', '#009e73', '#d55e00', '#cc79a7', '#56b4e9', '#f0e442', '#000000'];
+export const PALETTE = ['#0072b2', '#e69f00', '#009e73', '#d55e00', '#cc79a7', '#56b4e9', '#f0e442', '#000000'];
 
 /** The color a series is drawn in: its picked color, else the palette's by its place in the list. */
 export function seriesHex(plot: PlotSettings, seriesId: string): string {

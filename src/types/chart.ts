@@ -263,10 +263,12 @@ export interface PolarSliceValue {
   id: string;
   ringId: string;
   name: string;
+  /** Share of the ring, 0–100. */
   percent: number;
+  /** The slice's angle in the panel's unit (deg or rad). */
+  sweep: number;
+  /** percent × the ring's total / 100, or null when the ring has no total. */
   value: number | null;
-  startDeg: number;
-  endDeg: number;
   rgb: Rgb;
   printed: number | null;
 }

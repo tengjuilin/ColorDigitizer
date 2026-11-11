@@ -49,7 +49,9 @@ const projection = (c: Rgb, a: Rgb, b: Rgb) => {
  * and of both neighbours) are slices; a run of page color or dark gray shorter than `maxSep` px of arc (default 4)
  * is a separator. Between two slices the boundary is the separator's middle (weighted by how far each sample is
  * off the blend of the two colors) or, when they touch, where the blend is half way. Same-colored runs with no
- * separator between them are one slice. Each slice ends where the next begins, so the angles add up to 2π.
+ * separator between them are one slice, and so are same-colored runs split by a label (the gap leaves the ring's
+ * inner and outer edges in their color, where a separator line crosses the whole ring). Each slice ends where the
+ * next begins, so the angles add up to 2π.
  */
 export function detectWedges(
   img: PixelImage,
@@ -132,17 +134,53 @@ export function detectWedges(
     for (let j = a.end; j <= to; j++) far = Math.max(far, segmentDistance(rgb[at(s0 + j)], a.rgb, b.rgb));
     return { from: a.end, to, far };
   };
-  // Same color with nothing between: one slice split by a blip (noise, a stray mark).
+  // A short run between two runs of one color, its color a blend of theirs with the page or black, is text
+  // printed in a slice that the median of the circles missed because the label covers most of them (a white
+  // "49.4%" in a donut): drop it, and glue its neighbours together below. Two slices of one color side by side
+  // with a thin pale one between them would be read the same way; palettes rarely repeat that closely.
+  const glued = new Set<Run>();
+  const sameLab = (a: Run, b: Run) => deltaE2000(rgbToLab(a.rgb), rgbToLab(b.rgb)) < tol;
+  for (let k = 0; slices.length > 2 && k < slices.length; ) {
+    const a = slices[k];
+    const b = slices[(k + 1) % slices.length];
+    const c = slices[(k + 2) % slices.length];
+    const short = b.n * arc < Math.max(maxSep, 0.25 * thick);
+    const textLike =
+      segmentDistance(b.rgb, a.rgb, bg) <= SEP_DIST || segmentDistance(b.rgb, a.rgb, [0, 0, 0]) <= SEP_DIST;
+    if (short && textLike && sameLab(a, c) && !sameLab(a, b)) {
+      slices.splice((k + 1) % slices.length, 1);
+      glued.add(a);
+      continue;
+    }
+    k++;
+  }
+  // Whether a gap between two runs of one color holds a line across the whole ring: some angle in it is off that
+  // color both near the inner and near the outer edge. A separator line (or a page gap) runs edge to edge; a label
+  // printed in the slice covers its middle and leaves the edges in the slice's color (donut-1's white "49%" and
+  // pie-5's boxed "15%" split their slices before this check).
+  const edgeRadii = [ring.r0 + 0.12 * thick, ring.r0 + 0.92 * thick];
+  const crosses = (a: Run, b: Run) => {
+    const { from, to } = gapOf(a, b);
+    const ref = rgbToLab(a.rgb);
+    return Array.from({ length: to - from + 1 }, (_, i) => ((s0 + from + i) * TAU) / N).some((t) =>
+      edgeRadii.every(
+        (r) => deltaE2000(rgbToLab(sampleRgb(img, center.x + r * Math.cos(t), center.y + r * Math.sin(t))), ref) >= tol,
+      ),
+    );
+  };
+  // Same color with nothing across the ring between: one slice split by a blip (noise, a stray mark, a label).
   for (let k = 0; slices.length > 1 && k < slices.length; ) {
     const a = slices[k];
     const b = slices[(k + 1) % slices.length];
-    if (deltaE2000(rgbToLab(a.rgb), rgbToLab(b.rgb)) < tol && gapOf(a, b).far <= SEP_DIST) {
+    if (sameLab(a, b) && (glued.has(a) || gapOf(a, b).far <= SEP_DIST || !crosses(a, b))) {
       if (k + 1 === slices.length) {
         // The last run and the first are one slice across s0: it starts before index 0 (gapOf and `at` unwrap it).
         slices = [{ start: a.start - N, end: b.end, lab: b.lab, rgb: b.rgb, n: a.n + b.n }, ...slices.slice(1, -1)];
         break;
       }
-      slices.splice(k, 2, { start: a.start, end: b.end, lab: a.lab, rgb: a.rgb, n: a.n + b.n });
+      const merged: Run = { start: a.start, end: b.end, lab: a.lab, rgb: a.rgb, n: a.n + b.n };
+      if (glued.has(b)) glued.add(merged);
+      slices.splice(k, 2, merged);
       continue;
     }
     k++;

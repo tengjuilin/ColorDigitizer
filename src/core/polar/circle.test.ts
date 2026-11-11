@@ -3,7 +3,7 @@ import { test } from 'vitest';
 import { fillRect, fillWedge, strokePolyline } from '../../testing/chart-paint.ts';
 import { makeImage } from '../../testing/helpers.ts';
 import type { PixelImage, Point, Rgb } from '../../types/index.ts';
-import { findRings, refineCircle } from './circle.ts';
+import { circleFromEdge, findRings, refineCircle } from './circle.ts';
 
 const C: Point = { x: 250.3, y: 240.7 };
 const COLORS: Rgb[] = [
@@ -126,4 +126,24 @@ test('findRings: a pie with separators is one ring from the center', () => {
   assert.equal(rings.length, 1, JSON.stringify(rings));
   assert.equal(rings[0].r0, 0);
   assert.ok(Math.abs(rings[0].r1 - 180) < 1);
+});
+
+test('circleFromEdge: a donut with text in its hole and a legend beside it, from an off-center click', () => {
+  // As donut-6: dark text across the hole and legend swatches just right of the ring. A center click a third of
+  // the radius up and right, an edge click on the far (left) side.
+  const img = makeImage(700, 500);
+  paintRing(img, C, 90, 170, SHARES, 2);
+  const DARK: Rgb = [20, 20, 20];
+  for (let x = -60; x < 60; x += 6) fillRect(img, { x0: C.x + x, y0: C.y - 14, x1: C.x + x + 3, y1: C.y - 2 }, DARK);
+  for (let x = -14; x < 14; x += 6) fillRect(img, { x0: C.x + x, y0: C.y + 6, x1: C.x + x + 3, y1: C.y + 22 }, DARK);
+  for (let k = 0; k < 6; k++)
+    fillRect(img, { x0: C.x + 200, y0: C.y - 90 + 30 * k, x1: C.x + 212, y1: C.y - 78 + 30 * k }, COLORS[k % 5]);
+  const click = { x: C.x + 40, y: C.y - 38 };
+  const fit = circleFromEdge(img, click, { x: C.x - 169, y: C.y + 3 });
+  assert.ok(fit);
+  assert.ok(Math.hypot(fit.center.x - C.x, fit.center.y - C.y) < 0.5, JSON.stringify(fit));
+  assert.ok(Math.abs(fit.r - 170) < 0.6, String(fit.r));
+  assert.ok(Math.abs(fit.rIn - 90) < 1, String(fit.rIn));
+  // An edge click off any circle gives none.
+  assert.equal(circleFromEdge(img, click, { x: C.x + 260, y: C.y + 200 }), null);
 });

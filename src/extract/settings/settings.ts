@@ -65,9 +65,12 @@ export const HOTKEY_ACTIONS: HotkeyAction[] = [
   { id: 'plotAddPoints', group: 'plot', label: 'Add points', keys: ['A'], tool: 'plot' },
   { id: 'plotPickColor', group: 'plot', label: 'Pick legend group color', keys: ['P'], tool: 'plot' },
   { id: 'polarCenter', group: 'polar', label: 'Place center', keys: ['O'], tool: 'polar' },
-  { id: 'polarRadiusTicks', group: 'polar', label: 'Add radius ticks', keys: ['R'], tool: 'polar' },
-  { id: 'polarAngleTicks', group: 'polar', label: 'Add angle ticks', keys: ['A'], tool: 'polar' },
-  { id: 'polarDetect', group: 'polar', label: 'Detect', keys: ['D'], tool: 'polar' },
+  { id: 'polarRadiusTicks', group: 'polar', label: 'Place radius ticks', keys: ['R'], tool: 'polar' },
+  { id: 'polarAngleTicks', group: 'polar', label: 'Place angle ticks', keys: ['A'], tool: 'polar' },
+  { id: 'polarDetect', group: 'polar', label: 'Detect slices', keys: ['D'], tool: 'polar' },
+  { id: 'polarBoundary', group: 'polar', label: 'Add slice boundaries', keys: ['S'], tool: 'polar' },
+  { id: 'polarAddPoints', group: 'polar', label: 'Add points', keys: ['P'], tool: 'polar' },
+  { id: 'polarPickColor', group: 'polar', label: 'Pick series color', keys: ['I'], tool: 'polar' },
 ];
 // Keys with a fixed meaning: cancel, pan, and finishing or editing a polygon.
 export const RESERVED_KEYS = ['Escape', 'Space', 'Enter', 'Backspace', 'Delete', 'Tab'];

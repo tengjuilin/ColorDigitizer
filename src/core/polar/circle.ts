@@ -3,7 +3,7 @@
 // into its rings. Also the sampling helpers the other polar modules share. Pixel (x, y) covers [x, x + 1) ×
 // [y, y + 1) of the page, as canvas drawing (and src/testing/chart-paint.ts) has it, so its center is (x + .5, y + .5).
 
-import { onWhite } from 'colormeris';
+import { onWhite, readPixel } from 'colormeris';
 import type { PixelImage, Point, Rgb } from '../../types/index.ts';
 import { background } from '../locate/helpers.ts';
 
@@ -40,8 +40,34 @@ export function sampleRgb(img: PixelImage, x: number, y: number): Rgb {
 export const channelGap = (a: Rgb, b: Rgb) =>
   Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
 
-/** The page color around a circle of radius r at c: the most common color on the border of a window a bit larger. */
+/**
+ * The page color around a circle of radius r at c: the most common color on three circles just outside it (6–30%
+ * larger), or on the border of a window that size when those leave the image too often. The circles stay on the
+ * card a chart is drawn on where a window's border can reach a gray frame around it (donut-10: the frame won, so
+ * the white card read as ink and the fit took the card's edge for the circle).
+ */
 export function pageColor(img: PixelImage, c: Point, r: number): Rgb {
+  const bins = new Map<number, { n: number; sum: number[] }>();
+  let tried = 0;
+  for (const R of [r * 1.06 + 3, r * 1.18 + 4, r * 1.3 + 6]) {
+    const n = Math.max(32, Math.min(1200, Math.round((2 * Math.PI * R) / 3)));
+    for (let i = 0; i < n; i++) {
+      tried++;
+      const x = Math.floor(c.x + R * Math.cos((i * 2 * Math.PI) / n));
+      const y = Math.floor(c.y + R * Math.sin((i * 2 * Math.PI) / n));
+      if (x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
+      const rgb = readPixel(img, x, y);
+      const key = ((rgb[0] >> 4) << 8) | ((rgb[1] >> 4) << 4) | (rgb[2] >> 4);
+      const b = bins.get(key) || { n: 0, sum: [0, 0, 0] };
+      b.n++;
+      rgb.forEach((v, k) => (b.sum[k] += v));
+      bins.set(key, b);
+    }
+  }
+  let best: { n: number; sum: number[] } | null = null;
+  for (const b of bins.values()) if (!best || b.n > best.n) best = b;
+  // Enough of the circles on the image, and one color clearly the most common there.
+  if (best && best.n >= Math.max(24, 0.25 * tried)) return best.sum.map((v) => v / best.n) as Rgb;
   const R = r * 1.3 + 6;
   const x0 = Math.max(0, Math.floor(c.x - R));
   const y0 = Math.max(0, Math.floor(c.y - R));
@@ -185,10 +211,10 @@ const CLEAR = 10;
 
 /**
  * Snaps a rough center (and radius) onto a pie's, donut's or polar plot's outer circle. 72 rays from the guess each
- * give their last ink → page edge within 1.5 r (with no r: the first edge followed by 10 px of page sets r); a
- * Kåsa fit with MAD outlier rejection drops rays that ran along a leader line or into a label, and the rays are cast
- * again from the fitted center, each taking its edge nearest the circle. rIn is the donut hole's radius (the page
- * run from the center along most rays), 0 for a pie. residual is the RMS distance of the kept edges from the circle.
+ * give their last ink → page edge within 1.5 r, or with a given r their edge nearest it (with no r: the first edge
+ * followed by 10 px of page sets r); a Kåsa fit with MAD outlier rejection drops rays that ran along a leader line
+ * or into a label, and the rays are cast again from the fitted center, each taking its edge nearest the circle.
+ * rIn is the donut hole's radius (the longest page run from the inner half along most rays), 0 for a pie. residual is the RMS distance of the kept edges from the circle.
  */
 export function refineCircle(
   img: PixelImage,
@@ -226,9 +252,11 @@ export function refineCircle(
       const a = ((i + 0.5 * pass) * 2 * Math.PI) / RAYS;
       const outs = rayEdges(img, c, a, dMax, bg).edges.filter((e) => e.out);
       if (!outs.length) continue;
-      // First pass: the last edge (a donut's hole and nested rings lie inside it). Later: the edge nearest the
-      // fitted circle, so a ray that also crossed a label still gives the pie's edge.
-      const e = pass ? outs.reduce((b, x) => (Math.abs(x.d - fit!.r) < Math.abs(b.d - fit!.r) ? x : b)) : outs.at(-1)!;
+      // First pass: the last edge (a donut's hole and nested rings lie inside it), or with a given radius the
+      // edge nearest it (from a guess a third of the radius off, 1.5 r reaches legends, titles and the next chart).
+      // Later: the edge nearest the fitted circle, so a ray that also crossed a label still gives the pie's edge.
+      const want = pass ? fit!.r : guess.r;
+      const e = want ? outs.reduce((b, x) => (Math.abs(x.d - want) < Math.abs(b.d - want) ? x : b)) : outs.at(-1)!;
       pts.push({ x: c.x + e.d * Math.cos(a), y: c.y + e.d * Math.sin(a) });
     }
     const next = robustCircle(pts, c);
@@ -244,8 +272,54 @@ export function refineCircle(
   }
 }
 
-// A donut's hole: on each ray, the end of the first page run that starts in the inner quarter and is ≥ 3 px long
-// (text in the hole may come first); 0 where the ray starts in ink and stays in it. A hole needs most rays to agree.
+/**
+ * A pie's or donut's circle from a rough center click and a click on its edge, for when refineCircle from the
+ * center alone fails (text in a donut's hole stops its first look for the radius; a click a third of the radius off
+ * takes in legends and titles). The edge click is on the circle, so seeds around the click (out to 35% of the
+ * radius, each with its distance to the edge click as the radius) are fitted, each fit refitted from its own
+ * center until it settles, and a fit counts only when it is clean, passes through the edge click and keeps its
+ * center within 45% of the radius of the center click. The first that counts wins (seeds nearest the click
+ * first); null when none counts.
+ */
+export function circleFromEdge(
+  img: PixelImage,
+  click: Point,
+  edge: Point,
+): { center: Point; r: number; rIn: number; residual: number } | null {
+  const r0 = Math.hypot(edge.x - click.x, edge.y - click.y);
+  if (!(r0 > 2)) return null;
+  const seeds: Point[] = [click];
+  for (const f of [0.18, 0.35])
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      seeds.push({ x: click.x + f * r0 * Math.cos(a), y: click.y + f * r0 * Math.sin(a) });
+    }
+  for (const s of seeds) {
+    let fit = refineCircle(img, { center: s, r: Math.hypot(edge.x - s.x, edge.y - s.y) });
+    for (let k = 0; k < 2 && fit; k++) {
+      const next = refineCircle(img, { center: fit.center, r: fit.r });
+      if (!next) break;
+      const moved = Math.hypot(next.center.x - fit.center.x, next.center.y - fit.center.y);
+      fit = next;
+      if (moved < 0.5) break;
+    }
+    if (!fit) continue;
+    const clean = fit.residual <= Math.max(1.5, 0.02 * fit.r);
+    const onEdge =
+      Math.abs(Math.hypot(edge.x - fit.center.x, edge.y - fit.center.y) - fit.r) <= Math.max(4, 0.05 * fit.r);
+    const near = Math.hypot(click.x - fit.center.x, click.y - fit.center.y) <= 0.45 * fit.r;
+    // Clean, through the edge click and near the center click pins one circle: the other seeds would only find
+    // it again (each fit costs ~10–20 ms).
+    if (clean && onEdge && near) return fit;
+  }
+  return null;
+}
+
+// A donut's hole: on each ray, the end of the longest page run (≥ 3 px) that starts in the inner half; 0 where
+// there is none (a pie: the ray starts in ink and stays in it). Text in the hole breaks the page into short runs
+// between glyphs and a long one from the text to the ring, so the longest run ends on the ring (donut-6's "Issues
+// Raised 59": taking the first run that started in the inner quarter ended most rays at a glyph). A hole needs
+// most rays to agree.
 function holeRadius(img: PixelImage, c: Point, r: number, bg: Rgb) {
   const holes: number[] = [];
   for (let i = 0; i < RAYS; i++) {
@@ -253,12 +327,13 @@ function holeRadius(img: PixelImage, c: Point, r: number, bg: Rgb) {
     const { edges, startsInk } = rayEdges(img, c, a, r * 0.98, bg);
     let start = startsInk ? null : 0;
     let hole = 0;
+    let longest = 0;
     for (const e of edges) {
       if (e.out) start = e.d;
       else if (start !== null) {
-        if (e.d - start >= 3 && start <= 0.25 * r) {
+        if (e.d - start >= 3 && start <= 0.5 * r && e.d - start > longest) {
+          longest = e.d - start;
           hole = e.d;
-          break;
         }
         start = null;
       }

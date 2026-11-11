@@ -123,6 +123,32 @@ test('detectWedges: a donut ring and the two rings of a nested donut', () => {
   assert.ok(check(detectWedges(img, c, { r0: 125, r1: 200 }), bo, outer) < 0.5);
 });
 
+test('detectWedges: a light label across most of a donut ring does not split its slice', () => {
+  const img = makeImage(480, 480);
+  const c = { x: 240.5, y: 240.5 };
+  const shares = [0.5, 0.1, 0.38, 0.02];
+  const bounds = paintRing(img, c, 90, 180, shares, { sep: 1 });
+  // A white label in the middle of the first (blue) slice, across 3 of the 5 sampled circles, so their median is
+  // the blend of white and blue that anti-aliased text gives (as donut.png's "49.4%" reads in the browser).
+  const mid = -Math.PI / 2 + 0.25 * TAU;
+  const p = { x: c.x + 135 * Math.cos(mid), y: c.y + 135 * Math.sin(mid) };
+  fillRect(img, { x0: p.x - 25, y0: p.y - 4, x1: p.x + 25, y1: p.y + 4 }, [174, 206, 228]);
+  assert.ok(check(detectWedges(img, c, { r0: 90, r1: 180 }), bounds, shares) < 0.5);
+});
+
+test('detectWedges: thin white label strokes in the middle of a ring do not split their slice', () => {
+  // As donut-1's bold white "49%": strokes 2 px wide with slice color between them (no clean run of either), over
+  // the middle circles only; the ring's inner and outer edges stay blue, so the gap is no separator.
+  const img = makeImage(480, 480);
+  const c = { x: 240.5, y: 240.5 };
+  const shares = [0.5, 0.25, 0.25];
+  const bounds = paintRing(img, c, 90, 180, shares, { sep: 1 });
+  const p = { x: c.x + 135, y: c.y }; // the middle of the first slice (it starts at 12 o'clock)
+  for (let y = -16; y < 16; y += 4)
+    fillRect(img, { x0: p.x - 14, y0: p.y + y, x1: p.x + 14, y1: p.y + y + 2 }, [255, 255, 255]);
+  assert.ok(check(detectWedges(img, c, { r0: 90, r1: 180 }), bounds, shares) < 0.5);
+});
+
 test('detectWedges: two neighbouring slices of one color stay apart when a separator splits them', () => {
   const img = makeImage(300, 300);
   const c = { x: 150, y: 150 };

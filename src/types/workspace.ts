@@ -89,12 +89,14 @@ export type PlotHandle =
   | { kind: 'plotCal'; axis: 'value' | 'x' | 'y'; id: string }
   | { kind: 'chartPoint'; id: string };
 
-/** The Polar tool's handles (polar-tool.ts): the center, ticks, slice edges, points. */
+/** The Polar tool's handles (polar-tool.ts): the center, ticks, slice edges, points, a pie's circles. */
 export type PolarHandle =
   | { kind: 'polarCenter' }
   | { kind: 'polarTick'; which: 'radial' | 'angle'; id: string }
   | { kind: 'sliceEdge'; id: string }
-  | { kind: 'polarPoint'; id: string };
+  | { kind: 'polarPoint'; id: string }
+  /** A pie's outer circle or its hole's circle (radius drag). */
+  | { kind: 'pieCircle'; which: 'outer' | 'hole' };
 
 /** A draggable handle from hitTest, told apart by `kind`. */
 export type Handle = SharedHandle | RoiHandle | MapHandle | PlotHandle | PolarHandle;

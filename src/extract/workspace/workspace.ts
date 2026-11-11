@@ -230,8 +230,14 @@ export function createWorkspace(): Workspace {
   // ---------------------------------------------------------------- misc UI
 
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  // An empty message hides the toast (a step it asked for is done).
   function toast(msg: string, isError = false) {
     const el = $('toast');
+    if (!msg) {
+      clearTimeout(toastTimer);
+      el.hidden = true;
+      return;
+    }
     // Errors interrupt a screen reader (alert); other toasts wait for a pause (status).
     el.setAttribute('role', isError ? 'alert' : 'status');
     el.setAttribute('aria-live', isError ? 'assertive' : 'polite');

@@ -62,7 +62,7 @@ export function fileKind(file: File | Blob) {
   const type = file.type || '';
   if (type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
   if (type === 'application/zip' || type === 'application/x-zip-compressed' || name.endsWith('.zip')) return 'zip';
-  if (type.startsWith('image/') || /\.(png|jpe?g|gif|bmp|webp|tiff?)$/.test(name)) return 'image';
+  if (type.startsWith('image/') || /\.(png|jpe?g|gif|bmp|webp|svg|tiff?)$/.test(name)) return 'image';
   return 'unknown';
 }
 
@@ -106,8 +106,22 @@ export async function renderPdfPage(doc: PDFDocumentProxy, pageNumber: number, r
   return { canvas, scale };
 }
 
+// createImageBitmap rejects SVG blobs in Chrome ("could not be decoded"); an <img> draws them at their own size.
+async function svgBitmap(blob: Blob): Promise<ImageBitmap> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return await createImageBitmap(img);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function imageToCanvas(blob: Blob) {
-  const bitmap = await createImageBitmap(blob);
+  const svg = blob.type === 'image/svg+xml' || /\.svg$/i.test((blob as File).name || '');
+  const bitmap = await (svg ? svgBitmap(blob) : createImageBitmap(blob));
   const scale = clampScale(bitmap.width, bitmap.height, 1);
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
