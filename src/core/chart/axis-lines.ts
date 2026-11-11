@@ -34,7 +34,7 @@ const outward = (side: AxisSide) => (side === 'bottom' || side === 'right' ? 1 :
 // How far a pixel's gray is from the page's (0 for tinted pixels: data, not strokes), and whether that makes
 // it a stroke. Off-image pixels are page. Reads the buffer directly: the scans below touch every pixel of
 // bands along the axes.
-function strokes(img: PixelImage, bg: Rgb) {
+export function strokes(img: PixelImage, bg: Rgb) {
   const d = img.data;
   const bgm = mean(bg);
   const darkness = (x: number, y: number) => {
@@ -53,7 +53,7 @@ function strokes(img: PixelImage, bg: Rgb) {
 type Strokes = ReturnType<typeof strokes>;
 
 // Pixel access in an axis' frame: u along the axis, a across it.
-const framed = (horizontal: boolean, f: (x: number, y: number) => number) => (u: number, a: number) =>
+export const framed = (horizontal: boolean, f: (x: number, y: number) => number) => (u: number, a: number) =>
   horizontal ? f(u, a) : f(a, u);
 
 // Share of samples over u in [u0, u1] where line `a` is dark, and its mean darkness.

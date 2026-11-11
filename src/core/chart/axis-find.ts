@@ -1,0 +1,257 @@
+// Finding a chart's axes from a rough box around its plot area (an LLM agent's guess): the axis lines (long
+// dark straight strokes near the box's edges, including matplotlib's top and right frame spines), their tick
+// marks, and the text box of the label beside each major mark. Everything here is in chart coordinates (pixel
+// i covers [i, i + 1)), unlike axis-lines.ts, whose pixel middles are at i: axisTicks converts both ways.
+
+import type { AxisSide, Box, PixelImage, Point, Rgb } from '../../types/index.ts';
+import { background, clamp, INK, STRONG } from '../locate/helpers.ts';
+import { type AxisTickMark, findAxisTickMarks, framed, strokes } from './axis-lines.ts';
+import { agreeing, runEdge } from './snap-point.ts';
+
+/** An axis line in chart coordinates: `at` is its middle across, from..to its extent along, width across. */
+export interface FoundAxisLine {
+  side: AxisSide;
+  at: number;
+  from: number;
+  to: number;
+  width: number;
+}
+
+/** A major tick's label: the mark's position along the axis, where it meets the line, and the text's box. */
+export interface AxisTickLabel {
+  mark: number;
+  pos: Point;
+  box: Box | null;
+}
+
+const SIDES: AxisSide[] = ['bottom', 'left', 'top', 'right'];
+const isHorizontal = (side: AxisSide) => side === 'bottom' || side === 'top';
+// +1 when away from the plot area is toward larger page coordinates.
+const outwardSign = (side: AxisSide) => (side === 'bottom' || side === 'right' ? 1 : -1);
+
+// An axis line covers at least this share of the box's side (the box may be ~5% off; a broken axis leaves a
+// gap; the longest bar of a horizontal bar chart reached 69%).
+const MIN_COVER = 0.75;
+// Thickest axis line, px.
+const MAX_WIDTH = 8;
+
+/**
+ * The axis lines around a rough plot-area box: for each side, the line across the band within 12% of the box's
+ * size (at least 12 px) of that edge with the most line stroke along the box's side (extended by 10% at each
+ * end), if it covers at least 75% of it. Line stroke is dark and darker than the page a little way to either
+ * side, so the fill of gray bars standing on an axis is not part of it. A top or right line must also run
+ * along the same stretch as the bottom or left line when that exists (a bar's side or edge is shorter):
+ * that is how matplotlib's frame spines (with no tick marks) are told from bars. Sides without a line are
+ * left out.
+ */
+export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSide, FoundAxisLine>> {
+  const W = box.x1 - box.x0;
+  const H = box.y1 - box.y0;
+  const pad = 0.15 * Math.max(W, H) + 16;
+  const bx0 = clamp(Math.floor(box.x0 - pad), 0, img.width - 1);
+  const by0 = clamp(Math.floor(box.y0 - pad), 0, img.height - 1);
+  const bg = background(
+    img,
+    bx0,
+    by0,
+    clamp(Math.ceil(box.x1 + pad), bx0 + 1, img.width),
+    clamp(Math.ceil(box.y1 + pad), by0 + 1, img.height),
+  );
+  const S = strokes(img, bg);
+  const out: Partial<Record<AxisSide, FoundAxisLine>> = {};
+  for (const side of SIDES) {
+    const horizontal = isHorizontal(side);
+    const L = horizontal ? W : H;
+    const [e0, e1] = horizontal ? [box.x0, box.x1] : [box.y0, box.y1];
+    const limit = horizontal ? img.width - 1 : img.height - 1;
+    const u0 = clamp(Math.round(e0 - 0.1 * L), 0, limit);
+    const u1 = clamp(Math.round(e1 + 0.1 * L), 0, limit);
+    const edge = { bottom: box.y1, top: box.y0, left: box.x0, right: box.x1 }[side];
+    const band = Math.max(12, 0.12 * (horizontal ? H : W));
+    const darkness = framed(horizontal, S.darkness);
+    const lighter = (u: number, a: number, dir: number) => {
+      const d = darkness(u, a) - STRONG;
+      for (let k = 1; k <= MAX_WIDTH + 1; k++) if (darkness(u, a + dir * k) <= d) return true;
+      return false;
+    };
+    const stroke = (u: number, a: number) =>
+      S.dark(...((horizontal ? [u, a] : [a, u]) as [number, number])) && lighter(u, a, -1) && lighter(u, a, 1);
+    const cover = (a: number) => {
+      let n = 0;
+      for (let u = u0; u <= u1; u++) n += stroke(u, a) ? 1 : 0;
+      return n;
+    };
+    let best = -1;
+    let bestCover = 0;
+    for (let a = Math.round(edge - band); a <= Math.round(edge + band); a++) {
+      const c = cover(a);
+      // (ties: the line nearest the box's edge)
+      if (c > bestCover + 0.5 || (Math.abs(c - bestCover) <= 0.5 && Math.abs(a - edge) < Math.abs(best - edge)))
+        [best, bestCover] = [a, c];
+    }
+    if (best < 0 || bestCover < MIN_COVER * L) continue;
+    let lo = best;
+    let hi = best;
+    while (hi - lo < MAX_WIDTH && cover(lo - 1) >= 0.5 * bestCover) lo--;
+    while (hi - lo < MAX_WIDTH && cover(hi + 1) >= 0.5 * bestCover) hi++;
+    // Along the line: the runs of stroke on its middle line (gaps of 2 px bridged) longer than 8% of the side;
+    // shorter runs are text touching the line's ends (a tick label beside the corner).
+    const mid = Math.round((lo + hi) / 2);
+    const runs: [number, number][] = [];
+    for (let u = u0; u <= u1; u++) {
+      if (!stroke(u, mid)) continue;
+      let v = u;
+      while (v + 1 <= u1 && (stroke(v + 1, mid) || stroke(v + 2, mid) || stroke(v + 3, mid))) v++;
+      if (v - u + 1 >= 0.08 * L) runs.push([u, v]);
+      u = v;
+    }
+    if (!runs.length) continue;
+    const [r0, r1] = [runs[0][0], runs[runs.length - 1][1]];
+    const opposite = { top: out.bottom, right: out.left, bottom: undefined, left: undefined }[side];
+    const tol = Math.max(6, 0.03 * L);
+    if (opposite && (Math.abs(opposite.from - r0) > tol || Math.abs(opposite.to - (r1 + 1)) > tol)) continue;
+    // Across: the stroke's middle on each line along it (runEdge: exact for anti-aliased lines, and blind to
+    // a bar's fill on one side), as the value most lines agree on (tick marks touch only a few).
+    const px = (u: number, a: number): Rgb => {
+      const [x, y] = horizontal ? [u, a] : [a, u];
+      const i = (clamp(y, 0, img.height - 1) * img.width + clamp(x, 0, img.width - 1)) * 4;
+      return [img.data[i], img.data[i + 1], img.data[i + 2]];
+    };
+    const mids: number[] = [];
+    for (let u = r0; u <= r1; u += Math.max(1, Math.floor((r1 - r0) / 300))) {
+      const run: Rgb[] = [];
+      for (let a = lo - 3; a <= hi + 3; a++) run.push(px(u, a));
+      const s = runEdge(run);
+      if (s !== null) mids.push(lo - 3 + s);
+    }
+    const at = agreeing(mids)?.value ?? (lo + hi + 1) / 2;
+    out[side] = { side, at, from: r0, to: r1 + 1, width: hi - lo + 1 };
+  }
+  return out;
+}
+
+/**
+ * The box between the axis lines' middles (the plot area), from whichever lines were found; null without a
+ * horizontal and a vertical one. A side without a line ends where the other lines end, less half their width
+ * (axis lines run on by half their width to meet in a square corner).
+ */
+export function plotAreaOf(lines: Partial<Record<AxisSide, FoundAxisLine>>): Box | null {
+  const h = lines.bottom ?? lines.top;
+  const v = lines.left ?? lines.right;
+  if (!h || !v) return null;
+  return {
+    x0: lines.left?.at ?? h.from + h.width / 2,
+    x1: lines.right?.at ?? h.to - h.width / 2,
+    y0: lines.top?.at ?? v.from + v.width / 2,
+    y1: lines.bottom?.at ?? v.to - v.width / 2,
+  };
+}
+
+// The line in axis-lines' pixel-index frame (middles at i).
+const indexLine = (line: FoundAxisLine) => ({ side: line.side, at: line.at - 0.5, from: line.from, to: line.to - 1 });
+
+/** Tick marks on a found axis line (findAxisTickMarks), with positions along it in chart coordinates. */
+export function axisTicks(img: PixelImage, line: FoundAxisLine): { marks: AxisTickMark[]; outward: boolean } {
+  const { marks, outward } = findAxisTickMarks(img, indexLine(line));
+  return { marks: marks.map((m) => ({ ...m, pos: m.pos + 0.5 })), outward };
+}
+
+/**
+ * The label beside each major tick mark (marks in chart coordinates, as axisTicks gives them): the nearest
+ * group of ink just outside the mark (below a bottom axis, left of a left one, ...), within half the marks'
+ * spacing along the axis. Glyphs within 7 px along x and 3 px along y join one label (a space,
+ * a superscript, a minus sign). box is null when nothing is there.
+ */
+export function findAxisTickLabels(img: PixelImage, line: FoundAxisLine, marks: AxisTickMark[]): AxisTickLabel[] {
+  const horizontal = isHorizontal(line.side);
+  const out = outwardSign(line.side);
+  const majors = marks.filter((m) => m.major).map((m) => m.pos);
+  if (!majors.length) return [];
+  const gaps = majors
+    .slice(1)
+    .map((p, i) => p - majors[i])
+    .sort((a, b) => a - b);
+  const spacing = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 80;
+  const half = Math.max(8, spacing / 2);
+  const x0 = clamp(Math.floor(horizontal ? line.from - spacing : line.at - 120), 0, img.width - 1);
+  const y0 = clamp(Math.floor(horizontal ? line.at - 120 : line.from - spacing), 0, img.height - 1);
+  const bg = background(
+    img,
+    x0,
+    y0,
+    clamp(Math.ceil(horizontal ? line.to + spacing : line.at + 120), x0 + 1, img.width),
+    clamp(Math.ceil(horizontal ? line.at + 120 : line.to + spacing), y0 + 1, img.height),
+  );
+  const S = strokes(img, bg);
+  const ink = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= img.width || y >= img.height) return false;
+    const i = (y * img.width + x) * 4;
+    const d = img.data;
+    return Math.max(Math.abs(d[i] - bg[0]), Math.abs(d[i + 1] - bg[1]), Math.abs(d[i + 2] - bg[2])) > INK;
+  };
+  // Pixel (u along, a across) in page pixels.
+  const toXY = (u: number, a: number): [number, number] => (horizontal ? [u, a] : [a, u]);
+  // First pixel past the line's outer edge.
+  const outer = out > 0 ? Math.ceil(line.at + line.width / 2) : Math.floor(line.at - line.width / 2) - 1;
+  const depth = horizontal ? 70 : 140;
+  return majors.map((pos) => {
+    const at: Point = horizontal ? { x: pos, y: line.at } : { x: line.at, y: pos };
+    // Past the tick mark itself (it may point inward: then nothing to skip).
+    const um = Math.floor(pos);
+    let a = outer;
+    for (let k = 0; k < 20; k++) {
+      const hit = [-1, 0, 1].some((du) => S.dark(...toXY(um + du, a)));
+      if (!hit) break;
+      a += out;
+    }
+    const aStart = a + out;
+    // Ink in the window as a list of pixels, grouped by closeness.
+    const uLo = Math.floor(pos - half);
+    const uHi = Math.ceil(pos + half);
+    const px: [number, number][] = [];
+    for (let k = 0; k < depth; k++)
+      for (let u = uLo; u <= uHi; u++) {
+        const [x, y] = toXY(u, aStart + out * k);
+        if (ink(x, y)) px.push([x, y]);
+      }
+    if (!px.length) return { mark: pos, pos: at, box: null };
+    const key = (x: number, y: number) => y * img.width + x;
+    const index = new Map<number, number>();
+    px.forEach(([x, y], i) => index.set(key(x, y), i));
+    const group = new Int32Array(px.length).fill(-1);
+    const boxes: Box[] = [];
+    for (let i = 0; i < px.length; i++) {
+      if (group[i] >= 0) continue;
+      const g = boxes.length;
+      const b = { x0: px[i][0], y0: px[i][1], x1: px[i][0], y1: px[i][1] };
+      group[i] = g;
+      const stack = [i];
+      while (stack.length) {
+        const [x, y] = px[stack.pop() as number];
+        b.x0 = Math.min(b.x0, x);
+        b.x1 = Math.max(b.x1, x);
+        b.y0 = Math.min(b.y0, y);
+        b.y1 = Math.max(b.y1, y);
+        for (let dy = -3; dy <= 3; dy++)
+          for (let dx = -7; dx <= 7; dx++) {
+            const j = index.get(key(x + dx, y + dy));
+            if (j !== undefined && group[j] < 0) {
+              group[j] = g;
+              stack.push(j);
+            }
+          }
+      }
+      boxes.push(b);
+    }
+    // The group nearest the mark: along, its distance from the mark (0 over it); across, from the line.
+    const score = (b: Box) => {
+      const [bu0, bu1, ba0, ba1] = horizontal ? [b.x0, b.x1 + 1, b.y0, b.y1 + 1] : [b.y0, b.y1 + 1, b.x0, b.x1 + 1];
+      const along = pos < bu0 ? bu0 - pos : pos > bu1 ? pos - bu1 : 0;
+      const across = out > 0 ? ba0 - aStart : aStart + 1 - ba1;
+      return along * 2 + Math.max(0, across);
+    };
+    const best = boxes.reduce((p, b) => (score(b) < score(p) ? b : p));
+    if (score(best) > half * 2 + depth) return { mark: pos, pos: at, box: null };
+    return { mark: pos, pos: at, box: { x0: best.x0, y0: best.y0, x1: best.x1 + 1, y1: best.y1 + 1 } };
+  });
+}
