@@ -25,10 +25,10 @@
     <input id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.bmp,.webp,.zip,image/*,application/pdf,application/zip" hidden>
     <span id="source-label" class="source-label muted">No file loaded</span>
     <span class="spacer"></span>
-    <button id="btn-undo" type="button" data-no-cap class="btn subtle" data-icon="undo" title="Undo (Ctrl+Z, ⌘Z on a Mac)" data-hotkey="undo" data-title="Undo" disabled>Undo</button>
-    <button id="btn-redo" type="button" data-no-cap class="btn subtle" data-icon="redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y, ⇧⌘Z on a Mac)" data-hotkey="redo" data-title="Redo" disabled>Redo</button>
-    <button id="btn-export-zip" type="button" class="btn" data-icon="download" title="Save the file, every panel and the results in one zip, to reopen later" disabled>Export project (.zip)</button>
-    <button id="btn-settings" type="button" class="btn subtle" data-icon="settings" title="Settings: agent, matching, hotkeys and colors" aria-haspopup="dialog">Settings</button>
+    <button id="btn-undo" type="button" data-no-cap class="btn icon-only subtle" data-icon="undo" title="Undo (Ctrl+Z, ⌘Z on a Mac)" data-hotkey="undo" data-title="Undo" disabled aria-label="Undo"></button>
+    <button id="btn-redo" type="button" data-no-cap class="btn icon-only subtle" data-icon="redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y, ⇧⌘Z on a Mac)" data-hotkey="redo" data-title="Redo" disabled aria-label="Redo"></button>
+    <button id="btn-export-zip" type="button" class="btn icon-only" data-icon="download" title="Export project (.zip): save the file, every panel and the results in one zip, to reopen later" disabled aria-label="Export project (.zip)"></button>
+    <button id="btn-settings" type="button" class="btn icon-only subtle" data-icon="settings" title="Settings: agent, matching, hotkeys and colors" aria-haspopup="dialog" aria-label="Settings"></button>
   </header>
 
   <main class="layout">
