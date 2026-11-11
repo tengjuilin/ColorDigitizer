@@ -18,7 +18,7 @@
     "check": "npm run lint && npm run typecheck && npm test",
     "proxy": "node scripts/openrouter-proxy.mjs",
     "docs": "tsx scripts/agent-docs.ts",
-    "fixtures": "node scripts/make-calibration.mjs",
+    "fixtures": "node scripts/make-calibration.mjs && node scripts/make-charts.mjs",
     "perf": "node scripts/perf/run.mjs"
   },
   "dependencies": {
