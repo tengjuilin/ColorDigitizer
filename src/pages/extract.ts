@@ -88,6 +88,8 @@ try {
 
   // Typed API for software agents (agent/api.ts).
   window.figextract = createAgentApi(ws);
+  // Dev builds: the workspace for harnesses that drive the agent runner with a scripted client.
+  if (import.meta.env.DEV) (globalThis as { FigExtractDev?: object }).FigExtractDev = { ws };
   // The Panels card and the Agent card show review verdicts through ws.
   ws.reviewStatus = window.figextract.reviewStatus;
   // LLM agent for heatmaps (agent/ui/agent-card.ts, agent/runner.ts).

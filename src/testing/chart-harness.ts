@@ -312,15 +312,18 @@ async function runPlot(
   const vertical = chart.orientation !== 'horizontal';
   const valueAxis = vertical ? chart.axes.y : chart.axes.x;
   const prefix = vertical ? 'y' : 'x';
+  // The LLM reads the label beside each numbered box: the truth tick nearest it along the axis, within a third
+  // of the tick spacing (a numbered box is a label or a tick mark).
+  const along = (p: { x: number; y: number }) => (vertical ? p.y : p.x);
+  const spacing = Math.min(
+    ...valueAxis.ticks.slice(1).map((k, i) => Math.abs(along(k.pos) - along(valueAxis.ticks[i].pos))),
+  );
   const read = numbered
     .filter((m) => m.label.startsWith(prefix))
     .map((m) => {
-      const cx = (m.box.x0 + m.box.x1) / 2;
-      const cy = (m.box.y0 + m.box.y1) / 2;
-      const t = valueAxis.ticks.find(
-        (k) => cx >= k.box.x0 - 2 && cx <= k.box.x1 + 2 && cy >= k.box.y0 - 2 && cy <= k.box.y1 + 2,
-      );
-      return t ? { label: m.label, value: t.value } : null;
+      const c = along({ x: (m.box.x0 + m.box.x1) / 2, y: (m.box.y0 + m.box.y1) / 2 });
+      const t = valueAxis.ticks.reduce((b, k) => (Math.abs(along(k.pos) - c) < Math.abs(along(b.pos) - c) ? k : b));
+      return Math.abs(along(t.pos) - c) < spacing / 3 ? { label: m.label, value: t.value } : null;
     })
     .filter((t): t is { label: string; value: number } => !!t);
   await call('set_axis_ticks', {

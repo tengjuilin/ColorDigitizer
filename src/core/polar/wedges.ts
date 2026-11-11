@@ -283,14 +283,29 @@ export function detectWedges(
   const sameLab = (a: Run, b: Run) => deltaE2000(rgbToLab(a.rgb), rgbToLab(b.rgb)) < STEP_DE;
   for (let k = 0; slices.length > 2 && k < slices.length; ) {
     const a = slices[k];
-    const b = slices[(k + 1) % slices.length];
-    const c = slices[(k + 2) % slices.length];
-    const short = b.n * arc < Math.max(maxSep, 0.25 * thick);
-    const textLike =
-      segmentDistance(b.rgb, a.rgb, bg) <= SEP_DIST || segmentDistance(b.rgb, a.rgb, [0, 0, 0]) <= SEP_DIST;
-    // b may be close to a's color when the step split above cut it off a (donut-10's three-line white label).
-    if (short && textLike && sameLab(a, c) && (!sameLab(a, b) || hard.get(a) === b || hard.get(b) === c)) {
-      slices.splice((k + 1) % slices.length, 1);
+    // Up to three short text-like pieces between a and a run of its color: a dark label on a pale slice can
+    // read as two blends (pie-5's black "28%" on yellow gave #d4a000 and #d9bb00).
+    let m = 0;
+    for (let q = 1; q <= Math.min(3, slices.length - 2); q++) {
+      const b = slices[(k + q) % slices.length];
+      const c = slices[(k + q + 1) % slices.length];
+      const short = b.n * arc < Math.max(maxSep, 0.25 * thick);
+      const textLike =
+        segmentDistance(b.rgb, a.rgb, bg) <= SEP_DIST || segmentDistance(b.rgb, a.rgb, [0, 0, 0]) <= SEP_DIST;
+      if (!short || !textLike) break;
+      // b may be close to a's color when the step split above cut it off a (donut-10's three-line white label).
+      const apart = q > 1 || !sameLab(a, b) || hard.get(a) === b || hard.get(b) === c;
+      if (sameLab(a, c) && c !== a && apart) {
+        m = q;
+        break;
+      }
+    }
+    if (m) {
+      for (let q = 0; q < m; q++) {
+        const i = (k + 1) % slices.length;
+        slices.splice(i, 1);
+        if (i < k) k--;
+      }
       glued.add(a);
       continue;
     }
@@ -309,6 +324,22 @@ export function detectWedges(
       ),
     );
   };
+  // A step split stands only where the ring's inner and outer edges show it too: a label printed across the
+  // middle circles shifts their median color on one side (donut-6's white "10%" split its orange slice).
+  const edgeStep = (a: Run, b: Run) =>
+    edgeRadii.every((R) => {
+      const side = (from: number, to: number) => {
+        const s = [0, 0, 0];
+        for (let j = from; j <= to; j++) {
+          const t = ((s0 + j) * TAU) / N;
+          const c = sampleRgb(img, center.x + R * Math.cos(t), center.y + R * Math.sin(t));
+          for (let ch = 0; ch < 3; ch++) s[ch] += c[ch] / (to - from + 1);
+        }
+        return rgbToLab(s as Rgb);
+      };
+      const w = Math.min(STEP_W, a.n, b.n);
+      return deltaE2000(side(a.end - w + 1, a.end), side(b.start, b.start + w - 1)) >= 0.6 * STEP_DE;
+    });
   // Same color with nothing across the ring between: one slice split by a blip (noise, a stray mark, a label).
   for (let k = 0; slices.length > 1 && k < slices.length; ) {
     const a = slices[k];
@@ -317,7 +348,7 @@ export function detectWedges(
     // between (pie-8's Email and Webchat) are two slices, unless glued around a label above.
     const close = deltaE2000(rgbToLab(a.rgb), rgbToLab(b.rgb)) < STEP_DE;
     const blip = close && (gapOf(a, b).far <= SEP_DIST || !crosses(a, b));
-    if (hard.get(a) !== b && sameLab(a, b) && (glued.has(a) || blip)) {
+    if ((hard.get(a) !== b || !edgeStep(a, b)) && sameLab(a, b) && (glued.has(a) || blip)) {
       if (k + 1 === slices.length) {
         // The last run and the first are one slice across s0: it starts before index 0 (gapOf and `at` unwrap it).
         slices = [{ start: a.start - N, end: b.end, lab: b.lab, rgb: b.rgb, n: a.n + b.n }, ...slices.slice(1, -1)];

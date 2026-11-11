@@ -269,3 +269,33 @@ test('detectWedges: one color all round is a single slice; slicePercents', () =>
   assert.deepEqual(slicePercents(w), [100]);
   assert.deepEqual(slicePercents([{ a0: 6, a1: 6 + Math.PI / 2 }]), [25]);
 });
+
+test('detectWedges: a dark label read as two blends does not split its pale slice', () => {
+  // As pie-5's black "28%" on yellow: two short pieces, each a blend of the slice with black, between its halves.
+  const img = makeImage(400, 400);
+  const c = { x: 200.5, y: 200.5 };
+  const shares = [0.3, 0.3, 0.4];
+  const colors: Rgb[] = [
+    [255, 192, 0],
+    [91, 155, 212],
+    [236, 124, 49],
+  ];
+  const bounds = paintRing(img, c, 0, 150, shares, { colors });
+  // The middle of the first slice (from 12 o'clock clockwise, 54°), at 50–110 px from the center.
+  const t = -Math.PI / 2 + 0.15 * TAU;
+  const at = (rho: number, d: number) => ({
+    x: c.x + rho * Math.cos(t) - d * Math.sin(t),
+    y: c.y + rho * Math.sin(t) + d * Math.cos(t),
+  });
+  for (let rho = 50; rho < 110; rho += 0.5)
+    for (let d = -6; d < 6; d += 0.5) {
+      const p = at(rho, d);
+      const shade: Rgb = d < 0 ? [212, 160, 0] : [217, 187, 0];
+      fillRect(
+        img,
+        { x0: Math.floor(p.x), y0: Math.floor(p.y), x1: Math.floor(p.x) + 1, y1: Math.floor(p.y) + 1 },
+        shade,
+      );
+    }
+  assert.ok(check(detectWedges(img, c, { r0: 0, r1: 150 }), bounds, shares) < 0.5);
+});

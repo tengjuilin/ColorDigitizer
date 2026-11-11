@@ -11,9 +11,11 @@ import { axisTicks, findAxisLines, findAxisTickLabels } from '../core/chart/axis
 import { boxPlotPoints } from '../core/chart/box-plot.ts';
 import { findGridlines, labelRows, virtualAxis } from '../core/chart/grid-ticks.ts';
 import { snapChartPoint } from '../core/chart/snap-point.ts';
+import { pieApex } from '../core/polar/apex.ts';
 import { sampleRgb } from '../core/polar/circle.ts';
 import { setSeriesColor } from '../extract/plot/plot-edit.ts';
 import { axisDir, axisValue } from '../extract/plot/plot-model.ts';
+import { fitPieCircle } from '../extract/polar/polar-edit.ts';
 import type {
   ActionArgs,
   AxisSide,
@@ -39,7 +41,7 @@ import {
   POLAR_DECISION_TOOLS,
   validateChartDecisionTool,
 } from './decide/chart.ts';
-import { boxToPage, growBox, union } from './decide/geometry.ts';
+import { area, boxToPage, growBox, union } from './decide/geometry.ts';
 import { boxText, clipBox, VIEW } from './decide/views.ts';
 import type { DecisionDeps } from './profiles.ts';
 import { round } from './round.ts';
@@ -533,19 +535,91 @@ export function createChartDecisionTools(
   }
   // ------------------------------------------------------------ polar
 
+  // The pie's circle from Jev's boxes. The crop box may take in labels outside the pie or hold only part of it
+  // (pie-2: the left two thirds), so it bounds the search only loosely: a circle must overlap the boxes for most
+  // of the smaller of the two. Fits from a seed alone (refineCircle, ~30 ms) need the seed within a quarter
+  // radius of the center: first the boxes' middles, then a 5 × 5 grid over the boxes grown by a quarter, one
+  // row at a time with a yield. Edge fits (~0.7 s when they fail on a 1600 px page) come last.
+  async function pieCircle(box: Box, rough: Box): Promise<{ center: Point; r: number; rIn: number; how: string }> {
+    const c = centerOf(box);
+    const w = box.x1 - box.x0;
+    const h = box.y1 - box.y0;
+    const both = union([box, rough]);
+    const overlap = (f: { center: Point; r: number }) => {
+      const cb = { x0: f.center.x - f.r, y0: f.center.y - f.r, x1: f.center.x + f.r, y1: f.center.y + f.r };
+      const ix = Math.max(0, Math.min(cb.x1, box.x1) - Math.max(cb.x0, box.x0));
+      const iy = Math.max(0, Math.min(cb.y1, box.y1) - Math.max(cb.y0, box.y0));
+      return (ix * iy) / Math.min(area(cb), area(box));
+    };
+    type Fit = NonNullable<ReturnType<typeof fitPieCircle>>;
+    const ok = (f: ReturnType<typeof fitPieCircle>): f is Fit =>
+      !!f &&
+      f.how !== 'clicks' &&
+      f.r >= 0.2 * Math.min(w, h) &&
+      f.r <= 0.75 * Math.max(both.x1 - both.x0, both.y1 - both.y0) &&
+      overlap(f) >= 0.6;
+    // The circle most fits agree on, the larger on a tie.
+    const pick = (fits: Fit[]) => {
+      const same = (a: Fit, b: Fit) =>
+        Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) <= 3 && Math.abs(a.r - b.r) <= 3;
+      return fits.reduce((b, f) => {
+        const nf = fits.filter((g) => same(f, g)).length;
+        const nb = fits.filter((g) => same(b, g)).length;
+        return nf > nb || (nf === nb && f.r > b.r) ? f : b;
+      });
+    };
+    const middles = [centerOf(box), centerOf(rough)].map((m) => fitPieCircle(img(), m)).filter(ok);
+    if (middles.length) return pick(middles);
+    const g = grow(both, 0.25, 0);
+    const grid: Fit[] = [];
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r, 0));
+      for (let j = 0; j < 5; j++) {
+        const f = fitPieCircle(img(), {
+          x: g.x0 + ((j + 0.5) / 5) * (g.x1 - g.x0),
+          y: g.y0 + ((i + 0.5) / 5) * (g.y1 - g.y0),
+        });
+        if (ok(f)) grid.push(f);
+      }
+    }
+    if (grid.length) return pick(grid);
+    for (const b of [box, rough]) {
+      const m = centerOf(b);
+      for (const edge of [
+        { x: b.x1, y: m.y },
+        { x: b.x0, y: m.y },
+        { x: m.x, y: b.y0 },
+        { x: m.x, y: b.y1 },
+      ]) {
+        await new Promise((r) => setTimeout(r, 0));
+        const f = fitPieCircle(img(), m, { edge });
+        if (ok(f)) return f;
+      }
+    }
+    return { center: c, r: Math.min(w, h) / 2, rIn: 0, how: 'clicks' };
+  }
+
   async function locatePie(args: { name: string; description: string; panelId?: string; box?: Box }) {
     const notes: string[] = [];
-    const { tight } = await locate('locate_pie', args.description, args.box, notes);
+    const { tight, rough } = await locate('locate_pie', args.description, args.box, notes);
     const panel = await targetPanel(args.name, args.panelId);
     await act('set_polar_kind', { panelId: panel.id, kind: 'pie' });
-    const c = centerOf(tight);
-    const edge = { x: tight.x1, y: c.y };
-    const placed = (await act('set_polar_center', { panelId: panel.id, at: c, edge })) as {
-      how: string;
-      radius: number;
-      hole: number;
-    };
-    if (placed.how === 'clicks') notes.push('No clean circle through the box edge: check the circle on the image.');
+    const placed = await pieCircle(tight, rough);
+    // Shares are angles about the center: where the slice boundaries meet pins it better than the rim (an
+    // exploded pie's boundaries do not meet, and the rim's center stays). Not on a donut: its boundaries are
+    // short, and their lines carried to the center missed it by more than the two rim circles do (real donuts
+    // 7–9: 0.02–0.05 points worse).
+    if (placed.how !== 'clicks' && placed.rIn < 0.25 * placed.r) {
+      const apex = pieApex(img(), placed.center, placed.r, placed.rIn);
+      if (apex) [placed.center, placed.how] = [apex.center, `${placed.how}, center from ${apex.lines} boundaries`];
+    }
+    await act('set_polar_circle', {
+      panelId: panel.id,
+      center: placed.center,
+      radius: placed.r,
+      ...(placed.rIn > 0 ? { hole: placed.rIn } : {}),
+    });
+    if (placed.how === 'clicks') notes.push('No clean circle in the box: check the circle on the image.');
     await new Promise((r) => setTimeout(r, 0));
     let listing = '';
     try {
@@ -562,7 +636,7 @@ export function createChartDecisionTools(
     return {
       ok: true,
       result: [
-        `Panel ${panel.id} "${panel.name}": circle radius ${placed.radius} px, hole ${placed.hole} px (${placed.how}).`,
+        `Panel ${panel.id} "${panel.name}": circle radius ${round(placed.r, 2)} px, hole ${round(placed.rIn, 2)} px (${placed.how}).`,
         listing ? `Slices from 12 o'clock clockwise: ${listing}.` : '',
         ...notes,
       ]
