@@ -6,11 +6,13 @@
 //
 //   createChartDecisionTools(tool, ws, api, deps) → {handles(name), call(name, args), prefetch(calls)}
 
+import { deltaE76, rgbToLab } from 'colormeris';
 import { axisMisfit, axisPosFn } from '../core/axis.ts';
 import { axisTicks, findAxisFrames, findAxisLines, findAxisTickLabels, plotAreaOf } from '../core/chart/axis-find.ts';
 import { barColors, findBars, segmentBoxes } from '../core/chart/bar-find.ts';
 import { boxPlotPoints } from '../core/chart/box-plot.ts';
 import { findGridlines, labelRows, virtualAxis } from '../core/chart/grid-ticks.ts';
+import { findSwatches } from '../core/chart/legend-find.ts';
 import { snapChartPoint } from '../core/chart/snap-point.ts';
 import { pieApex } from '../core/polar/apex.ts';
 import { sampleRgb } from '../core/polar/circle.ts';
@@ -78,6 +80,8 @@ export function createChartDecisionTools(
 ): DecisionTools {
   const { app } = ws;
   const finds = new Map<string, ChartFind>();
+  // How many legend groups with a swatch each panel has had: the next one's place in the legend.
+  const legendOrder = new Map<string, number>();
   const specs = tool === 'plot' ? PLOT_DECISION_TOOLS : POLAR_DECISION_TOOLS;
 
   const page = () => app.pages.get(ws.currentPage())!;
@@ -323,6 +327,7 @@ export function createChartDecisionTools(
     }
     const find: ChartFind = { chart: union([rough, tight]), area: tight, ticks };
     finds.set(panel.id, find);
+    legendOrder.delete(panel.id);
     const head = `Panel ${panel.id} "${panel.name}" (${args.kind}): plot area ${boxText(tight)}.`;
     const axes = found.length
       ? `Ticks from: ${found.join(', ')}. Read the printed value at each numbered tick you need and call set_axis_ticks (labels like "y1").`
@@ -380,7 +385,41 @@ export function createChartDecisionTools(
       const cw = find.chart.x1 - find.chart.x0;
       const ch = find.chart.y1 - find.chart.y0;
       const small = (q: Box) => Math.max(q.x1 - q.x0, q.y1 - q.y0) <= 0.08 * Math.max(cw, ch) + 4;
-      if (b && Math.min(b.x1 - b.x0, b.y1 - b.y0) >= 2 && small(b) && !(Number.isFinite(present) && present! < 0.3)) {
+      // The swatches on the pixels: small solid patches of the bars' colors away from the bars. The one Jev's
+      // box lands on, else (Jev's box on a bar or the page, real bar-4) the next one in legend order.
+      const on = panel.plot.kind === 'bar' ? barsOn(panel, find) : null;
+      const colors = on ? barColors(on.bars) : [];
+      const swatches =
+        on && colors.length >= 2
+          ? findSwatches(
+              img(),
+              clip(grow(find.chart, 0.3, 20)),
+              colors,
+              on.bars.flatMap((bar) =>
+                bar.segments.map((g) => segmentBoxes([{ ...bar, segments: [g] }], g.rgb, on.dir)[0]).filter(Boolean),
+              ),
+              Math.round(0.08 * Math.max(cw, ch) + 4),
+            )
+          : [];
+      const order = legendOrder.get(panel.id) ?? 0;
+      legendOrder.set(panel.id, order + 1);
+      const hit =
+        b &&
+        swatches.find((w) => {
+          const c = centerOf(b);
+          const r = Math.max(4, w.box.x1 - w.box.x0, w.box.y1 - w.box.y0);
+          return c.x >= w.box.x0 - r && c.x <= w.box.x1 + r && c.y >= w.box.y0 - r && c.y <= w.box.y1 + r;
+        });
+      const pick = hit || (swatches.length === colors.length ? swatches[order] : undefined);
+      if (pick && !(Number.isFinite(present) && present! < 0.3)) {
+        color = [...pick.rgb];
+        note = ` Swatch at ${boxText(pick.box)}, color rgb(${color.join(', ')}).`;
+      } else if (
+        b &&
+        Math.min(b.x1 - b.x0, b.y1 - b.y0) >= 2 &&
+        small(b) &&
+        !(Number.isFinite(present) && present! < 0.3)
+      ) {
         const r = Math.max(1, Math.min(6, Math.round(Math.min(b.x1 - b.x0, b.y1 - b.y0) / 3)));
         color = swatchColor(img(), centerOf(b), r);
         note = ` Swatch at ${boxText(b)}, color rgb(${color.join(', ')}).`;
@@ -559,7 +598,7 @@ export function createChartDecisionTools(
   // else on the end with the smaller value. The series' color is the legend's when some bar has it, else the
   // first color (across); either one no other series has (real bar-21: a hatched swatch reads as the blue below). Null unless exactly
   // `count` segments have it.
-  function pixelBars(panel: Panel, find: ChartFind, series: Panel['plot']['series'][number], count: number) {
+  function barsOn(panel: Panel, find: ChartFind) {
     const axis = panel.plot.value;
     const dir = axisDir(axis);
     const area = find.area;
@@ -581,16 +620,35 @@ export function createChartDecisionTools(
       [base, signs] = V(mid(v0)) < V(mid(v1)) ? [v0, [1]] : [v1, [-1]];
     }
     // Room past the plot area's far end: a bar to the top of a clipped axis still ends at the page.
-    const bars = findBars(img(), area, dir, base, signs, 0.1 * (v1 - v0));
+    return { bars: findBars(img(), area, dir, base, signs, 0.1 * (v1 - v0)), dir };
+  }
+
+  function pixelBars(panel: Panel, find: ChartFind, series: Panel['plot']['series'][number], count: number) {
+    const on = barsOn(panel, find);
+    if (!on) return null;
+    const { bars, dir } = on;
     const colors = barColors(bars);
     if (!colors.length) return null;
     const near = (a: Rgb, b: number[]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) <= 45;
     const others = panel.plot.series.filter((s) => s.id !== series.id && s.rgb).map((s) => s.rgb!);
     const rgb =
       (series.rgb && colors.find((c) => near(c, series.rgb!) && !others.some((o) => near(c, o)))) ||
+      // (a color some bar stands on first: a bar's outline shade is a top segment, real bar-2)
+      colors.find((c) => !others.some((o) => near(c, o)) && bars.some((b) => near(b.segments[0].rgb, c))) ||
       colors.find((c) => !others.some((o) => near(c, o)));
     if (!rgb) return null;
-    const boxes = segmentBoxes(bars, rgb, dir);
+    // Grouped bars: the bars whose base segment has the color, when as many as asked (real bar-2: a light gray
+    // outline on a green bar's top reads as close to the light blue group).
+    const base = bars.filter((b) => deltaE76(rgbToLab(b.segments[0].rgb), rgbToLab(rgb)) < 18);
+    const all = segmentBoxes(bars, rgb, dir);
+    const boxes =
+      all.length !== count && base.length === count
+        ? segmentBoxes(
+            base.map((b) => ({ ...b, segments: b.segments.slice(0, 1) })),
+            rgb,
+            dir,
+          )
+        : all;
     // One group whose bars each have their own color (real bar-5): every bar's end segment.
     if (boxes.length !== count && panel.plot.series.length === 1 && bars.length === count) {
       const ends = bars.map(

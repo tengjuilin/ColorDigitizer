@@ -324,7 +324,12 @@ export function findAxisFrames(img: PixelImage, box: Box, minLen?: { w: number; 
   const y0 = clamp(Math.floor(box.y0), 0, img.height - 1);
   const x1 = clamp(Math.ceil(box.x1), x0 + 1, img.width);
   const y1 = clamp(Math.ceil(box.y1), y0 + 1, img.height);
-  const S = strokes(img, background(img, x0, y0, x1, y1));
+  const bg = background(img, x0, y0, x1, y1);
+  const S = strokes(img, bg);
+  const offPage = (x: number, y: number) => {
+    const i = (y * img.width + x) * 4;
+    return Math.abs(img.data[i] - bg[0]) + Math.abs(img.data[i + 1] - bg[1]) + Math.abs(img.data[i + 2] - bg[2]) > 30;
+  };
   const maxW = Math.max(MAX_WIDTH, Math.ceil(Math.max(img.width, img.height) / 250));
   // A line pixel: dark, with a pixel lighter by STRONG within the line width on both sides across.
   // 2 with page on both sides, 1 on one side only (where a tick mark leaves the line).
@@ -350,17 +355,33 @@ export function findAxisFrames(img: PixelImage, box: Box, minLen?: { w: number; 
       let gap = 0;
       for (let u = u0; u <= u1; u++) {
         const on = u < u1 ? (vertical ? thin(a, u, 1, 0) : thin(u, a, 0, 1)) : 0;
-        // A run starts on a line pixel with page on both sides and goes on through tick marks.
+        // A run starts on a line pixel with page on both sides and goes on through tick marks, and across a
+        // dark line crossing it as wide as an axis line (real bar-2: the bars' outlines run on below the axis).
         if (on === 2 || (on === 1 && start >= 0)) {
           if (start < 0) start = u;
           gap = 0;
-        } else if (start >= 0 && (++gap > 2 || u === u1)) {
+        } else if (
+          start >= 0 &&
+          (++gap > (u < u1 && (vertical ? S.dark(a, u) : S.dark(u, a)) ? maxW : 2) || u === u1)
+        ) {
           const end = u - gap + 1;
-          if (end - start >= min) runs.push({ at: a + 0.5, from: start, to: end });
+          if (end - start >= 3) runs.push({ at: a + 0.5, from: start, to: end });
           start = -1;
           gap = 0;
         }
       }
+      // Pieces of one line with something drawn over it between them are one line (real bar-2: bars standing
+      // on the x axis, their outlines blended into it).
+      for (let i = runs.length - 1; i > 0; i--) {
+        const [l, r] = [runs[i - 1], runs[i]];
+        let covered = true;
+        for (let u = l.to; u < r.from && covered; u++) covered = vertical ? offPage(a, u) : offPage(u, a);
+        if (covered) {
+          l.to = r.to;
+          runs.splice(i, 1);
+        }
+      }
+      for (let i = runs.length - 1; i >= 0; i--) if (runs[i].to - runs[i].from < min) runs.splice(i, 1);
       const next: typeof open = [];
       for (const r of runs) {
         const last = open.find(

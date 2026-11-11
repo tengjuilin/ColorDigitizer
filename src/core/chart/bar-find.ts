@@ -40,6 +40,18 @@ const median = (cs: Rgb[]): Rgb => {
   return [m(0), m(1), m(2)];
 };
 
+// A color that is the fill `below` blended with a dark gray (an outline drawn half over the fill, real bar-2's
+// rounded bar tops): c = t·below + (1 − t)·gray for some t in 0.2–0.9, the gray under 120. A darker shade of
+// another hue (bar-16's stacked pinks) leaves no gray.
+const grayMix = (c: Rgb, below: Rgb) => {
+  if (dE(c, below) < 8) return false;
+  for (let t = 0.2; t <= 0.9; t += 0.05) {
+    const g = c.map((v, k) => (v - t * below[k]) / (1 - t));
+    if (Math.max(...g) - Math.min(...g) <= 20 && (g[0] + g[1] + g[2]) / 3 < 120 && Math.min(...g) >= -5) return true;
+  }
+  return false;
+};
+
 // A pixel is the plot area's page when it is this close to its color (ΔE76): JPEG noise and anti-aliasing.
 const PAGE = 8;
 // Two fills differ (a new stacked segment, the next bar) above this ΔE76.
@@ -297,7 +309,7 @@ export function findBars(
     const lastSeg = segs.at(-1);
     if (segs.length > 1 && lastSeg && lastSeg.i1 - lastSeg.i0 <= Math.max(6, 0.08 * run.length)) {
       const [c, below] = [median(lastSeg.cols), median(segs[segs.length - 2].cols)];
-      if (lum(c) < lum(below) - 40 && (chroma(c) < 40 || lum(c) < 70)) segs.pop();
+      if ((lum(c) < lum(below) - 40 && (chroma(c) < 40 || lum(c) < 70)) || grayMix(c, below)) segs.pop();
     }
     for (let k = 0; k < segs.length - 1; k++) segs[k].i1 = segs[k + 1].i0;
     if (segs.length) segs[segs.length - 1].i1 = run.length;

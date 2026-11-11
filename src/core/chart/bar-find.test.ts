@@ -6,6 +6,7 @@ import { makeImage, setPixel } from '../../testing/helpers.ts';
 import type { PixelImage, Rgb } from '../../types/index.ts';
 import { findAxisFrame, findAxisFrames } from './axis-find.ts';
 import { barColors, findBars, segmentBoxes } from './bar-find.ts';
+import { findSwatches } from './legend-find.ts';
 
 const rect = (img: PixelImage, x0: number, y0: number, x1: number, y1: number, c: Rgb) => {
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) setPixel(img, x, y, c);
@@ -134,4 +135,62 @@ test('findAxisFrames: panels side by side on one row, and an x axis crossing the
     frames.map((f) => f.x0).sort((u, v) => u - v),
     [51, 531],
   );
+});
+
+test('findSwatches: the legend patches of the bar colors, in reading order, not the bars', () => {
+  const img = makeImage(500, 340);
+  axes(img);
+  rect(img, 80, 120, 120, 300, RED);
+  rect(img, 120, 200, 160, 300, BLUE);
+  // Legend below the axes: blue first, then red; a short red bar is not a swatch.
+  rect(img, 200, 320, 210, 330, BLUE);
+  rect(img, 260, 320, 270, 330, RED);
+  rect(img, 300, 292, 310, 300, RED);
+  const sw = findSwatches(
+    img,
+    { x0: 0, y0: 0, x1: 500, y1: 340 },
+    [RED, BLUE],
+    [
+      { x0: 80, y0: 120, x1: 120, y1: 300 },
+      { x0: 120, y0: 200, x1: 160, y1: 300 },
+      { x0: 300, y0: 292, x1: 310, y1: 300 },
+    ],
+    30,
+  );
+  assert.deepEqual(
+    sw.map((s) => [s.rgb, s.box.x0, s.box.y0]),
+    [
+      [BLUE, 200, 320],
+      [RED, 260, 320],
+    ],
+  );
+});
+
+test('findBars: an outline blended into the fill at a bar top is not a segment', () => {
+  const img = makeImage(500, 340);
+  axes(img);
+  const LIGHT: Rgb = [166, 206, 227];
+  rect(img, 100, 150, 160, 300, LIGHT);
+  // 0.75 light blue + 0.25 gray 30 over the top 6 px.
+  rect(img, 100, 150, 160, 156, [132, 162, 178]);
+  const [bar] = findBars(img, { x0: 52, y0: 40, x1: 450, y1: 300 }, 'y', 300, [-1]);
+  assert.equal(bar.segments.length, 1);
+  assert.equal(bar.segments[0].to, 150);
+});
+
+test('findAxisFrames: an x axis hidden under bars between its visible pieces is one line', () => {
+  const img = makeImage(500, 340);
+  rect(img, 50, 40, 52, 302, BLACK);
+  rect(img, 50, 300, 450, 302, BLACK);
+  // Bars over the axis with outlines running below it (no page under the axis there).
+  for (const x of [80, 180, 280]) {
+    rect(img, x, 120, x + 80, 306, [90, 110, 120]);
+    rect(img, x + 2, 122, x + 78, 298, [160, 200, 220]);
+  }
+  assert.deepEqual(findAxisFrames(img, { x0: 0, y0: 0, x1: 500, y1: 340 }, { w: 300, h: 150 })[0], {
+    x0: 51,
+    y0: 40,
+    x1: 450,
+    y1: 301,
+  });
 });

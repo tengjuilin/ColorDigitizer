@@ -118,10 +118,17 @@ export function findGridlines(img: PixelImage, area: Box, across: 'x' | 'y'): Gr
       // Its extent along: where it stops showing, from the middle outward.
       const row = Math.floor(pos);
       const on = (u: number) => onLine(u, row) || onLine(u, row - 1) || onLine(u, row + 1);
+      const onRow = (u: number, r: number) => pageAt(u, r) && pageAt(u, r - 1) && pageAt(u, r + 1);
+      // Bars drawn over it hide it for as long as they are wide; a stretch of bare page longer than a dash gap
+      // ends it (real bar-4: the walk went on across 28 px of page into the tick labels).
+      const bare = (u: number) => onRow(u, row);
+      const pageGap = Math.max(12, 0.02 * len);
       let from = Math.round((u0 + u1) / 2);
       let to = from;
-      for (let u = from, gap = 0; u > u0 - 0.1 * len && gap < 0.15 * len; u--) on(u) ? ([from, gap] = [u, 0]) : gap++;
-      for (let u = to, gap = 0; u < u1 + 0.1 * len && gap < 0.15 * len; u++) on(u) ? ([to, gap] = [u + 1, 0]) : gap++;
+      for (let u = from, gap = 0, pg = 0; u > u0 - 0.1 * len && gap < 0.4 * len && pg < pageGap; u--)
+        on(u) ? ([from, gap, pg] = [u, 0, 0]) : (gap++, bare(u) && pg++);
+      for (let u = to, gap = 0, pg = 0; u < u1 + 0.1 * len && gap < 0.4 * len && pg < pageGap; u++)
+        on(u) ? ([to, gap, pg] = [u + 1, 0, 0]) : (gap++, bare(u) && pg++);
       lines.push({ pos, from, to });
     }
     i = j;
