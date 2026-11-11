@@ -337,20 +337,23 @@ function filledBarEnd(px: Px, pa: number, pvf: number, rgb: Rgb, reach: number, 
       const s = runStroke(run);
       if (s !== null) {
         at.push(fromRun(from - 2 * dir, dir, s.at));
-        sideWidths.push(s.width);
+        (dir < 0 ? sideWidths0 : sideWidths1).push(s.width);
       }
     }
     return agreeing(at)?.value ?? (dir > 0 ? from + 1 : from);
   };
-  const sideWidths: number[] = [];
+  const [sideWidths0, sideWidths1]: number[][] = [[], []];
   const mid = (side(a0, -1) + side(a1, 1)) / 2;
   // A cap or line drawn just past the end merges with the outline into one thicker stroke, whose middle is
   // too far out: the end is then the stroke's inner edge plus half the outline as the bar's sides draw it.
   const med = (v: number[]) => [...v].sort((x, y) => x - y)[v.length >> 1];
-  if (sideWidths.length >= 3 && widths.length >= 3) {
-    const sideW = med(sideWidths);
+  // Only when both sides draw the outline alike: a blurred or resampled bar reads them differently (real
+  // bar-11: 0.8 and 1.9 px, or one not as a stroke at all), and its end stroke wider still.
+  if (sideWidths0.length >= 3 && sideWidths1.length >= 3 && widths.length >= 3) {
+    const [w0, w1] = [med(sideWidths0), med(sideWidths1)];
+    const sideW = (w0 + w1) / 2;
     const endW = med(widths);
-    if (sideW > 0.3 && endW > sideW + 0.6) {
+    if (Math.min(w0, w1) > 0.3 && Math.abs(w0 - w1) < 0.4 && endW > sideW + 0.6) {
       const gi = agreeing(inner);
       if (gi)
         return { a: mid, v: gi.value + (d * sideW) / 2, why: `bar end under a cap: ${gi.n} of ${cols.length} lines` };
