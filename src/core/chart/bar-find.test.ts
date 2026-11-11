@@ -194,3 +194,17 @@ test('findAxisFrames: an x axis hidden under bars between its visible pieces is 
     y1: 301,
   });
 });
+
+test('findAxisFrames: axes that stop short of each other (R) still make the frame, not a bar edge', () => {
+  const img = makeImage(500, 340);
+  rect(img, 50, 40, 52, 300, BLACK);
+  rect(img, 70, 300, 450, 302, BLACK);
+  rect(img, 90, 120, 130, 300, BLUE);
+  rect(img, 90, 120, 92, 300, BLACK);
+  assert.deepEqual(findAxisFrames(img, { x0: 0, y0: 0, x1: 500, y1: 340 }, { w: 200, h: 150 })[0], {
+    x0: 51,
+    y0: 40,
+    x1: 450,
+    y1: 301,
+  });
+});

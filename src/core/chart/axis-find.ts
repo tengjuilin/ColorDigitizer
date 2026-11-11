@@ -316,8 +316,8 @@ export function findAxisFrame(img: PixelImage, box: Box): Box | null {
  * Jev boxed a fifth of bar-6's plot area, or a random spot of it). Per column and row every stroke (dark,
  * page within the line width on both sides, or on one side where a tick mark leaves it, gaps of 2 px bridged)
  * at least `minLen` long (35% of the box by default); each vertical and horizontal pair meeting at the lower left
- * (within 3% of the longer line and 6 px, or crossing by up to 6%) makes a box from the vertical's top to the
- * horizontal's right end. Longest pairs first.
+ * (within 3% of the longer line and 6 px, or crossing or stopping short by up to 6%) makes a box from the
+ * vertical's top to the horizontal's right end. Longest pairs first.
  */
 export function findAxisFrames(img: PixelImage, box: Box, minLen?: { w: number; h: number }): Box[] {
   const x0 = clamp(Math.floor(box.x0), 0, img.width - 1);
@@ -328,6 +328,7 @@ export function findAxisFrames(img: PixelImage, box: Box, minLen?: { w: number; 
   const S = strokes(img, bg);
   const offPage = (x: number, y: number) => {
     const i = (y * img.width + x) * 4;
+    if (x < 0 || y < 0 || x >= img.width || y >= img.height) return false;
     return Math.abs(img.data[i] - bg[0]) + Math.abs(img.data[i + 1] - bg[1]) + Math.abs(img.data[i + 2] - bg[2]) > 30;
   };
   const maxW = Math.max(MAX_WIDTH, Math.ceil(Math.max(img.width, img.height) / 250));
@@ -374,8 +375,14 @@ export function findAxisFrames(img: PixelImage, box: Box, minLen?: { w: number; 
       // on the x axis, their outlines blended into it).
       for (let i = runs.length - 1; i > 0; i--) {
         const [l, r] = [runs[i - 1], runs[i]];
+        // Covered: off the page on the line and over a solid width to one side (a bar, not a title's glyphs).
+        const at = (u: number, k: number) => (vertical ? offPage(a + k, u) : offPage(u, a + k));
+        const solid = (u: number, sgn: number) => {
+          for (let k = 2; k <= 2 * maxW; k += 2) if (!at(u, sgn * k)) return false;
+          return true;
+        };
         let covered = true;
-        for (let u = l.to; u < r.from && covered; u++) covered = vertical ? offPage(a, u) : offPage(u, a);
+        for (let u = l.to; u < r.from && covered; u++) covered = at(u, 0) && (solid(u, -1) || solid(u, 1));
         if (covered) {
           l.to = r.to;
           runs.splice(i, 1);
@@ -403,6 +410,7 @@ export function findAxisFrames(img: PixelImage, box: Box, minLen?: { w: number; 
     }
     return out;
   };
+  // A bar's edge, not an axis: fill all along its inner side (right of a vertical, above a horizontal).
   const vs = longest(true);
   if (!vs.length) return [];
   const hs = longest(false);
@@ -412,10 +420,11 @@ export function findAxisFrames(img: PixelImage, box: Box, minLen?: { w: number; 
       // Within 3% of the longer line (6 px at least) at the lower left; an x axis may run on past the y axis
       // to the left, or the y axis below the x axis, by 6% (crossing axes, bar-20's middle panel).
       const tol = Math.max(6, 0.03 * Math.max(v.to - v.from, h.to - h.from));
+      // (or stop short of each other by as much: R's axes, real bar-6)
       const dx = v.at - h.from;
       const dy = v.to - h.at;
-      if (dx < -tol || dx > Math.max(tol, 0.06 * (h.to - h.from))) continue;
-      if (dy < -tol || dy > Math.max(tol, 0.06 * (v.to - v.from))) continue;
+      const [gx, gy] = [Math.max(tol, 0.06 * (h.to - h.from)), Math.max(tol, 0.06 * (v.to - v.from))];
+      if (Math.abs(dx) > gx || Math.abs(dy) > gy) continue;
       pairs.push({ b: { x0: v.at, y0: v.from, x1: h.to, y1: h.at }, len: v.to - v.from + h.to - h.from });
     }
   return pairs.sort((p, q) => q.len - p.len).map((p) => p.b);
