@@ -16,7 +16,6 @@ The first list was fixed on 2026-12-25 too. Left, or found on the way:
 
 ## Tooling
 
-- `npm audit`: Vite 8.3.5 has a critical advisory (GHSA-p4f5-76q4-ffq7, remote code execution through a dev server open to the network; ours listens on 127.0.0.1 only), fixed in 8.3.7. parse5 (tests only, through jsdom) has a high one, fixed by `npm audit fix`.
 - No unit test covers `source.ts`, `panels.ts` or the pointer handlers of the tools. The e2e tests cross most of them.
 
 ## Read and found sound
