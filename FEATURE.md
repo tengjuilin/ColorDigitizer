@@ -72,7 +72,7 @@ Both chart tools are typed API actions (`window.figextract`, docs/agent.md) and 
 - **Unit**: every pure module, tested on painted images and the chart fixtures. Project round trip; `npm run docs` up to date.
 - **Browser** (`figextract` preview): each tool on the fixtures and `example.pdf` panels (log-scale bars p3 m, p; line + error bars p5 d, e; volcano scatter p5 k; bars with dots p7 c–e, g–i; line plots p7 f, j), in light and dark, at the narrowest sidebar and with the keyboard (docs/ui.md checklist). Map regression: the example-jet.png axes and profiles. Last check done: Plot on `scatter-3series.png` (a hand-placed point reads x 3.594, truth 3.593) and bars on `bar-grouped.png`.
 - **Performance**: `npm run perf` within the docs/react.md budget; measure memory of the high-scale render.
-- **Agent real runs** (budget $25, raised from $10 by the user on 2026-11-11): results in the Agent section above and in CLAUDE.md Status.
+- **Agent real runs** (budget $25, raised from $10 by the user on 2026-11-11): results in the Agent section above and in docs/status.md.
 - **Delivery**: phases on the `charts` branch, each passing `npm run check` and checked in the preview, committed step by step (user, 2026-11-11). Before every commit: `npm run check` and the secret grep from CLAUDE.md.
 - **Out of scope** (TODOs in docs): bubble size or color-by-colorbar, violin outlines, outliers, exploded slices, hatched or gradient fills, 3D charts, dual y axes, automatic detection of Plot elements.
 

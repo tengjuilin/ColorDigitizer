@@ -1,6 +1,6 @@
 # TypeScript conventions
 
-FigExtract Agents is strict TypeScript in ES modules, bundled by Vite (see CLAUDE.md for the layout). The code was converted 1:1 from classic scripts in October 2026 (commits `a39363c`..`c278af4`; `git log --follow` reaches the old JS). These are the rules that conversion set, and they apply to new code. Check every change with `npm run check` (Biome lint, `tsc`, Vitest).
+FigExtract Agents is strict TypeScript in ES modules, bundled by Vite (see CLAUDE.md for the architecture rules). The code was converted 1:1 from classic scripts in October 2026 (commits `a39363c`..`c278af4`; `git log --follow` reaches the old JS). These are the rules that conversion set, and they apply to new code. Check every change with `npm run check` (Biome lint, `tsc`, Vitest).
 
 ## Ground rules
 

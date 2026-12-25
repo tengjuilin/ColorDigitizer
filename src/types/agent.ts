@@ -270,7 +270,7 @@ export interface ChatRequest {
 
 /**
  * The slice of the OpenRouter SDK client the app uses (makeOpenRouterClient).
- * Tests and the browser tips in CLAUDE.md pass mocks of this shape.
+ * Tests and the testing tips in src/agent/CLAUDE.md pass mocks of this shape.
  */
 export interface ChatClient {
   chat: { send: (req: { chatRequest: ChatRequest }, opts?: { signal?: AbortSignal }) => Promise<ChatResponse> };
