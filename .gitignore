@@ -20,3 +20,7 @@ src/testing/real/*
 node_modules/
 dist/
 public/pdfjs/
+
+# Playwright (npm run e2e)
+test-results/
+playwright-report/
