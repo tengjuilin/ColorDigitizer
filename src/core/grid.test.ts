@@ -163,6 +163,33 @@ test('outerCorners extrapolates half a cell beyond the corner dot centers, and b
   assert.equal(outerCorners({ ...grid, anchor: 'corners' }), grid.corners);
 });
 
+test('sampleCell reads the cell itself, down to one pixel per cell', () => {
+  // 24 × 24 sharp cells of `size` px, each with its own gray. Rounding page coordinates read half a pixel off: 548
+  // of the 576 cells had a neighbour's color at 1 px, 416 at 1.5 px and 404 at 2.5 px.
+  const n = 24;
+  const gray = (r: number, c: number) => 20 + ((r * 7 + c * 11) % 23) * 10;
+  for (const size of [1, 1.5, 2, 2.5, 3, 4]) {
+    const side = Math.ceil(size * n) + 20;
+    const img = makeImage(side, side);
+    for (let y = 0; y < side; y++)
+      for (let x = 0; x < side; x++) {
+        const c = Math.floor((x + 0.5 - 10) / size);
+        const r = Math.floor((y + 0.5 - 10) / size);
+        if (c >= 0 && r >= 0 && c < n && r < n) img.data.fill(gray(r, c), (y * side + x) * 4, (y * side + x) * 4 + 3);
+      }
+    const grid = {
+      corners: rectCorners({ x: 10, y: 10 }, { x: 10 + n * size, y: 10 + n * size }),
+      rows: n,
+      cols: n,
+      sampleFraction: 0.5,
+    } as Grid;
+    let wrong = 0;
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++) if (sampleCell(img, grid, r, c).some((v) => v !== gray(r, c))) wrong++;
+    assert.equal(wrong, 0, `${size} px cells`);
+  }
+});
+
 test('circle sampling reads a disc inside its cell', () => {
   // A 20 × 20 cell with a red disc of radius 7 on white.
   const img = makeImage(20, 20);
@@ -325,6 +352,38 @@ const counts = (img: PixelImage, corners: Corners) => {
   const f = fitCellCounts(img, corners);
   return [f.rows, f.cols];
 };
+
+test('fitCellCounts reads the pixel a sample is in: cells of 4 px', () => {
+  // Read half a pixel off, all of these counts were wrong.
+  const color = viridis(rand(3));
+  for (let n = 11; n <= 29; n += 2) {
+    const img = makeImage(200, 200);
+    const cells = paintCells(img, 20, 20, n, n + 7, 4, 4, 0, () => color());
+    assert.deepEqual(counts(img, box(...cells)), [n, n + 7]);
+  }
+});
+
+test('detectGridSize undoes a merge of 11 cells or more', () => {
+  // Sizes near half of the rows are scored on one lag and won: 2 or 3 rows for 22 to 39.
+  const color = viridis(rand(1));
+  for (const n of [22, 26, 33, 34, 38, 39]) {
+    const img = makeImage(100, 240);
+    const cells = paintCells(img, 20, 20, n, 12, 5, 5, 0, () => color());
+    assert.equal(detectGridSize(img, box(...cells)).rows, n);
+  }
+});
+
+test('fitCellCounts counts two cells from their one border, as a fair fit only', () => {
+  const color = viridis(rand(5));
+  for (const size of [8, 40]) {
+    const img = makeImage(140, 140);
+    const cells = paintCells(img, 20, 20, 2, 2, size, size, 0, () => color());
+    const f = fitCellCounts(img, box(...cells));
+    assert.deepEqual([f.rows, f.cols], [2, 2], `${size} px`);
+    // One border shows no even spacing, so it is not taken unseen (0.7).
+    assert.ok(f.rowScore === 0.5 && f.colScore === 0.5, `scores ${f.rowScore} ${f.colScore}`);
+  }
+});
 
 test('fitCellCounts counts a white gap between cells once (5 × 5 cells, 8 px gaps, framed)', () => {
   // Each gap gave two edges: 10 × 10.

@@ -12,6 +12,7 @@ import type {
   Profile,
   ProfileSample,
 } from '../../../types/index.ts';
+import { chartAxisFns, plotPos } from '../../axes/chart-axis.ts';
 import { colorbarProblem, createProfile } from '../../project/project.ts';
 import { prepareColorbar } from './color-reader.ts';
 import { type AxisKey, axisCoords, axisFn, lengthPerPixel } from './coords.ts';
@@ -64,24 +65,31 @@ export function profileEndForLength(panel: Panel, profile: Profile, length: numb
   const kind = profileXKind(panel, profile, choice);
   if (kind === 'px') return at(length);
   if (kind === 'length') return at(length / (lengthPerPixel(panel.scale) as number));
-  // Axis values are monotonic along the line (also on a log axis), so
-  // bisect on the distance in pixels.
-  const v0 = axisCoords(panel, a)[kind] as number;
-  const span = (s: number) => Math.abs((axisCoords(panel, at(s))[kind] as number) - v0);
+  // The end's axis value gives its place across the plot; the axis finds it also past a break, whose gap has no
+  // values (null for a value the break cuts out). Places are monotonic along the line, so bisect on pixels.
+  const corners = panel.grid.corners!;
+  const { value, pos } = chartAxisFns(corners, panel.map[kind], kind);
+  const place = (s: number) => plotPos(corners, kind, at(s));
+  const p0 = place(0);
+  const forward = Math.sign(place(len) - p0);
+  const v0 = value!(p0);
+  const to = pos!(v0 + forward * Math.sign(value!(1) - value!(0)) * length);
+  if (!forward || !Number.isFinite(to)) return null;
+  const before = (s: number) => forward * (to - place(s)) > 0;
   let hi = len;
-  for (let k = 0; k < 40 && span(hi) < length; k++) hi *= 2;
-  if (!(span(hi) >= length)) return null;
+  for (let k = 0; k < 40 && before(hi); k++) hi *= 2;
+  if (before(hi)) return null;
   let lo = 0;
   for (let k = 0; k < 60; k++) {
     const mid = (lo + hi) / 2;
-    if (span(mid) < length) lo = mid;
+    if (before(mid)) lo = mid;
     else hi = mid;
   }
   return at(hi);
 }
 
 // What a profile's values are divided by to compare profiles by shape:
-// their maximum or mean (mode 'max' | 'mean') inside the plot area, 1 for 'raw'. {divisor} or
+// their maximum or mean (mode 'max' | 'mean') without the samples marked outside, 1 for 'raw'. {divisor} or
 // {error} when it is not positive (dividing would flip or blow up the line).
 export function profileDivisor(
   samples: ProfileSample[],
@@ -133,6 +141,9 @@ const samePoints = (a: Point[], b: Point[]) =>
 // scale-bar units (null without a scale bar).
 // Samples outside the plot area (axes, labels, the page) are kept, so the
 // line keeps its length, but marked outside: plots and CSVs leave them out.
+// So are those in the gap of an axis break when the profile is measured
+// against that axis: they have no place on it. Against pixels or a length
+// they have one, and stay.
 export function sampleProfile(img: PixelImage, panel: Panel, profile: Profile): ProfileSample[] | ErrorResult {
   const bar = colorbarProblem(panel);
   if (bar) return { error: bar };
@@ -153,6 +164,7 @@ export function sampleProfile(img: PixelImage, panel: Panel, profile: Profile): 
   const x = panel.grid.corners ? axisFn(panel, 'x').fn : null;
   const y = panel.grid.corners ? axisFn(panel, 'y').fn : null;
   const perPx = lengthPerPixel(panel.scale);
+  const kind = profileXKind(panel, profile);
   return line.map((s) => {
     const hit = read(s.rgb);
     const p = { x: a.x + s.t * (b.x - a.x), y: a.y + s.t * (b.y - a.y) };
@@ -164,6 +176,7 @@ export function sampleProfile(img: PixelImage, panel: Panel, profile: Profile): 
       if (x) ax = x(u);
       if (y) ay = y(v);
       outside = !(u >= -1e-9 && u <= 1 + 1e-9 && v >= -1e-9 && v <= 1 + 1e-9);
+      if ((kind === 'x' && !Number.isFinite(ax)) || (kind === 'y' && !Number.isFinite(ay))) outside = true;
     }
     return {
       d: s.t * length,

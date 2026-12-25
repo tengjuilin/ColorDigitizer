@@ -9,6 +9,7 @@ import {
   nudgeText,
   openingText,
   parseToolCalls,
+  readsOffPage,
   splitImages,
 } from './run-messages.ts';
 import { labelPlace, markBoxes, niceStep, viewNote } from './runner-draw.ts';
@@ -24,6 +25,27 @@ test('parseToolCalls parses each call once; bad JSON gives null args', () => {
     { id: 'b', name: 'finish', args: {} },
     { id: 'c', name: 'undo', args: null },
   ]);
+});
+
+test('readsOffPage finds points, boxes, box numbers and candidate letters at any depth', () => {
+  const at = { x: 1, y: 2 };
+  for (const args of [
+    at,
+    { ticks: [{ at, value: 3 }] },
+    { region: { x0: 0, y0: 0, x1: 9, y1: 9 } },
+    { ticks: [{ mark: 1, value: 0 }] },
+    { candidate: 'B' },
+  ])
+    assert.equal(readsOffPage(args), true, JSON.stringify(args));
+  for (const args of [
+    {},
+    null,
+    { axis: 'x', ticks: [{ label: 'y1', value: 3 }] },
+    { ticks: [{ t: 0.5, value: 3 }] },
+    { rows: ['x'], cols: ['y'] },
+    { rows: 3, cols: 4, reason: 'edges' },
+  ])
+    assert.equal(readsOffPage(args), false, JSON.stringify(args));
 });
 
 test('addUsage adds a response to the totals', () => {

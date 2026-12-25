@@ -122,7 +122,8 @@ table.ticks td.pos input {
   width: 76px;
   margin-right: 3px;
 }
-table.ticks tr.invalid input {
+table.ticks tr.invalid input,
+.input-pair > input[aria-invalid="true"] {
   border-color: var(--danger);
 }
 
@@ -210,12 +211,11 @@ table.ticks tr.invalid input {
 .viewer-canvas.dragging {
   cursor: move;
 }
+/* Its size comes from Settings → View (viewer.ts sets width and height). */
 .viewer-loupe {
   position: absolute;
   left: 0;
   top: 0;
-  width: 132px;
-  height: 132px;
   border-radius: 50%;
   border: 2px solid #fff;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);

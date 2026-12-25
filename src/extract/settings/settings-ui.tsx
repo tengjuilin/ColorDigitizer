@@ -14,6 +14,7 @@ import { HotkeysPane } from './hotkeys-pane.tsx';
 import { MatchingPane } from './matching-pane.tsx';
 import { type SettingsCtl, SettingsCtlContext } from './settings-ctl.ts';
 import { TransferPane } from './transfer-pane.tsx';
+import { ViewPane } from './view-pane.tsx';
 
 // Section id, nav label, the nav button's tooltip (what used to be each pane's intro paragraph: the dialog
 // follows the sidebar's no-prose rule, docs/ui.md section 7) and the pane.
@@ -31,6 +32,12 @@ const TABS: [id: string, label: string, title: string, Content: () => React.Reac
     MatchingPane,
   ],
   [
+    'view',
+    'View',
+    'The zoom beside the pointer while you place or drag points, and the crosshair lines (Crosshair in the view bar). Saved in this browser as you change them.',
+    ViewPane,
+  ],
+  [
     'hotkeys',
     'Hotkeys',
     'Esc (cancel), Space (pan), Enter and Backspace (polygons) and Delete or Backspace (regions, profiles) are fixed. Ctrl on Windows and Linux is ⌘ on a Mac, so hotkeys and settings files work on both.',
@@ -45,7 +52,7 @@ const TABS: [id: string, label: string, title: string, Content: () => React.Reac
   [
     'transfer',
     'Import and export',
-    'All settings (agent, matching, hotkeys and colors) in one zip, to load in another browser',
+    'All settings (agent, matching, view, hotkeys and colors) in one zip, to load in another browser',
     TransferPane,
   ],
 ];

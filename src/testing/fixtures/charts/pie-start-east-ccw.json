@@ -1,0 +1,131 @@
+{
+  "image": "pie-start-east-ccw.png",
+  "width": 700,
+  "height": 500,
+  "name": "pie-start-east-ccw",
+  "tool": "polar",
+  "kind": "pie",
+  "polar": {
+    "center": {
+      "x": 280,
+      "y": 260
+    },
+    "radius": 180,
+    "zeroDeg": 0,
+    "clockwise": false,
+    "inner": 0,
+    "rings": [
+      {
+        "r0": 0,
+        "r1": 180,
+        "total": 101.45
+      }
+    ],
+    "slices": [
+      {
+        "ring": 0,
+        "name": "Responders",
+        "value": 35.06,
+        "percent": 34.558896,
+        "startDeg": 0,
+        "endDeg": 124.412026,
+        "rgb": [31, 119, 180],
+        "printed": "34.6%",
+        "printedBox": {
+          "x0": 312.418,
+          "y0": 158.574,
+          "x1": 348.181,
+          "y1": 168.413
+        },
+        "nameBox": {
+          "x0": 375.027,
+          "y0": 75.931,
+          "x1": 443.601,
+          "y1": 87.82
+        },
+        "startPage": {
+          "x": 460,
+          "y": 260
+        }
+      },
+      {
+        "ring": 0,
+        "name": "Partial",
+        "value": 29.8,
+        "percent": 29.374076,
+        "startDeg": 124.412026,
+        "endDeg": 230.158699,
+        "rgb": [255, 127, 14],
+        "printed": "29.4%",
+        "printedBox": {
+          "x0": 154.015,
+          "y0": 248.999,
+          "x1": 189.942,
+          "y1": 258.838
+        },
+        "nameBox": {
+          "x0": 42.781,
+          "y0": 244.724,
+          "x1": 77.712,
+          "y1": 254.182
+        },
+        "startPage": {
+          "x": 178.275,
+          "y": 111.501
+        }
+      },
+      {
+        "ring": 0,
+        "name": "Stable",
+        "value": 20.98,
+        "percent": 20.680138,
+        "startDeg": 230.158699,
+        "endDeg": 304.607196,
+        "rgb": [44, 160, 44],
+        "printed": "20.7%",
+        "printedBox": {
+          "x0": 256.962,
+          "y0": 362.001,
+          "x1": 292.89,
+          "y1": 371.84
+        },
+        "nameBox": {
+          "x0": 252.948,
+          "y0": 455.504,
+          "x1": 288.686,
+          "y1": 465.127
+        },
+        "startPage": {
+          "x": 164.681,
+          "y": 398.208
+        }
+      },
+      {
+        "ring": 0,
+        "name": "Progressive",
+        "value": 15.61,
+        "percent": 15.38689,
+        "startDeg": 304.607196,
+        "endDeg": 360,
+        "rgb": [214, 39, 40],
+        "printed": "15.4%",
+        "printedBox": {
+          "x0": 358.224,
+          "y0": 304.311,
+          "x1": 393.447,
+          "y1": 314.15
+        },
+        "nameBox": {
+          "x0": 459.504,
+          "y0": 347.973,
+          "x1": 526.599,
+          "y1": 360.015
+        },
+        "startPage": {
+          "x": 382.23,
+          "y": 408.152
+        }
+      }
+    ]
+  }
+}

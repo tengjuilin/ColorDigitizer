@@ -13,12 +13,13 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "test:watch": "vitest",
+    "e2e": "playwright test",
     "lint": "biome check",
     "format": "biome format --write",
     "check": "npm run lint && npm run typecheck && npm test",
     "proxy": "node scripts/openrouter-proxy.mjs",
     "docs": "tsx scripts/agent-docs.ts",
-    "fixtures": "node scripts/make-calibration.mjs",
+    "fixtures": "node scripts/make-calibration.mjs && node scripts/make-charts.mjs",
     "perf": "node scripts/perf/run.mjs"
   },
   "dependencies": {
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",
+    "@playwright/test": "1.64.1",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.8",
@@ -42,7 +44,7 @@
     "playwright-core": "1.64.1",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
-    "vite": "8.3.5",
+    "vite": "8.3.8",
     "vitest": "5.0.5"
   },
   "engines": {

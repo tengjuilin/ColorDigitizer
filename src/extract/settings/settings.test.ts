@@ -15,17 +15,25 @@ import {
   hotkeyClashes,
   hotkeyTitle,
   isMacPlatform,
+  mergeImport,
   normalizeCombo,
   normalizeSettings,
   parseSettings,
   readSettingsFile,
   serializeSettings,
+  VIEW_DEFAULTS,
 } from './settings.ts';
 
-test('default hotkeys are unique and canonical', () => {
-  const all = HOTKEY_ACTIONS.flatMap((a) => a.keys);
-  assert.equal(new Set(all).size, all.length);
-  for (const k of all) assert.equal(normalizeCombo(k), k);
+// Tool-scoped actions may share a key with another tool's (X adds x ticks in Map and in Plot); a key of an
+// action for every tool must be unique, and so must the keys within one tool.
+test('default hotkeys are unique per tool and canonical', () => {
+  const global = HOTKEY_ACTIONS.filter((a) => !a.tool).flatMap((a) => a.keys);
+  const tools = [...new Set(HOTKEY_ACTIONS.map((a) => a.tool).filter(Boolean))];
+  for (const tool of tools) {
+    const keys = [...global, ...HOTKEY_ACTIONS.filter((a) => a.tool === tool).flatMap((a) => a.keys)];
+    assert.equal(new Set(keys).size, keys.length, String(tool));
+  }
+  for (const k of HOTKEY_ACTIONS.flatMap((a) => a.keys)) assert.equal(normalizeCombo(k), k);
 });
 
 test('normalizeSettings fills defaults and clamps bad values', () => {
@@ -45,6 +53,12 @@ test('normalizeSettings fills defaults and clamps bad values', () => {
   assert.deepEqual(s.hotkeys.grid, ['Shift+G']);
   assert.equal('unknownAction' in s.hotkeys, false);
   assert.deepEqual(s.hotkeys.fit, ['F']);
+});
+
+test('normalizeSettings clamps the zoom and crosshair', () => {
+  const s = normalizeSettings({ view: { zoom: 100, zoomSize: 99.6, zoomCrosshair: false, crosshairWidth: 'x' } });
+  assert.deepEqual(s.view, { zoom: 32, zoomSize: 100, zoomCrosshair: false, crosshairWidth: 1 });
+  assert.deepEqual(normalizeSettings({}).view, VIEW_DEFAULTS);
 });
 
 test('normalizeCombo orders modifiers and refuses fixed keys', () => {
@@ -102,6 +116,26 @@ test('settings files leave out the key unless asked', () => {
   assert.deepEqual(withKey.settings, s);
   assert.throws(() => parseSettings({ schema: 'figextract-project' }), /Not a FigExtract Agents settings file/);
   assert.throws(() => parseSettings({ schema: 'figextract-settings', version: 99 }), /newer/);
+});
+
+test('an import without a key keeps the key and the URL it is sent to', () => {
+  const cur = { ...defaultSettings().agent, key: 'mine', rememberKey: true, base: 'http://localhost:8787/api/v1' };
+  const file = (agent: object) => parseSettings({ schema: 'figextract-settings', version: 1, agent });
+  const theirs = mergeImport(cur, file({ base: 'https://example.com/v1', maxSteps: 12 }));
+  assert.equal(theirs.next.agent.key, 'mine');
+  assert.equal(theirs.next.agent.rememberKey, true);
+  assert.equal(theirs.next.agent.base, cur.base);
+  assert.equal(theirs.next.agent.maxSteps, 12);
+  assert.equal(theirs.skippedBase, 'https://example.com/v1');
+  // Also before a key is typed: it would go to that server later.
+  assert.equal(mergeImport(defaultSettings().agent, file({ base: 'https://example.com/v1' })).next.agent.base, '');
+  assert.equal(mergeImport(cur, file({ base: cur.base })).skippedBase, '');
+  assert.equal(mergeImport(cur, file({})).next.agent.base, cur.base);
+  // With a key of its own, the file brings both.
+  const pair = mergeImport(cur, file({ key: 'other', base: 'https://example.com/v1' }));
+  assert.equal(pair.next.agent.key, 'other');
+  assert.equal(pair.next.agent.base, 'https://example.com/v1');
+  assert.equal(pair.skippedBase, '');
 });
 
 test('settings zip round-trips', async () => {

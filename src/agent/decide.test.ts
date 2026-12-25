@@ -76,6 +76,11 @@ test('tickMisfit finds a tick off the line of the others', () => {
   assert.ok(tickMisfit(ticks.map((k, i) => ({ ...k, value: 3 - 0.5 * i })))!.miss < 1e-9);
   const bad = ticks.map((k, i) => (i === 3 ? { ...k, value: 25 } : k));
   assert.equal(tickMisfit(bad)!.index, 3);
+  // On a short bar the tick beside the misread one can be further off the line through all.
+  const short = [0, 40, 80, 60].map((value, i) => ({ t: i / 3, value }));
+  assert.equal(tickMisfit(short)!.index, 3);
+  // Any one of three may be wrong.
+  assert.equal(tickMisfit([0, 10, 200].map((value, i) => ({ t: i / 2, value })))!.rivals.length, 2);
   const log = [0, 0.5, 1].map((t, i) => ({ t, value: 10 ** i }));
   assert.ok(tickMisfit(log, 'log10')!.miss < 1e-9);
   assert.equal(tickMisfit(ticks.slice(0, 2)), null);

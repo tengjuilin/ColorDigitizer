@@ -70,7 +70,8 @@ export interface AxisFit {
   runs?: number;
 }
 
-// Colors along one axis: entry (j * N + i) * 3 is line j, sample i.
+// Colors along one axis: entry (j * N + i) * 3 is line j, sample i. A sample at
+// coordinate x is in pixel floor(x) (see sampleCell), and readPixel rounds.
 export function axisColors(img: PixelImage, corners: Corners, axis: 'u' | 'v', N: number, lines: number) {
   const out = new Float32Array(lines * N * 3);
   for (let j = 0; j < lines; j++) {
@@ -78,7 +79,7 @@ export function axisColors(img: PixelImage, corners: Corners, axis: 'u' | 'v', N
     for (let i = 0; i < N; i++) {
       const s = (i + 0.5) / N;
       const p = axis === 'u' ? bilinear(corners, s, w) : bilinear(corners, w, s);
-      out.set(readPixel(img, p.x, p.y), (j * N + i) * 3);
+      out.set(readPixel(img, p.x - 0.5, p.y - 0.5), (j * N + i) * 3);
     }
   }
   return out;

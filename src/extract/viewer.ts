@@ -1,6 +1,6 @@
-import type { Handle, Point, ViewerApi, ViewerCallbacks } from '../types/index.ts';
+import type { Handle, Point, ViewerApi, ViewerCallbacks, ViewSettings } from '../types/index.ts';
 import { pointerEnd } from './pointer-end.ts';
-import { isFormField } from './typing.ts';
+import { isFormField, isPressable } from './typing.ts';
 
 // Zoomable, pannable canvas view of the source image with an overlay layer,
 // draggable handles and a pixel loupe.
@@ -12,8 +12,8 @@ import { isFormField } from './typing.ts';
 // onDragStart/onDragMove/onDragEnd instead of panning (drawing tools).
 
 const DRAG_THRESHOLD = 4;
-const LOUPE_SIZE = 132;
-const LOUPE_ZOOM = 8;
+// The zoom and crosshair without Settings (cb.view): an 8× zoom 132 px across, 1 px lines.
+const VIEW: ViewSettings = { zoom: 8, zoomSize: 132, zoomCrosshair: true, crosshairWidth: 1 };
 
 interface PointerState {
   id: number;
@@ -54,7 +54,6 @@ export class Viewer implements ViewerApi {
     this.canvas.className = 'viewer-canvas';
     this.loupe = document.createElement('canvas');
     this.loupe.className = 'viewer-loupe';
-    this.loupe.width = this.loupe.height = LOUPE_SIZE;
     // Insert first so overlays already in the container (empty state, drop hint) stay on top.
     container.prepend(this.canvas, this.loupe);
     this.ctx = this.canvas.getContext('2d')!;
@@ -78,18 +77,27 @@ export class Viewer implements ViewerApi {
     // this.pointer is already null.
     this.canvas.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
     this.canvas.addEventListener('lostpointercapture', (e) => this.onPointerCancel(e));
-    this.canvas.addEventListener('pointerleave', () => {
+    this.canvas.addEventListener('pointerleave', (e) => {
+      if (this.heldByOther(e)) return;
       this.hover = null;
       this.cb.onHover?.(null);
       this.requestDraw();
     });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // What the mouse clicked last, until the focus moves on. (:focus-visible does not tell: Chrome turns it on
+    // with the first key pressed.) A click made with a key has no detail.
+    let clicked: Node | null = null;
+    window.addEventListener('focusin', () => (clicked = null), true);
+    window.addEventListener('click', (e) => (clicked = e.detail > 0 ? (e.target as Node) : null), true);
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' && !isFormField(e.target)) {
-        this.spaceDown = true;
-        this.canvas.classList.add('grab');
-        e.preventDefault();
-      }
+      if (e.code !== 'Space' || isFormField(e.target) || document.querySelector('dialog[open]')) return;
+      // Space presses the button that has the focus. But a clicked button keeps the focus too, so right after
+      // Place grid, with the pointer already on the figure, Space pans instead of pressing it again.
+      const byMouse = !!clicked && !!this.hover && (e.target as Node).contains(clicked);
+      if (isPressable(e.target) && !this.spaceDown && !byMouse) return;
+      this.spaceDown = true;
+      this.canvas.classList.add('grab');
+      e.preventDefault();
     });
     window.addEventListener('keyup', (e) => {
       if (e.code === 'Space') {
@@ -178,8 +186,16 @@ export class Viewer implements ViewerApi {
     }
   }
 
+  // Whether another pointer is down and owns the gesture: a second finger must not replace the first one's drag,
+  // which would then never end (app.drag stays set and the results wait for it). The capture tells that the
+  // first pointer is still down, so one whose release was lost cannot lock the viewer.
+  heldByOther(e: PointerEvent): boolean {
+    const p = this.pointer;
+    return !!p && p.id !== e.pointerId && this.canvas.hasPointerCapture(p.id);
+  }
+
   onPointerDown(e: PointerEvent) {
-    if (!this.source) return;
+    if (!this.source || this.heldByOther(e)) return;
     const { sx, sy } = this.eventPoint(e);
     const img = this.toImage(sx, sy);
     const panOnly = e.button === 1 || this.spaceDown;
@@ -205,7 +221,7 @@ export class Viewer implements ViewerApi {
   }
 
   onPointerMove(e: PointerEvent) {
-    if (!this.source) return;
+    if (!this.source || this.heldByOther(e)) return;
     const { sx, sy } = this.eventPoint(e);
     const img = this.toImage(sx, sy);
     this.hover = { sx, sy, img };
@@ -290,31 +306,39 @@ export class Viewer implements ViewerApi {
     this.drawLoupe();
   }
 
+  /** The zoom and crosshair settings, read at draw time so a change in Settings shows at the next move. */
+  view(): ViewSettings {
+    return this.cb.view?.() ?? VIEW;
+  }
+
   // Screen-space lines across the whole canvas: black with a white border,
-  // so they stay visible on any figure colour. Half-pixel offsets keep them crisp.
+  // so they stay visible on any figure colour. Odd widths sit on half pixels to stay crisp.
   drawCrosshair(ctx: CanvasRenderingContext2D) {
     if (!this.crosshair || !this.hover) return;
+    const lw = this.view().crosshairWidth;
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
-    const x = Math.round(this.hover.sx) + 0.5;
-    const y = Math.round(this.hover.sy) + 0.5;
+    const half = (lw % 2) / 2;
+    const x = Math.round(this.hover.sx) + half;
+    const y = Math.round(this.hover.sy) + half;
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(w, y);
     ctx.moveTo(x, 0);
     ctx.lineTo(x, h);
-    ctx.lineWidth = 3;
+    ctx.lineWidth = lw + 2;
     ctx.strokeStyle = '#fff';
     ctx.stroke();
-    ctx.lineWidth = 1;
+    ctx.lineWidth = lw;
     ctx.strokeStyle = '#000';
     ctx.stroke();
     ctx.restore();
   }
 
   drawLoupe() {
-    const show = this.hover && (this.pointer?.handle || this.cb.wantsLoupe?.()) && this.scale < LOUPE_ZOOM;
+    const { zoom, zoomSize: size, zoomCrosshair, crosshairWidth } = this.view();
+    const show = this.hover && (this.pointer?.handle || this.cb.wantsLoupe?.()) && this.scale < zoom;
     if (!show) {
       this.loupe.style.display = 'none';
       return;
@@ -327,40 +351,40 @@ export class Viewer implements ViewerApi {
     const img =
       (this.pointer?.handle && this.pointer.moved && this.cb.handlePoint?.(this.pointer.handle, this.hover!.img)) ||
       this.hover!.img;
+    // Drawn at the screen's pixel density (crisp on HiDPI), in CSS px through the transform.
+    const dpr = window.devicePixelRatio || 1;
+    const px = Math.round(size * dpr);
+    if (this.loupe.width !== px) {
+      this.loupe.width = this.loupe.height = px;
+      this.loupe.style.width = this.loupe.style.height = `${size}px`;
+    }
     const lc = this.loupe.getContext('2d')!;
-    const half = LOUPE_SIZE / 2;
+    lc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const half = size / 2;
     lc.imageSmoothingEnabled = false;
     lc.fillStyle = '#808080';
-    lc.fillRect(0, 0, LOUPE_SIZE, LOUPE_SIZE);
-    const srcSize = LOUPE_SIZE / LOUPE_ZOOM;
-    lc.drawImage(
-      this.source!,
-      img.x - srcSize / 2,
-      img.y - srcSize / 2,
-      srcSize,
-      srcSize,
-      0,
-      0,
-      LOUPE_SIZE,
-      LOUPE_SIZE,
-    );
-    lc.strokeStyle = 'rgba(0,0,0,0.8)';
-    lc.lineWidth = 3;
-    lc.beginPath();
-    lc.moveTo(half, 0);
-    lc.lineTo(half, LOUPE_SIZE);
-    lc.moveTo(0, half);
-    lc.lineTo(LOUPE_SIZE, half);
-    lc.stroke();
-    lc.strokeStyle = 'rgba(255,255,255,0.95)';
-    lc.lineWidth = 1;
-    lc.stroke();
+    lc.fillRect(0, 0, size, size);
+    const srcSize = size / zoom;
+    lc.drawImage(this.source!, img.x - srcSize / 2, img.y - srcSize / 2, srcSize, srcSize, 0, 0, size, size);
+    if (zoomCrosshair) {
+      lc.strokeStyle = 'rgba(0,0,0,0.8)';
+      lc.lineWidth = crosshairWidth + 2;
+      lc.beginPath();
+      lc.moveTo(half, 0);
+      lc.lineTo(half, size);
+      lc.moveTo(0, half);
+      lc.lineTo(size, half);
+      lc.stroke();
+      lc.strokeStyle = 'rgba(255,255,255,0.95)';
+      lc.lineWidth = crosshairWidth;
+      lc.stroke();
+    }
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     let lx = sx + 24;
     let ly = sy + 24;
-    if (lx + LOUPE_SIZE > w) lx = sx - 24 - LOUPE_SIZE;
-    if (ly + LOUPE_SIZE > h) ly = sy - 24 - LOUPE_SIZE;
+    if (lx + size > w) lx = sx - 24 - size;
+    if (ly + size > h) ly = sy - 24 - size;
     this.loupe.style.display = 'block';
     this.loupe.style.transform = `translate(${Math.round(lx)}px, ${Math.round(ly)}px)`;
   }

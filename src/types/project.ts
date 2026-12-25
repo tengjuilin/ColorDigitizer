@@ -3,10 +3,11 @@
 // (schema v2) is built from these by serializeProject and read back by
 // parseProject; the file shapes are inferred from those functions.
 
+import type { ChartAxis, PlotSettings, PolarSettings } from './chart.ts';
 import type { Corners, DistanceName, Point } from './image.ts';
 
-/** The three tools of extract.html; a panel belongs to one (KINDS). */
-export type ToolKind = 'heatmap' | 'roi' | 'map';
+/** The tools of extract.html; a panel belongs to one (KINDS). */
+export type ToolKind = 'heatmap' | 'roi' | 'map' | 'plot' | 'polar';
 
 /** What the clicked grid points are: outer corners, or corner-cell centers of a dot plot (GRID_ANCHORS). */
 export type GridAnchor = 'corners' | 'centers';
@@ -150,19 +151,6 @@ export interface ScaleBar {
   unit: ScaleUnit;
 }
 
-/** A map axis tick on the plot area's edge; value is NaN until typed. */
-export interface AxisTick {
-  id: string;
-  x: number;
-  y: number;
-  value: number;
-}
-
-export interface MapAxis {
-  ticks: AxisTick[];
-  scale: AxisScale;
-}
-
 /** A line profile across a map, averaged over ±halfWidth pixels. */
 export interface Profile {
   id: string;
@@ -177,8 +165,9 @@ export interface MapSettings {
   /** Bin side in rendered pixels (1 = native). */
   bin: number;
   units: MapUnits;
-  x: MapAxis;
-  y: MapAxis;
+  /** Map axes: any side, linear or log10, with breaks (a 'category' scale is read as linear). */
+  x: ChartAxis;
+  y: ChartAxis;
   profiles: Profile[];
 }
 
@@ -215,6 +204,10 @@ export interface Panel {
   scale: ScaleBar | null;
   /** Map tool. */
   map: MapSettings;
+  /** Plot tool (types/chart.ts). */
+  plot: PlotSettings;
+  /** Polar tool (types/chart.ts). */
+  polar: PolarSettings;
   review: Review | null;
 }
 
@@ -229,8 +222,10 @@ export interface SourceInfo {
   /** Page on screen, 1-based. */
   page: number;
   pageCount: number;
-  /** PDF render scale (1 for images). */
+  /** PDF render scale asked for (1 for images). The canvas limit can cap a page below it. */
   renderScale: number;
+  /** The scale the page on screen is rendered at, like width and height; not in projects saved before 2026-12-25. */
+  pageScale: number;
   width: number;
   height: number;
   /** Filled in asynchronously after open. */

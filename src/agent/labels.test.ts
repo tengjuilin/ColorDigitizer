@@ -19,6 +19,14 @@ test('parseLabelsAnswer trims, drops empties and has no warnings when counts mat
   assert.deepEqual(r.warnings, []);
 });
 
+test('parseLabelsAnswer keeps blank labels in place', () => {
+  const r = parseLabelsAnswer(msg({ rowLabels: ['A', '', 'C'], colLabels: ['', 'x', ''] }), { rows: 3, cols: 3 });
+  assert.deepEqual(r.rowLabels, ['A', '', 'C']);
+  assert.deepEqual(r.colLabels, ['', 'x', '']);
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(parseLabelsAnswer(msg({ rowLabels: ['', ''], colLabels: ['x'] }), { rows: 2 }).rowLabels, []);
+});
+
 test('parseLabelsAnswer warns on count mismatch and missing sides', () => {
   const r = parseLabelsAnswer(msg({ rowLabels: ['A'], colLabels: [], note: 'cut off' }), { rows: 2, cols: 3 });
   assert.deepEqual(r.warnings, ['1 row labels for 2 rows', 'no column labels']);

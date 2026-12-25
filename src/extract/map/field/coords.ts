@@ -1,53 +1,39 @@
 // Map tool, coordinates (pure): axis ticks on the plot area's edges, axis values, the units positions are
 // reported in (map.units: axis, scale-bar length or pixels) and the bin-centre coordinates of a field. None of
 // this reads pixels, so a change to the axes, the units or the scale bar never extracts the field again.
-import { makeValueFn, tickProblem } from '../../../core/colorbar.ts';
-import { bilinear, gridPixelSize, invertBilinear } from '../../../core/grid.ts';
+// The axes themselves are the shared chart axes (extract/axes/chart-axis.ts: any side, log10, breaks).
+import { onSideEdge, sideEdgePoint } from '../../../core/axis-frame.ts';
+import { gridPixelSize, invertBilinear } from '../../../core/grid.ts';
 import type { MapField, MapUnits, Panel, Point, ScaleBar } from '../../../types/index.ts';
+import { type AxisKey, chartAxisFns, plotPos } from '../../axes/chart-axis.ts';
 
-/** The two axes of a map's plot area. */
-export type AxisKey = 'x' | 'y';
+export type { AxisKey };
 
 /** The coordinate part of a field (extractField): bin centres along each axis and how they are named. */
 export type FieldCoords = Pick<MapField, 'xs' | 'ys' | 'xAxis' | 'yAxis' | 'xName' | 'yName' | 'axisProblems'>;
 
-// Position of a page point along an axis of the plot area: u (x, left → right)
-// or v (y, top → bottom).
+// Position of a page point along an axis of the plot area: u (x, left → right) or v (y, top → bottom),
+// whichever side the axis runs along.
 export function axisT(panel: Panel, key: AxisKey, p: Point) {
-  const { u, v } = invertBilinear(panel.grid.corners!, p);
-  return key === 'x' ? u : v;
+  return plotPos(panel.grid.corners!, key, p);
 }
 
-// Axis ticks sit on the plot area's edges: x ticks on the bottom edge, y
-// ticks on the left edge, where only their position along the axis matters.
-// They may lie a little beyond the corners, as axes often run past the image.
-const AXIS_T_MIN = -0.5;
-const AXIS_T_MAX = 1.5;
-
-// Page point of axis position t on the edge of `key`'s axis.
+// Page point of axis position t on the edge of `key`'s axis (its side).
 export function axisEdgePoint(panel: Panel, key: AxisKey, t: number) {
-  const c = panel.grid.corners!;
-  const s = Math.min(AXIS_T_MAX, Math.max(AXIS_T_MIN, t));
-  return key === 'x' ? bilinear(c, s, 1) : bilinear(c, 0, s);
+  return sideEdgePoint(panel.grid.corners!, panel.map[key].side, t);
 }
 
-// A page point moved onto the edge of `key`'s axis, keeping its position
-// along the axis. Without a plot area the point stays as it is.
+// A page point moved onto the edge of `key`'s axis, keeping its position along the axis. Without a plot area
+// the point stays as it is.
 export function onAxisEdge(panel: Panel, key: AxisKey, p: Point) {
-  return panel.grid.corners ? axisEdgePoint(panel, key, axisT(panel, key, p)) : p;
+  return onSideEdge(panel.grid.corners, panel.map[key].side, p);
 }
 
-// {fn: axis position → axis value, or null, problem: why there is none}.
-// An axis is optional, so a problem is a hint rather than an error.
+// {fn: axis position → axis value, or null, problem: why there is none}. An axis is optional, so a problem is
+// a hint rather than an error.
 export function axisFn(panel: Panel, key: AxisKey) {
-  const axis = panel.map[key];
-  if (!panel.grid.corners) return { fn: null, problem: null as string | null };
-  if (!axis.ticks.length) return { fn: null, problem: null as string | null };
-  const ticks = axis.ticks.map((k) => ({ ...k, t: axisT(panel, key, k) }));
-  const problem = tickProblem(ticks, axis.scale);
-  if (problem)
-    return { fn: null, problem: `${key.toUpperCase()} axis: ${problem.replace('along the bar', 'along the axis')}` };
-  return { fn: makeValueFn(ticks, axis.scale), problem: null };
+  const { value, problem } = chartAxisFns(panel.grid.corners, panel.map[key], key);
+  return { fn: value, problem };
 }
 
 // Axis coordinates of a page point: {x, y}, with null for an uncalibrated

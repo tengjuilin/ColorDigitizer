@@ -1,5 +1,6 @@
-import { bilinear, invertBilinear } from '../../core/grid.ts';
+import { invertBilinear } from '../../core/grid.ts';
 import type {
+  AxisModeType,
   Cell,
   ErrorResult,
   Handle,
@@ -15,20 +16,19 @@ import type {
   ViewerApi,
   Workspace,
 } from '../../types/index.ts';
+import { AXIS_MODE_TEXTS, createAxisEditor } from '../axes/axis-edit.ts';
 import { distanceToSegment, lockAxis, nextName, segmentProjection } from '../edit-math.ts';
-import { createAxisTick, createProfile } from '../project/project.ts';
+import { createProfile } from '../project/project.ts';
 import { formatNumber, mapPanelFiles } from '../project/project-files.ts';
 import { drawScaleBar, drawScalePreview, SCALE_MODE_TEXTS, scaleBarClick } from '../scale-bar.ts';
 import { hexToRgb } from '../settings/settings.ts';
 import { isTextEntry } from '../typing.ts';
 import { drawHandle, outlinedText, segmentPath, strokeDual } from '../workspace/draw.ts';
-import { focusAxisTick } from './cards/axis-tick-focus.ts';
 import { setMapToolContext } from './cards/map-context.ts';
 import { createProfilePlot, type ProfilePlot } from './cards/profile-plot.ts';
 import { createSweep, type Sweep } from './cards/sweep.ts';
 import {
   type AxisKey,
-  axisT,
   extractFieldValues,
   type FieldValues,
   FLAG_DELTA_E,
@@ -37,7 +37,6 @@ import {
   mapAt,
   mapCoord,
   mapProblem,
-  onAxisEdge,
   pastedProfiles,
   reconPixels,
   sampleProfiles,
@@ -91,7 +90,7 @@ export interface MapToolState {
   showRecon: boolean;
   showFlags: boolean;
   /** Panel id → cached field values (without coordinates: those are cheap and follow the axes). */
-  field: Map<string, { key: string; image: ImageData | PixelImage; values: FieldValues | ErrorResult }>;
+  field: WeakMap<ImageData | PixelImage, Map<string, { key: string; values: FieldValues | ErrorResult }>>;
   /** Field values array → {recon, flags} canvases. */
   layers: WeakMap<Float64Array, FieldLayers>;
 }
@@ -107,7 +106,7 @@ export interface MapToolContext {
   profileColor: (panel: Panel, profile: Profile) => string;
   AXIS_COLORS: { readonly x: string; readonly y: string };
   deleteSelected: () => void;
-  toggleMode: (type: MapModeType) => void;
+  toggleMode: (type: MapModeType | AxisModeType) => void;
   /** The imperative profile plot (the card hands it its canvas) and the sweep animation. */
   plot: ProfilePlot;
   sweep: Sweep;
@@ -136,7 +135,7 @@ export function setupMapTool(ws: Workspace) {
     sweepRunOff: false,
     showRecon: false,
     showFlags: false,
-    field: new Map(), // panel id → {key, image, result}
+    field: new WeakMap(), // page image → panel id → {key, values}; weak, or closed files would stay in memory
     layers: new WeakMap(), // field values array → {recon, flags} canvases
   };
   const selectedProfile = () => ws.activePanel().map.profiles.find((l) => l.id === state.selectedId) || null;
@@ -189,6 +188,13 @@ export function setupMapTool(ws: Workspace) {
   setMapToolContext(mctx);
   const { setTrace } = mctx.plot;
   const { stopSweep, toggleSweep } = mctx.sweep;
+  // Axis ticks, breaks and their modes are shared with the Plot tool.
+  const axes = createAxisEditor(ws, {
+    tool: 'map',
+    axisOf: (p, key) => p.map[key],
+    hotkeys: { x: 'xtick', y: 'ytick' },
+    scales: ['linear', 'log10'],
+  });
 
   // The field is the slow part (every pixel goes through the colorbar), so its values are cached apart from
   // their coordinates and the profiles: editing the axes, the units or the scale bar, or drawing or dragging a
@@ -197,10 +203,12 @@ export function setupMapTool(ws: Workspace) {
   // the drop reads the field once more.
   function computeResult(panel: Panel, image: ImageData | PixelImage) {
     const key = JSON.stringify([panel.grid.corners, panel.colorbar, panel.settings, panel.map.bin]);
-    let hit = state.field.get(panel.id);
-    if (!hit || hit.image !== image || (hit.key !== key && !app.drag)) {
-      hit = { key, image, values: extractFieldValues(image, panel) };
-      state.field.set(panel.id, hit);
+    let ofImage = state.field.get(image);
+    if (!ofImage) state.field.set(image, (ofImage = new Map()));
+    let hit = ofImage.get(panel.id);
+    if (!hit || (hit.key !== key && !app.drag)) {
+      hit = { key, values: extractFieldValues(image, panel) };
+      ofImage.set(panel.id, hit);
     }
     const v = hit.values;
     return { ...(v.error ? v : withCoords(v as FieldValues, panel)), profiles: sampleProfiles(image, panel) };
@@ -224,9 +232,7 @@ export function setupMapTool(ws: Workspace) {
       'Click the bottom-right corner of the plot area.',
     ],
     modeTexts: {
-      // The mode bar's button reads Cancel until the first tick, then Done, so the texts name neither.
-      xtick: ['Click a labelled tick on the x axis, then type its value. Repeat for each tick.'],
-      ytick: ['Click a labelled tick on the y axis, then type its value. Repeat for each tick.'],
+      ...AXIS_MODE_TEXTS,
       profile: ['Click the start of the profile.', 'Click the end of the profile. Hold Alt to disable axis snapping.'],
       scale: SCALE_MODE_TEXTS,
     },
@@ -319,16 +325,8 @@ export function setupMapTool(ws: Workspace) {
   }
 
   function drawOverlay(ctx: CanvasRenderingContext2D, v: ViewerApi, panel: Panel) {
-    ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
-    ctx.textBaseline = 'bottom';
-    for (const key of ['x', 'y'] as const) {
-      for (const k of panel.map[key].ticks) {
-        const q = onAxisEdge(panel, key, k);
-        drawHandle(ctx, v, q, AXIS_COLORS[key], 'circle');
-        if (Number.isFinite(k.value))
-          label(ctx, v.toScreen(q), formatNumber(k.value), AXIS_COLORS[key], key === 'x' ? 'below' : 'left');
-      }
-    }
+    // (sets the labels' font and baseline)
+    axes.draw(ctx, v, panel);
     for (const l of panel.map.profiles) {
       const color = profileColor(panel, l);
       segmentPath(ctx, v, l.a, l.b);
@@ -396,17 +394,8 @@ export function setupMapTool(ws: Workspace) {
   function drawModePreview(ctx: CanvasRenderingContext2D, v: ViewerApi, m: Mode, hover: Point | undefined) {
     if (!hover) return;
     const panel = ws.activePanel();
-    if ((m.type === 'xtick' || m.type === 'ytick') && panel.grid.corners) {
-      // The line through the plot at the pointer's axis position, and where
-      // the tick will go on the edge.
-      const key = m.type[0] as AxisKey;
-      const q = onAxisEdge(panel, key, hover);
-      const t = axisT(panel, key, q);
-      const c = panel.grid.corners;
-      const [a, b] = key === 'x' ? [bilinear(c, t, 0), q] : [q, bilinear(c, 1, t)];
-      line(ctx, v, a, b, AXIS_COLORS[key]);
-      drawHandle(ctx, v, q, AXIS_COLORS[key], 'circle');
-    } else if (m.type === 'profile' && m.points.length === 1) {
+    if (axes.preview(ctx, v, m, hover)) return;
+    if (m.type === 'profile' && m.points.length === 1) {
       // In the color the new profile will get.
       line(ctx, v, m.points[0], ws.snapAxis(m.points[0], hover), profileColorAt(panel.map.profiles.length));
     } else {
@@ -434,7 +423,12 @@ export function setupMapTool(ws: Workspace) {
     const y = coord('y', v);
     const hit = mapAt(ws.resultFor(panel) as MapResult, panel, p);
     if (!hit) return `${x}, ${y}`;
-    const end = hit.flags & FLAG_HIGH ? ' · at colorbar top' : hit.flags & FLAG_LOW ? ' · at colorbar bottom' : '';
+    const end =
+      hit.flags & FLAG_HIGH
+        ? ' · at the high end of the colorbar'
+        : hit.flags & FLAG_LOW
+          ? ' · at the low end of the colorbar'
+          : '';
     return `${x}, ${y}: ${formatNumber(hit.value)}  (ΔE ${hit.deltaE.toFixed(1)}${end})`;
   }
 
@@ -445,13 +439,7 @@ export function setupMapTool(ws: Workspace) {
   }
 
   function onClick(mode: Mode | null, p: Point, e: PointerEvent) {
-    if (mode?.type === 'xtick' || mode?.type === 'ytick') {
-      const key = mode.type[0] as AxisKey;
-      const tick = createAxisTick(onAxisEdge(ws.activePanel(), key, p));
-      ws.commit((pn) => pn.map[key].ticks.push(tick));
-      focusAxisTick(key, tick.id);
-      return true;
-    }
+    if (axes.click(mode, p)) return true;
     if (mode?.type === 'scale') return scaleBarClick(ws, mode, p, e);
     if (mode?.type === 'profile') {
       const q = mode.points.length === 1 && !e.altKey ? ws.snapAxis(mode.points[0], p) : p;
@@ -499,22 +487,19 @@ export function setupMapTool(ws: Workspace) {
       if (near(l.a)) return { kind: 'profileEnd', id: l.id, end: 'a' };
       if (near(l.b)) return { kind: 'profileEnd', id: l.id, end: 'b' };
     }
-    for (const key of ['x', 'y'] as const)
-      for (const k of panel.map[key].ticks)
-        if (near(onAxisEdge(panel, key, k))) return { kind: 'axisTick', key, id: k.id };
+    const tick = axes.hit(panel, p, tol);
+    if (tick) return tick;
     const l = profileAt(p, tol);
     return l ? { kind: 'profileMove', id: l.id, start: p, a: l.a, b: l.b } : null;
   }
 
   function onHandleDrag(handle: Handle, p: Point, e: PointerEvent) {
-    if (handle.kind !== 'axisTick' && handle.kind !== 'profileEnd' && handle.kind !== 'profileMove') return;
+    if (axes.drag(handle, p)) return;
+    if (handle.kind !== 'profileEnd' && handle.kind !== 'profileMove') return;
     // The drag takes the line; a sweep would pull it back each frame.
     stopSweep();
     const panel = ws.activePanel();
-    if (handle.kind === 'axisTick') {
-      const k = panel.map[handle.key].ticks.find((x) => x.id === handle.id);
-      if (k) Object.assign(k, onAxisEdge(panel, handle.key, p));
-    } else {
+    {
       // Ctrl- or Cmd-dragging a line moves a copy of it and leaves the original.
       if (handle.kind === 'profileMove' && !handle.started) {
         handle.started = true;
@@ -569,22 +554,11 @@ export function setupMapTool(ws: Workspace) {
 
   $('viewer').addEventListener('pointerleave', () => ws.tool().kind === 'map' && setTrace(null));
 
-  // Axis ticks need the plot area: their position is measured along it.
-  function toggleMode(type: MapModeType) {
-    if (app.mode?.type === type) return ws.setMode(null);
-    if ((type === 'xtick' || type === 'ytick') && !ws.activePanel().grid.corners) {
-      ws.toast('Place the plot area first.', true);
-      return;
-    }
-    ws.setMode(type);
-    // Ticks are added until Done, like colorbar ticks.
-    if (type !== 'profile') {
-      app.mode!.done = true;
-      ws.updateModebar();
-    }
+  function toggleMode(type: MapModeType | AxisModeType) {
+    if (type !== 'profile') return axes.toggleMode(type);
+    ws.setMode(app.mode?.type === type ? null : type);
   }
-  for (const type of ['xtick', 'ytick', 'profile'] as const)
-    ws.addHotkey(type, () => toggleMode(type), { tool: 'map' });
+  ws.addHotkey('profile', () => toggleMode('profile'), { tool: 'map' });
 
   // Copy and paste profiles, also between panels and pages. The clipboard is
   // this tab's, not the system's: profiles mean nothing outside a figure.

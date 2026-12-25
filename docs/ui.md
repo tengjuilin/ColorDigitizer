@@ -65,6 +65,10 @@ Settings needed on every run stay visible, not in Options (the Agent card's Mode
 Known exceptions, which are the standard for their cards:
 
 - **Colorbar and Axes**: the tick pair (Add ticks + Type a tick, Add x ticks + Add y ticks) sits right after the main step, before the fields, because ticks are placed next.
+- **Plot's Axes**: the *Plot type* field comes first, before the main step, because it decides which axes the card shows: *Place value axis points* (bar or box) or the pair *Place x points* + *Place y points* (scatter, line). Each axis then has its Scale and a table of its two points' values.
+- **Plot's Datasets**: after the legend groups (chips, Add legend group + Pick color, Name), a bar plot shows the table of axes groups its points form (name, points) and their count in Options, so the grouping is checked where the points are added. *Delete point* (danger) is last.
+- **Polar's Chart**: *Chart type* (Pie or donut, Polar scatter) comes first, then *Place center*. A pie then has its *Radius* and *Hole* (px). A polar scatter plot then has *Place radius ticks* + *Place angle ticks*, Radius scale and the two ticks' values per pair; *Angle unit* is in Options. The Hint says where angle 0 is and which way angles grow.
+- **Polar's Slices** (pie) and **Series** (polar scatter): one section that changes with the chart type. Slices: *Detect slices* (main step), *Add boundaries* + *Delete boundary*, the slices in row order (number with swatch, name, %), *Ring total*. Series: as Plot's Datasets without axes groups.
 - **Grid**: *Detect rows and columns* is a second block button right after Rows and Columns, since it fills them. *Read labels with AI* lives in the *Row and column labels* disclosure.
 - **Results** (all tools, one layout): head with toggles → `Notice` → summary `Hint` → fields (the measurement shown) → table → *Download CSV* (`MainStep`, primary) → `SplitActions` *Long CSV* + *Copy table* → `Options` (rarely changed settings such as Map's bin size). Results cards have no badge.
 
@@ -87,7 +91,7 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 - **Pairs**: two related buttons share a row in equal halves (`SplitActions`); a third takes half of the next row (Polygon).
 - **Key caps**: a button with a hotkey passes `hotkey="<action id>"`; the first key is drawn as a cap. `noCap` for zoom, Fit, page flips, Undo and Redo, whose keys are in the tooltip only.
 - **Toggles**: `pressed={…}` sets `.active` and `aria-pressed` together. Two-way modes are a `.segmented` pair (Agent only / Agent decision).
-- **Busy and swap**: a long action shows its state in the label with "…" ("Reading…"). Run and Stop are two buttons switched with `hidden`, not one relabelled button.
+- **Busy and swap**: a long action shows its state in the label with "…". One that waits for a server can be stopped: Run and Stop (*Read labels with AI* and *Stop reading*) are two buttons switched with `hidden`, not one relabelled button.
 
 ## 5. Badges and tags
 
@@ -124,6 +128,17 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 | How map x/y are reported | **Coordinates**: `Axis values`, `Pixels`, `Scale bar` | X axis, units |
 | The heatmap values painted back over the figure | **Show reconstruction** | Reconstruct |
 | The ROI statistic shown in the Results table | **Measurement** | Show, Metric |
+| One set of points of a chart, one per legend entry (Polar); Plot calls it a **Legend group** ("Add legend group", "Pick color" (the full "Pick legend group color" does not fit half the card; Settings uses it), "Delete the legend group"; user, 2026-11-10), in its *Datasets* card | **Series** ("Pick series color", "Delete the series") | dataset, group, trace |
+| The two clicked points of a Plot axis that carry typed values | **axis points** ("Place value axis points", "Place x points") | ticks, calibration |
+| One place along a bar or box plot's category axis, with one center value per legend group (Plot) | **Axes group** (user, 2026-11-10; *category* in code and in CSV and JSON keys) | category, group, label |
+| A gap in a Map axis | **Axis break** ("Add x break") | cut, split |
+| Values for evenly spaced ticks from two typed ones | **Fill values** | auto-fill, extrapolate |
+| Finding a chart's elements from its pixels (Polar) | **Detect** | find, scan |
+| The middle of a pie, donut or polar plot (Polar) | **Center** ("Place center") | origin, pole |
+| A share of a pie or donut ring (Polar) | **Slice** ("Detect slices"; rows numbered from 12 o'clock clockwise, "Slice n" until named) | wedge, sector |
+| The line between two slices (Polar) | **Boundary** ("Add boundaries", "Delete boundary") | edge, divider, spoke |
+| What a whole ring stands for, so a slice's value is its share × total | **Ring total** | sum, scale |
+| Clicked points of a polar scatter plot with typed values | **Radius ticks**, **Angle ticks** ("Place radius ticks") | axis points, rings |
 
 ## 7. Text
 
@@ -152,7 +167,7 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 
 - **Top bar** (both pages): brand (logo + name, linking to the landing page, with `title`), the tool switch, then page actions. On the extract page: Open file… (primary), the file name, then Undo, Redo, Export project (.zip), Settings, each with an icon.
 - **View bar**: page flips, zoom − / % / +, Fit, Crosshair, Overlay; size and page count on the left. The file name is shown once, in the top bar.
-- **Settings dialog**: a nav of sections (Agent, Matching, Hotkeys, Colors, Import and export), each pane a column of `Field`s with the same rules as the sidebar. Reset buttons read "Reset all X" and are danger, last. Export and Import pair up: "Export settings (.zip)" / "Import settings (.zip)".
+- **Settings dialog**: a nav of sections (Agent, Matching, View, Hotkeys, Colors, Import and export), each pane a column of `Field`s with the same rules as the sidebar. Reset buttons read "Reset all X" and are danger, last. Export and Import pair up: "Export settings (.zip)" / "Import settings (.zip)".
 - **Landing page**: one card per tool, titled with the tool's name as in the tool switch (Heatmap, ROI, Map), a one-line description, three bullets and an "Open the X tool →" link.
 
 ## 10. Checklist for a new or changed card

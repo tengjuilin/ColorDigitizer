@@ -7,7 +7,14 @@ import type { ChatClient, FigExtractApi } from './agent.ts';
 
 /** The OpenRouter SDK module (npm @openrouter/sdk), loaded lazily by agent/openrouter-client.ts; tests and mocks may set globalThis.OpenRouterSDK. */
 export interface OpenRouterSdk {
-  OpenRouter: new (opts: { apiKey: string; appTitle?: string; httpReferer?: string; serverURL?: string }) => ChatClient;
+  OpenRouter: new (opts: {
+    apiKey: string;
+    appTitle?: string;
+    httpReferer?: string;
+    serverURL?: string;
+    /** The SDK's RetryConfig: how long it repeats a request after a server or connection error. */
+    retryConfig?: object;
+  }) => ChatClient;
 }
 
 /** The classic-script embed of pdf.js used from file:// (scripts/embed-pdfjs.mjs). */

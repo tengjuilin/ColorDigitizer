@@ -112,10 +112,10 @@ export const toLlmTool = (name: string, { description, args }: ActionSpec): LlmT
 });
 
 // Tool definitions in the SDK's chat format.
-export function llmTools() {
+export function llmTools(actions: readonly string[] = LLM_ACTIONS, runner: Record<string, ActionSpec> = RUNNER_TOOLS) {
   return [
-    ...LLM_ACTIONS.map((n) => toLlmTool(n, AGENT_ACTIONS[n])),
-    ...Object.entries(RUNNER_TOOLS).map(([n, t]) => toLlmTool(n, t)),
+    ...actions.map((n) => toLlmTool(n, AGENT_ACTIONS[n])),
+    ...Object.entries(runner).map(([n, t]) => toLlmTool(n, t)),
   ];
 }
 
@@ -135,18 +135,21 @@ export function progressNote({
   viewedPages,
   panels,
   currentPage,
+  thing = 'heatmap',
 }: {
   pages: number[];
   viewedPages: Set<number>;
   panels: RunPanel[];
   currentPage: number;
+  /** What the agent extracts, for the texts: "heatmap" or "chart". */
+  thing?: string;
 }) {
   const left = pages.filter((p) => !viewedPages.has(p));
   const here = panels.filter((p) => p.page === currentPage && p.started);
   const parts = [];
   if (here.length)
     parts.push(
-      `Page ${currentPage} panels: ${here.map((p) => `${p.name}${p.ready ? '' : ' (incomplete)'}`).join(', ')}. Is every heatmap on this page in the list? If not, add_panel for the next one.`,
+      `Page ${currentPage} panels: ${here.map((p) => `${p.name}${p.ready ? '' : ' (incomplete)'}`).join(', ')}. Is every ${thing} on this page in the list? If not, add_panel for the next one.`,
     );
   parts.push(
     left.length ? `Pages not looked at yet: ${left.join(', ')}.` : 'Every page of the run has been looked at.',
@@ -163,19 +166,21 @@ export function finishCheck({
   panels,
   checked,
   refusals = 0,
+  thing = 'heatmap',
 }: {
   pages: number[];
   viewedPages: Set<number>;
   panels: RunPanel[];
   checked?: boolean;
   refusals?: number;
+  thing?: string;
 }): { message: string; checklist: boolean } | null {
   if (refusals >= MAX_FINISH_REFUSALS) return null;
   const left = pages.filter((p) => !viewedPages.has(p));
   const many = left.length > 1;
   if (left.length)
     return {
-      message: `Not finished: page${many ? 's' : ''} ${left.join(', ')} ${many ? 'were' : 'was'} not looked at. go_to_page and view_page ${many ? 'each' : 'it'}, calibrate every heatmap on ${many ? 'them' : 'it'}, then call finish again.`,
+      message: `Not finished: page${many ? 's' : ''} ${left.join(', ')} ${many ? 'were' : 'was'} not looked at. go_to_page and view_page ${many ? 'each' : 'it'}, calibrate every ${thing} on ${many ? 'them' : 'it'}, then call finish again.`,
       checklist: false,
     };
   const incomplete = panels.filter((p) => p.started && !p.ready);
@@ -197,7 +202,7 @@ export function finishCheck({
     )
     .join('; ');
   return {
-    message: `Final check before finishing. Calibrated so far: ${byPage}. view_page each page once more (whole page) and compare: does every heatmap have its own panel? If one is missing, add_panel and calibrate it. When all are done, call finish again.`,
+    message: `Final check before finishing. Calibrated so far: ${byPage}. view_page each page once more (whole page) and compare: does every ${thing} have its own panel? If one is missing, add_panel and ${thing === 'heatmap' ? 'calibrate' : 'extract'} it. When all are done, call finish again.`,
     checklist: true,
   };
 }

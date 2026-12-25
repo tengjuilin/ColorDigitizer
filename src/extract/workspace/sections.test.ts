@@ -21,6 +21,13 @@ test('sectionVisible: the Agent card shows for heatmaps only, and only with a fi
   assert.equal(sectionVisible(true, map, 'sec-agent'), false);
 });
 
+test('sectionVisible: a tool can hide fixed sections (the Plot tool has no colorbar)', () => {
+  const plot = { kind: 'plot' as const, sections: ['sec-axes'], hiddenSections: ['sec-colorbar'] };
+  assert.equal(sectionVisible(true, plot, 'sec-grid'), true);
+  assert.equal(sectionVisible(true, plot, 'sec-colorbar'), false);
+  assert.equal(sectionVisible(true, plot, 'sec-axes'), true);
+});
+
 test('allSections lists each section once', () => {
   const ids = allSections([heatmap, roi, map]);
   assert.equal(new Set(ids).size, ids.length);

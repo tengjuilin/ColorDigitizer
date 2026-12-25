@@ -370,9 +370,22 @@ export function panelFileBases(panels: Panel[]) {
   const used = new Set();
   return panels.map((panel, i) => {
     let base = safeFileName(panel.name);
-    while (used.has(base)) base += `_${i + 1}`;
-    used.add(base);
+    // Ignoring case: macOS and Windows unpack "Fig A" and "fig a" into one file.
+    while (used.has(base.toLowerCase())) base += `_${i + 1}`;
+    used.add(base.toLowerCase());
     return base;
+  });
+}
+
+// The files with a number added to every path another one has (ignoring case): the long table of "Fig 2" and the
+// matrix of a panel "Fig 2 long" are both Fig_2_long.csv, and the zip would keep only the last.
+export function uniquePaths(files: ZipFile[]): ZipFile[] {
+  const used = new Set<string>();
+  return files.map((f) => {
+    let path = f.path;
+    for (let n = 2; used.has(path.toLowerCase()); n++) path = f.path.replace(/(\.[^./]*)?$/, `_${n}$1`);
+    used.add(path.toLowerCase());
+    return path === f.path ? f : { ...f, path };
   });
 }
 
@@ -413,7 +426,7 @@ export async function buildProjectZip(
   zip.file('project.json', JSON.stringify(json, null, 2));
   zip.file('README.txt', README);
   if (sourceFile) zip.file(json.source!.originalFile as string, sourceFile);
-  for (const f of files) zip.file(f.path, f.content);
+  for (const f of uniquePaths(files)) zip.file(f.path, f.content);
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
 }
 

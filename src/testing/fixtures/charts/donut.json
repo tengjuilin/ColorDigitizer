@@ -1,0 +1,166 @@
+{
+  "image": "donut.png",
+  "width": 700,
+  "height": 500,
+  "name": "donut",
+  "tool": "polar",
+  "kind": "donut",
+  "polar": {
+    "center": {
+      "x": 280,
+      "y": 260
+    },
+    "radius": 180,
+    "zeroDeg": -90,
+    "clockwise": true,
+    "inner": 90,
+    "rings": [
+      {
+        "r0": 90,
+        "r1": 180,
+        "total": 96.29
+      }
+    ],
+    "slices": [
+      {
+        "ring": 0,
+        "name": "Ionizable lipid",
+        "value": 47.56,
+        "percent": 49.39246,
+        "startDeg": 0,
+        "endDeg": 177.812857,
+        "rgb": [230, 75, 53],
+        "printed": "49.4%",
+        "printedBox": {
+          "x0": 396.786,
+          "y0": 251.537,
+          "x1": 432.796,
+          "y1": 261.376
+        },
+        "startPage": {
+          "x": 280,
+          "y": 80
+        }
+      },
+      {
+        "ring": 0,
+        "name": "Helper lipid",
+        "value": 9.58,
+        "percent": 9.949112,
+        "startDeg": 177.812857,
+        "endDeg": 213.62966,
+        "rgb": [77, 187, 213],
+        "printed": "9.9%",
+        "printedBox": {
+          "x0": 229.018,
+          "y0": 384.064,
+          "x1": 257.627,
+          "y1": 393.902
+        },
+        "startPage": {
+          "x": 286.869,
+          "y": 439.869
+        }
+      },
+      {
+        "ring": 0,
+        "name": "Cholesterol",
+        "value": 37.65,
+        "percent": 39.100634,
+        "startDeg": 213.62966,
+        "endDeg": 354.391941,
+        "rgb": [0, 160, 135],
+        "printed": "39.1%",
+        "printedBox": {
+          "x0": 131.075,
+          "y0": 221.43,
+          "x1": 166.837,
+          "y1": 231.268
+        },
+        "startPage": {
+          "x": 180.312,
+          "y": 409.874
+        }
+      },
+      {
+        "ring": 0,
+        "name": "PEG-lipid",
+        "value": 1.5,
+        "percent": 1.557794,
+        "startDeg": 354.391941,
+        "endDeg": 360,
+        "rgb": [60, 84, 136],
+        "startPage": {
+          "x": 262.41,
+          "y": 80.862
+        }
+      }
+    ]
+  },
+  "legend": {
+    "box": {
+      "x0": 500,
+      "y0": 218,
+      "x1": 612.774,
+      "y1": 302
+    },
+    "entries": [
+      {
+        "slice": 0,
+        "label": "Ionizable lipid",
+        "swatch": {
+          "x": 512,
+          "y": 228.5
+        },
+        "box": {
+          "x0": 531.212,
+          "y0": 222.772,
+          "x1": 607.835,
+          "y1": 234.662
+        }
+      },
+      {
+        "slice": 1,
+        "label": "Helper lipid",
+        "swatch": {
+          "x": 512,
+          "y": 249.5
+        },
+        "box": {
+          "x0": 531.041,
+          "y0": 243.772,
+          "x1": 594.092,
+          "y1": 255.662
+        }
+      },
+      {
+        "slice": 2,
+        "label": "Cholesterol",
+        "swatch": {
+          "x": 512,
+          "y": 270.5
+        },
+        "box": {
+          "x0": 530.647,
+          "y0": 264.614,
+          "x1": 594.841,
+          "y1": 274.237
+        }
+      },
+      {
+        "slice": 3,
+        "label": "PEG-lipid",
+        "swatch": {
+          "x": 512,
+          "y": 291.5
+        },
+        "box": {
+          "x0": 531.003,
+          "y0": 285.614,
+          "x1": 583.968,
+          "y1": 297.662
+        }
+      }
+    ]
+  }
+}

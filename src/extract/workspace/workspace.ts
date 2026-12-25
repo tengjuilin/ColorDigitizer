@@ -230,8 +230,14 @@ export function createWorkspace(): Workspace {
   // ---------------------------------------------------------------- misc UI
 
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  // An empty message hides the toast (a step it asked for is done).
   function toast(msg: string, isError = false) {
     const el = $('toast');
+    if (!msg) {
+      clearTimeout(toastTimer);
+      el.hidden = true;
+      return;
+    }
     // Errors interrupt a screen reader (alert); other toasts wait for a pause (status).
     el.setAttribute('role', isError ? 'alert' : 'status');
     el.setAttribute('aria-live', isError ? 'assertive' : 'polite');
@@ -297,7 +303,7 @@ export function createWorkspace(): Workspace {
       else a.removeAttribute('aria-current');
     }
     if (tool.title) document.title = tool.title;
-    // Keep the URL (#heatmap / #roi / #map) in step, e.g. when undo switches tools.
+    // Keep the URL (#heatmap / #roi / #map / #plot / #polar) in step, e.g. when undo switches tools.
     if (location.hash !== `#${kind}`) history.replaceState(null, '', `#${kind}`);
     app.tableCell = null;
     app.hoverCell = null;
@@ -308,6 +314,7 @@ export function createWorkspace(): Workspace {
     }
     notify({ light: true }); // after `tool` and the active panel are switched; changed() below renders in full
     if (!quiet) changed();
+    if (tool.minRenderScale) void w.ensureRenderScale(tool.minRenderScale);
   }
 
   // ---------------------------------------------------------------- modules
@@ -354,6 +361,7 @@ export function createWorkspace(): Workspace {
       w.showZoom(v);
     },
     wantsLoupe: () => !!app.mode,
+    view: () => ws.settings.view,
     handlePoint: (handle, p) => w.handlePoint(handle, p),
     wantsDrag: () => !!tool.wantsDrag?.(),
     onDragStart: (p, e) => tool.onDragStart?.(p, e),

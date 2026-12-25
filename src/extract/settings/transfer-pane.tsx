@@ -1,9 +1,9 @@
 // Import and export pane of the Settings dialog: all settings as a zip, and Reset. Import keeps the current
-// API key when the file has none; Reset keeps the key too.
+// API key and base URL when the file has no key; Reset keeps the key too.
 import JSZip from 'jszip';
 import { useRef, useState } from 'react';
 import { Actions, Btn, Check, Notice, SplitActions } from '../../ui/index.ts';
-import { buildSettingsZip, defaultSettings, readSettingsFile } from './settings.ts';
+import { buildSettingsZip, defaultSettings, mergeImport, readSettingsFile } from './settings.ts';
 import { useSettingsCtl } from './settings-ctl.ts';
 
 export function TransferPane() {
@@ -23,11 +23,13 @@ export function TransferPane() {
     input.value = '';
     if (!file) return;
     try {
-      const { settings: next, hasKey } = await readSettingsFile(JSZip, file, file.name);
-      const cur = ctl.settings.agent;
-      if (!hasKey) next.agent = { ...next.agent, key: cur.key, rememberKey: cur.rememberKey };
+      const read = await readSettingsFile(JSZip, file, file.name);
+      const { next, skippedBase } = mergeImport(ctl.settings.agent, read);
       ctl.replaceAll(next);
-      ws.toast(`Settings imported from ${file.name}${hasKey ? ', with an API key' : ''}.`);
+      const { base } = next.agent;
+      const withKey = read.hasKey ? `, with an API key${base ? ` and the API base URL ${base}` : ''}` : '';
+      const kept = skippedBase ? ` Its API base URL was left out: ${skippedBase}` : '';
+      ws.toast(`Settings imported from ${file.name}${withKey}.${kept}`);
     } catch (err) {
       console.error(err);
       ws.toast(`Could not import settings: ${(err as Error).message}`, true);
@@ -63,7 +65,7 @@ export function TransferPane() {
         </Btn>
         <Btn
           icon="upload"
-          title="Replace the current settings with a settings zip. If the file has no API key, the current key is kept."
+          title="Replace the current settings with a settings zip. If the file has no API key, the current key and API base URL are kept."
           onClick={() => fileInput.current?.click()}
         >
           Import settings (.zip)

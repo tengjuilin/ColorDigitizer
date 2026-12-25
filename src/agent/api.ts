@@ -7,8 +7,8 @@
 //
 // Answers to typed questions carry a confidence. Below `policy.minConfidence`
 // an answer is logged but not applied, and the question stays open for a
-// human. Every mutating call and every decision is logged; both logs go into
-// the project zip (agent/actions.json, agent/decisions.json).
+// human. Every mutating call and every decision is logged, per project; both
+// logs go into the project zip (agent/actions.json, agent/decisions.json).
 
 import { rgbToLab } from 'colormeris';
 import {
@@ -33,20 +33,27 @@ import type {
   BatchAction,
   Decision,
   FigExtractApi,
+  GoToPageOptions,
   HeatmapResult,
   MapResult,
   Panel,
   PanelResult,
+  PlotResult,
   Point,
+  PolarResult,
+  Project,
   Question,
   QuestionType,
   ResultJson,
   RoiGeom,
   RoiResult,
   RunOptions,
+  ToolKind,
   Workspace,
 } from '../types/index.ts';
 import { averagePixel, colorbarNote, tickNote } from './action-notes.ts';
+import { createChartHandlers } from './chart-api.ts';
+import { plotResultJson, polarResultJson } from './chart-json.ts';
 import { round } from './round.ts';
 import {
   AGENT_ACTIONS,
@@ -70,8 +77,13 @@ type Handlers = { [K in keyof ActionArgsMap]: (args: ActionArgsMap[K]) => unknow
 export function createAgentApi(ws: Workspace): FigExtractApi {
   const { app } = ws;
   const policy: FigExtractApi['policy'] = { minConfidence: 0.9, humanSources: ['human'] };
-  const actionLog: ActionLogEntry[] = [];
-  const decisions: Decision[] = [];
+  // The logs belong to the project: the next file starts with empty ones.
+  const logs = new WeakMap<Project, { actions: ActionLogEntry[]; decisions: Decision[] }>();
+  function logOf(project = app.project) {
+    let log = logs.get(project);
+    if (!log) logs.set(project, (log = { actions: [], decisions: [] }));
+    return log;
+  }
 
   const findPanel = (id: string) => app.project.panels.find((p) => p.id === id);
   // undefined while the page is not rendered; callers check what they need (cast: pure code takes a PixelImage).
@@ -80,6 +92,14 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
     if (!app.sourceCanvas) throw new Error('No file is loaded. Use open_url first.');
   };
 
+  // goToPage tells the user in the page what went wrong; the agent needs an error, or it works on the old page.
+  async function showPage(page: number, opts?: GoToPageOptions) {
+    const file = app.project.source;
+    await ws.goToPage(page, opts);
+    if (app.project.source !== file) throw new Error('Another file was opened meanwhile.');
+    if (ws.currentPage() !== page) throw new Error(`Page ${page} could not be shown.`);
+  }
+
   // Make the panel active (switching tool and page as needed) and return it.
   async function takePanel(id?: string): Promise<Panel> {
     needSource();
@@ -87,7 +107,7 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
     const panel = findPanel(id);
     if (!panel) throw new Error(`No panel "${id}".`);
     if (panel.tool !== ws.tool().kind) ws.setTool(panel.tool, { quiet: true });
-    if (panel.page !== ws.currentPage()) await ws.goToPage(panel.page, { keepActive: true });
+    if (panel.page !== ws.currentPage()) await showPage(panel.page, { keepActive: true });
     app.project.activePanelId = panel.id;
     ws.changed();
     return panel;
@@ -111,6 +131,9 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
       panel.settings.maxDeltaE,
       panel.colorbar.scale,
       panel.tool === 'map' ? panel.map.profiles.map((l) => [l.id, l.name]) : null,
+      // Names and categories the chart JSON reads beside its values.
+      panel.tool === 'plot' ? [panel.plot.series, panel.plot.categoryNames] : null,
+      panel.tool === 'polar' ? [panel.polar.series, panel.polar.slices, panel.polar.spokes] : null,
     ]);
     const hit = resultMemo.get(res);
     if (hit && hit.sig === sig) return hit;
@@ -120,10 +143,25 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
     return entry;
   }
 
+  // One branch per tool: a new tool must say how its result reads, never fall through to another tool's shape.
   function toResultJson(panel: Panel, res: PanelResult): ResultJson {
-    if (panel.tool === 'heatmap') return heatmapResultJson(panel, res as HeatmapResult) as ResultJson;
-    if (panel.tool === 'map') return mapResultJson(panel, res as MapResult) as ResultJson;
-    return roiResultJson(panel, res as RoiResult, (r, c) => boxLabel(panel.grid, r, c)) as ResultJson;
+    const tool: ToolKind = panel.tool;
+    switch (tool) {
+      case 'heatmap':
+        return heatmapResultJson(panel, res as HeatmapResult) as ResultJson;
+      case 'map':
+        return mapResultJson(panel, res as MapResult) as ResultJson;
+      case 'roi':
+        return roiResultJson(panel, res as RoiResult, (r, c) => boxLabel(panel.grid, r, c)) as ResultJson;
+      case 'plot':
+        return plotResultJson(panel, res as PlotResult) as ResultJson;
+      case 'polar':
+        return polarResultJson(panel, res as PolarResult) as ResultJson;
+      default: {
+        const never: never = tool;
+        throw new Error(`No result JSON for tool ${never}`);
+      }
+    }
   }
 
   // Hash of the panel's current values, or null while it has no result.
@@ -136,25 +174,31 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
     return currentHash(panel) === panel.review.resultHash ? panel.review.status : 'stale';
   }
 
+  // The cells the answers leave out. A later answer about a cell replaces the earlier one, so keep takes an
+  // exclusion back.
+  function excludedCells(panel: Panel, hash: string | null) {
+    const cells = new Map<string, { row: number; col: number }>();
+    for (const d of logOf().decisions) {
+      if (!d.applied || d.panelId !== panel.id) continue;
+      let about: { row: number; col: number }[] = [];
+      if (d.type === 'classify_flagged') about = [{ row: d.evidence.row as number, col: d.evidence.col as number }];
+      // Panel-wide answers apply to the values they were made on.
+      else if (d.type === 'classify_flagged_cells' && d.questionId!.endsWith(`:${hash}`))
+        about = d.evidence.cells as { row: number; col: number }[];
+      for (const c of about) {
+        const key = `${c.row},${c.col}`;
+        if (d.answer === 'exclude' || d.answer === 'exclude_all') cells.set(key, c);
+        else cells.delete(key);
+      }
+    }
+    return [...cells.values()];
+  }
+
   function resultsJson(panel: Panel): ResultJson {
     const { json, hash } = resultEntry(panel);
     const out: ResultJson = { ...json };
     if (out.error) return out;
-    if (panel.tool === 'heatmap') {
-      const mine = decisions.filter((d) => d.applied && d.panelId === panel.id);
-      out.excluded = [
-        ...mine
-          .filter((d) => d.type === 'classify_flagged' && d.answer === 'exclude')
-          .map((d) => ({ row: d.evidence.row, col: d.evidence.col })),
-        // Panel-wide exclusions apply to the values they were made on.
-        ...mine
-          .filter(
-            (d) =>
-              d.type === 'classify_flagged_cells' && d.answer === 'exclude_all' && d.questionId!.endsWith(`:${hash}`),
-          )
-          .flatMap((d) => d.evidence.cells as { row: number; col: number }[]),
-      ];
-    }
+    if (panel.tool === 'heatmap') out.excluded = excludedCells(panel, hash);
     out.review = panel.review
       ? {
           status: reviewStatus(panel),
@@ -166,9 +210,13 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
     return out;
   }
 
-  function questions(panelId?: string): Question[] {
-    // The typed questions cover heatmaps and ROI; maps have none yet.
-    const panels = app.project.panels.filter((p) => p.tool !== 'map' && (!panelId || p.id === panelId));
+  // The open questions; with `answered`, also those with an answer, which can be answered again.
+  function questions(panelId?: string, { answered = false } = {}): Question[] {
+    const { decisions } = logOf();
+    // The typed questions cover heatmaps and ROI; maps and charts have none yet.
+    const panels = app.project.panels.filter(
+      (p) => (p.tool === 'heatmap' || p.tool === 'roi') && (!panelId || p.id === panelId),
+    );
     const results: Record<string, ResultJson> = {};
     const hashes: Record<string, string> = {};
     const detections: Record<string, ReturnType<typeof detectGridSize>> = {};
@@ -180,7 +228,7 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
       results[p.id] = resultsJson(p);
       hashes[p.id] = hash;
     }
-    return openQuestions({ panels, results, hashes, detections, decisions }).map((q) => {
+    return openQuestions({ panels, results, hashes, detections, decisions: answered ? [] : decisions }).map((q) => {
       const last = [...decisions].reverse().find((d) => d.questionId === q.id);
       return last ? { ...q, escalated: { answer: last.answer, confidence: last.confidence, source: last.source } } : q;
     });
@@ -240,6 +288,7 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
   };
 
   const handlers: Handlers = {
+    ...createChartHandlers({ ws, takePanel, imageOf, snapOn: () => ws.settings.agent.snap !== false }),
     get_state: () => state(),
     get_results: async ({ panelId }) => resultsJson(await takePanel(panelId)),
     get_questions: ({ panelId }) => {
@@ -249,11 +298,15 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
 
     answer_question: async ({ questionId, answer, confidence = null, source = 'agent', model = null }) => {
       needSource();
-      const q = questions().find((x) => x.id === questionId);
+      const q = questions(undefined, { answered: true }).find((x) => x.id === questionId);
       if (!q)
         throw new Error(
           `No open question "${questionId}". Call get_questions again; questions change with the calibration.`,
         );
+      // An answer can be replaced, but a person's only by a person.
+      const settled = logOf().decisions.findLast((d) => d.questionId === questionId && d.applied);
+      if (settled && policy.humanSources.includes(settled.source) && !policy.humanSources.includes(source))
+        throw new Error('A person has answered this question.');
       const errs = validate(q.answerSchema, answer, 'answer');
       if (errs.length) throw new Error(errs.join('; '));
       const human = policy.humanSources.includes(source);
@@ -270,7 +323,7 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
         applied,
         time: new Date().toISOString(),
       };
-      decisions.push(d);
+      logOf().decisions.push(d);
       if (applied) {
         await takePanel(q.panelId);
         applyAnswer[q.type]?.(q, answer, d);
@@ -317,8 +370,8 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
       if (!/\.[a-z0-9]+$/i.test(name) && ext) name += `.${ext}`;
       const file = new File([blob], name, { type: blob.type });
       if (fileKind(file) === 'unknown') throw new Error(`Unsupported file type: ${name}`);
-      await ws.openFile(file);
-      if (!app.sourceCanvas) throw new Error(`Could not open ${name}.`);
+      if (!(await ws.openFile(file)))
+        throw new Error(`Could not open ${name}: it is unreadable, or the user kept the current project.`);
       return null;
     },
 
@@ -331,7 +384,7 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
       needSource();
       if (page > app.project.source!.pageCount)
         throw new Error(`The file has ${app.project.source!.pageCount} page(s).`);
-      await ws.goToPage(page);
+      await showPage(page);
       return null;
     },
 
@@ -340,8 +393,9 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
       return null;
     },
 
-    add_panel: ({ name }) => {
+    add_panel: ({ name, tool }) => {
       needSource();
+      if (tool && tool !== ws.tool().kind) ws.setTool(tool, { quiet: true });
       const active = ws.activePanel();
       const panel = createPanel(name || `Panel ${app.project.panels.length + 1}`, ws.currentPage(), ws.tool().kind);
       panel.settings = { ...active.settings };
@@ -372,6 +426,11 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
       const w = Math.hypot(cs[1].x - cs[0].x, cs[1].y - cs[0].y);
       const h = Math.hypot(cs[3].x - cs[0].x, cs[3].y - cs[0].y);
       if (w < 2 || h < 2) throw new Error('Grid is too small.');
+      // A plot area (Map, Plot) is one cell: nothing to count.
+      if (ws.tool().plotArea) {
+        ws.commit((p) => (p.grid.corners = cs));
+        return null;
+      }
       let detected: ReturnType<typeof applyGridSize> = null;
       ws.commit((p) => {
         p.grid.corners = cs;
@@ -521,7 +580,7 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
       ws.commit(
         (p) => (p.review = status ? { status, by: source, confidence: 1, note, resultHash: hash!, time } : null),
       );
-      decisions.push({
+      logOf().decisions.push({
         questionId: null,
         type: 'set_review',
         panelId: panel.id,
@@ -560,16 +619,19 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
     if (errs.length) return { ok: false, error: errs.join('; ') };
     const spec = AGENT_ACTIONS[name];
     const extra = notes.length ? { notes } : {};
+    const { project } = app;
     try {
       if (spec.mutates && app.mode) ws.setMode(null);
+      if (opts.step) app.undoStep = opts.step;
       const result = await (handlers[name as keyof Handlers] as (a: ActionArgs) => unknown)(args);
-      if (spec.mutates) actionLog.push({ action: name, args, ok: true, time: new Date().toISOString() });
+      // (into the log of the project open now: open_url starts that of its file)
+      if (spec.mutates) logOf().actions.push({ action: name, args, ok: true, time: new Date().toISOString() });
       return spec.mutates && opts.state !== false
         ? { ok: true, result: result ?? null, ...extra, state: state() }
         : { ok: true, result: result ?? null, ...extra };
     } catch (err) {
       if (spec.mutates)
-        actionLog.push({
+        logOf(project).actions.push({
           action: name,
           args,
           ok: false,
@@ -577,6 +639,8 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
           time: new Date().toISOString(),
         });
       return { ok: false, error: (err as Error).message };
+    } finally {
+      if (opts.step) app.undoStep = null;
     }
   }
 
@@ -594,11 +658,15 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
   ws.zipExtras.push(() => [
     {
       path: 'agent/actions.json',
-      content: JSON.stringify({ schema: AGENT_SCHEMA, version: AGENT_VERSION, actions: actionLog }, null, 2),
+      content: JSON.stringify({ schema: AGENT_SCHEMA, version: AGENT_VERSION, actions: logOf().actions }, null, 2),
     },
     {
       path: 'agent/decisions.json',
-      content: JSON.stringify({ schema: AGENT_SCHEMA, version: AGENT_VERSION, policy, decisions }, null, 2),
+      content: JSON.stringify(
+        { schema: AGENT_SCHEMA, version: AGENT_VERSION, policy, decisions: logOf().decisions },
+        null,
+        2,
+      ),
     },
   ]);
 
@@ -608,7 +676,7 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
     batch,
     tools: toolDefinitions,
     policy,
-    log: () => ({ actions: [...actionLog], decisions: [...decisions] }),
+    log: () => ({ actions: [...logOf().actions], decisions: [...logOf().decisions] }),
     reviewStatus,
   };
 }

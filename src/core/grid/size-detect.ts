@@ -21,7 +21,8 @@ const MIN_EDGE = 4;
 // (profile across rows). Entry i is the mean change (|ΔR|+|ΔG|+|ΔB| per line)
 // between samples i-1 and i.
 // `pxPerSample` (optional): text printed in the cells is painted over
-// first (suppressText).
+// first (suppressText). A sample at coordinate x is in pixel floor(x) (see
+// sampleCell), and readPixel rounds.
 export function edgeProfile(
   img: PixelImage,
   corners: Corners,
@@ -36,7 +37,7 @@ export function edgeProfile(
     for (let i = 0; i < samples; i++) {
       const s = (i + 0.5) / samples;
       const p = axis === 'u' ? bilinear(corners, s, w) : bilinear(corners, w, s);
-      rgb.set(readPixel(img, p.x, p.y), (j * samples + i) * 3);
+      rgb.set(readPixel(img, p.x - 0.5, p.y - 0.5), (j * samples + i) * 3);
     }
   }
   if (pxPerSample) suppressText(rgb, samples, lines, pxPerSample);
@@ -146,7 +147,9 @@ export function countCells(prof: ArrayLike<number>, P0: number, margin: number) 
   const typical = interior.length ? interior[interior.length >> 1] : 0;
   const threshold = 0.25 * typical;
   // Boundaries outside the placed range cannot be checked; assume the grid continues.
-  const present = (pos: number) => pos < 0.5 || pos > N - 1.5 || peak(pos) >= threshold;
+  // Nor can those at its ends (entry 1 is the first change, and the fitted comb is up
+  // to a sample off): corners right on the outer cells show no edge there.
+  const present = (pos: number) => pos < 1.5 || pos > N - 1.5 || peak(pos) >= threshold;
   // Cells whose centre is inside the placed range; then drop cells at either
   // end whose outer boundary shows no edge (margin outside the heatmap).
   // Interior boundaries may legitimately be faint (similar neighbouring
@@ -164,6 +167,9 @@ export function countCells(prof: ArrayLike<number>, P0: number, margin: number) 
 
 const MIN_CELL = 4; // samples
 const PERIOD_STEP = 1.005; // relative step of the cell-size search
+// How many cells a too large cell size may have merged (bestCount). Near half of the
+// range one lag is left to score a size, so 27 rows came out as 2 or 3.
+const MERGED = [3, 5, 7, 11, 13, 17, 19, 23];
 
 // Estimate the cell count along one profile. The cell size is searched
 // continuously rather than as width / n, so a grid placed a few pixels too
@@ -211,7 +217,7 @@ export function bestCount(profile: ArrayLike<number>) {
   };
   for (let grew = true; grew; ) {
     grew = false;
-    for (const k of [3, 5, 7]) {
+    for (const k of MERGED) {
       if (best.P / k < minP) continue;
       const c = refine(best.P / k);
       if (c.score >= 0.6 * best.score) {

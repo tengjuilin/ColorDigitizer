@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, test, vi } from 'vitest';
-import { createProject } from '../../extract/project/project.ts';
+import { createPanel, createProject } from '../../extract/project/project.ts';
 import { WsContext } from '../../extract/react/use-workspace.ts';
 import { defaultSettings } from '../../extract/settings/settings.ts';
 import { notify } from '../../extract/workspace/store.ts';
@@ -57,7 +57,7 @@ function setup(opts: { key?: string; base?: string; loaded?: boolean; pageCount?
     zoomToPoints: () => {},
     reviewStatus: (p: Panel) => reviews.get(p) ?? null,
   } as unknown as Workspace;
-  const runs: { s: RunSettings; finish: (v?: Error) => void }[] = [];
+  const runs: { s: RunSettings; finish: (v?: Error, finished?: boolean) => void }[] = [];
   const policy = { minConfidence: 0 };
   setAgentDeps({
     api: {
@@ -73,7 +73,10 @@ function setup(opts: { key?: string; base?: string; loaded?: boolean; pageCount?
           s.signal?.addEventListener('abort', () =>
             reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
           );
-          runs.push({ s, finish: (e) => (e ? reject(e) : resolve({ summary: 'ok', usage: usage(3) })) });
+          runs.push({
+            s,
+            finish: (e, finished = true) => (e ? reject(e) : resolve({ summary: 'ok', finished, usage: usage(3) })),
+          });
         }),
     } as never,
     settingsUi: { save: () => saved.push(1), open: (t) => opened.push(t) },
@@ -184,6 +187,16 @@ test('run: passes cacheless request settings through, shows log, cost and Stop; 
   assert.match(el('agent-status').textContent!, /^Done · Step 3 · \$0\.03/);
 });
 
+test('a run that was cut off does not read as done', async () => {
+  const { runs } = setup();
+  fireEvent.click(el('agent-run'));
+  await waitFor(() => assert.equal(runs.length, 1));
+  await act(async () => runs[0].finish(undefined, false));
+  assert.equal(el('agent-badge').textContent, 'off');
+  assert.equal(el('agent-badge').className, 'badge');
+  assert.match(el('agent-status').textContent!, /^Stopped · Step 3/);
+});
+
 test('Stop aborts the run and ends with Stopped', async () => {
   const { runs } = setup();
   fireEvent.click(el('agent-run'));
@@ -262,6 +275,33 @@ test('Needs review: a rejected panel offers Redo (a focused run), Accept anyway 
   assert.deepEqual(runs[0].s.pages, [panel.page]);
   assert.equal((button('Redo with agent') as HTMLButtonElement).disabled, true);
   assert.equal((button('Delete the panel') as HTMLButtonElement).disabled, true);
+});
+
+test('Redo runs the agent of the panel, not of the tool shown, with its own plot type', async () => {
+  const { project, reviews, runs, settings } = setup();
+  settings.agent.plotKinds = ['scatter'];
+  const plot = createPanel('Fig 1', 4, 'plot');
+  plot.plot.kind = 'line';
+  const roi = createPanel('Fig 2', 4, 'roi');
+  for (const p of [plot, roi]) {
+    p.review = { status: 'rejected', by: 'human', confidence: 1, note: '' } as Panel['review'];
+    project.panels.push(p);
+    reviews.set(p, 'rejected');
+  }
+  notify();
+  const redo = [...el('agent-review-list').querySelectorAll('button')].filter(
+    (b) => b.textContent === 'Redo with agent',
+  );
+  // The ROI tool has no agent.
+  assert.deepEqual(
+    redo.map((b) => b.disabled),
+    [false, true],
+  );
+  fireEvent.click(redo[0]);
+  await waitFor(() => assert.equal(runs.length, 1));
+  assert.equal(runs[0].s.tool, 'plot');
+  assert.deepEqual(runs[0].s.kinds, ['line']);
+  assert.deepEqual(runs[0].s.pages, [4]);
 });
 
 test('Needs review: an escalated question shows the suggestion and answers with source human', async () => {

@@ -95,6 +95,14 @@ test('the badge is plain while off or running and green once a run is done', () 
   assert.deepEqual(runBadge(runReducer(running, { type: 'end', now: 1, prefix: 'Stopped · ' })), { text: 'off' });
 });
 
+test("a run's last line is the agent's summary, or the app's reason when it was cut off", () => {
+  const last = (finished: boolean) =>
+    runReducer(initialRunState, { type: 'event', event: 'done', data: data(usage(), { summary: 's', finished }) })
+      .log[0];
+  assert.deepEqual([last(true).cls, last(true).who], ['done', 'Agent']);
+  assert.deepEqual([last(false).cls, last(false).who], ['error', 'App']);
+});
+
 test('answers read as words: button labels capitalised, suggestions in running text', () => {
   assert.equal(answerLabel('not_flagged'), 'Not flagged');
   assert.equal(answerText('real_cell'), 'real cell');

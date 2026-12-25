@@ -62,7 +62,7 @@ export function fileKind(file: File | Blob) {
   const type = file.type || '';
   if (type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
   if (type === 'application/zip' || type === 'application/x-zip-compressed' || name.endsWith('.zip')) return 'zip';
-  if (type.startsWith('image/') || /\.(png|jpe?g|gif|bmp|webp|tiff?)$/.test(name)) return 'image';
+  if (type.startsWith('image/') || /\.(png|jpe?g|gif|bmp|webp|svg|tiff?)$/.test(name)) return 'image';
   return 'unknown';
 }
 
@@ -90,6 +90,12 @@ export function clampScale(width: number, height: number, scale: number) {
 }
 
 // Render a 1-based page on a white background. Returns {canvas, scale}.
+/** The scale a page is rendered at when `requested` is asked for (the canvas limit caps large pages). */
+export async function pdfPageScale(doc: PDFDocumentProxy, pageNumber: number, requested: number) {
+  const { width, height } = (await doc.getPage(pageNumber)).getViewport({ scale: 1 });
+  return clampScale(width, height, requested);
+}
+
 export async function renderPdfPage(doc: PDFDocumentProxy, pageNumber: number, requestedScale: number) {
   const page = await doc.getPage(pageNumber);
   const base = page.getViewport({ scale: 1 });
@@ -106,13 +112,30 @@ export async function renderPdfPage(doc: PDFDocumentProxy, pageNumber: number, r
   return { canvas, scale };
 }
 
+// createImageBitmap rejects SVG blobs in Chrome ("could not be decoded"); an <img> draws them at their own size.
+async function svgBitmap(blob: Blob): Promise<ImageBitmap> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return await createImageBitmap(img);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function imageToCanvas(blob: Blob) {
-  const bitmap = await createImageBitmap(blob);
+  const svg = blob.type === 'image/svg+xml' || /\.svg$/i.test((blob as File).name || '');
+  const bitmap = await (svg ? svgBitmap(blob) : createImageBitmap(blob));
   const scale = clampScale(bitmap.width, bitmap.height, 1);
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  // A transparent background is white paper, as for PDF pages: some of the chart finders read it as black.
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   return canvas;

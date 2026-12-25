@@ -50,7 +50,7 @@ const stored = () => JSON.parse(localStorage.getItem('figextract.settings') ?? '
 test('nothing renders until the first open; open shows the dialog on the requested tab', () => {
   const { ui } = setup();
   assert.equal(document.querySelector('.settings-pane'), null);
-  assert.equal(document.querySelectorAll('[data-settings-tab]').length, 5);
+  assert.equal(document.querySelectorAll('[data-settings-tab]').length, 6);
   act(() => ui.open('hotkeys'));
   assert.equal(dialogShown, 1);
   assert.equal((document.querySelector('[data-settings-pane="hotkeys"]') as HTMLElement).hidden, false);

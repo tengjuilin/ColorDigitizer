@@ -1,11 +1,13 @@
-// Matching pane of the Settings dialog: how colors are matched to the colorbar, per tool. Changing a value
-// applies it to every panel of that tool in the open project (ws.applyMatching, Undo reverts it).
+// Matching pane of the Settings dialog: how colors are matched to the colorbar, per tool, and whether the Plot
+// tool snaps axis points to tick marks. Changing a matching value applies it to every panel of that tool in the
+// open project (ws.applyMatching, Undo reverts it).
 import type { MatchingSettings, ToolKind } from '../../types/index.ts';
 import {
   Actions,
   BoundInput,
   BoundSelect,
   Btn,
+  Check,
   Field,
   Fields,
   Notice,
@@ -32,6 +34,8 @@ export function matchingNote(
     ['heatmap', 'heatmap'],
     ['roi', 'ROI'],
     ['map', 'map'],
+    ['plot', 'plot'],
+    ['polar', 'polar'],
   ] as const) {
     const m = matching[kind];
     const n = panels.filter(
@@ -135,6 +139,21 @@ export function MatchingPane() {
           )}
         </Fields>
       </fieldset>
+      <fieldset>
+        <legend>Plot</legend>
+        <Fields>
+          <Check
+            id="set-plot-snap"
+            label="Snap axis points to tick marks"
+            title="A clicked axis point moves onto the nearest tick mark of an axis line; hold Alt to place it where you click"
+            checked={settings.plot.snap}
+            onChange={(v) => {
+              ctl.settings.plot.snap = v;
+              ctl.changed();
+            }}
+          />
+        </Fields>
+      </fieldset>
       <Actions>
         <Btn
           variant="danger"
@@ -146,6 +165,7 @@ export function MatchingPane() {
               ctl.settings.matching[kind] = { ...defs };
               ctl.ws.applyMatching(kind, ctl.settings.matching[kind]);
             }
+            ctl.settings.plot = { snap: true };
             ctl.changed();
           }}
         >

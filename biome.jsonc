@@ -2,7 +2,7 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
-    "includes": ["src/**", "scripts/**", "*.ts", "*.json", "!src/generated", "!**/package-lock.json"]
+    "includes": ["src/**", "scripts/**", "e2e/**", "*.ts", "*.json", "!src/generated", "!**/package-lock.json"]
   },
   "formatter": {
     "enabled": true,
@@ -16,7 +16,8 @@
   "linter": {
     "enabled": true,
     // Hook rules (useExhaustiveDependencies, useHookAtTopLevel) for the React UI.
-    "domains": { "react": "recommended" },
+    // Biome turns the test domains on by itself for the Playwright dependency; they take our fit() for a focused test.
+    "domains": { "react": "recommended", "playwright": "none", "test": "none" },
     "rules": {
       "preset": "recommended",
       "suspicious": {

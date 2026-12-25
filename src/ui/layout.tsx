@@ -59,6 +59,10 @@ export function Field({
 }
 
 /** A number and its unit sharing one control column. */
-export function InputPair({ children }: { children: ReactNode }) {
-  return <span className="input-pair">{children}</span>;
+export function InputPair({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <span className="input-pair" id={id}>
+      {children}
+    </span>
+  );
 }

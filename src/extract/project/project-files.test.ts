@@ -8,12 +8,14 @@ import {
   csvText,
   mapMatrixCsv,
   mapMatrixTsv,
+  panelFileBases,
   roiCsv,
   roiWideCsv,
   roiWideTsv,
   toWideCsv,
   toWideTsv,
   tsvText,
+  uniquePaths,
 } from './project-files.ts';
 
 test('csvText quotes what needs it; tsvText keeps cells as they are and flattens tabs and line breaks', () => {
@@ -115,4 +117,17 @@ test('the map matrix CSV and TSV have the same layout', () => {
   const panel = createPanel('map', 1, 'map');
   assert.equal(mapMatrixCsv(panel, field), 'y_µm\\x_µm,0.5,1.5\n10,1,2\n20,3,\n');
   assert.equal(mapMatrixTsv(panel, field), 'y_µm\\x_µm\t0.5\t1.5\n10\t1\t2\n20\t3\t');
+});
+
+test('data files never share a path, ignoring case', () => {
+  assert.deepEqual(panelFileBases([createPanel('Fig A'), createPanel('fig a'), createPanel('Fig A')]), [
+    'Fig_A',
+    'fig_a_2',
+    'Fig_A_3',
+  ]);
+  const paths = ['data/Fig_2.csv', 'data/Fig_2_long.csv', 'data/Fig_2_long.csv', 'data/fig_2_LONG.csv', 'agent.v1/log'];
+  assert.deepEqual(
+    uniquePaths([...paths, 'agent.v1/log'].map((path) => ({ path, content: '' }))).map((f) => f.path),
+    [...paths.slice(0, 2), 'data/Fig_2_long_2.csv', 'data/fig_2_LONG_3.csv', 'agent.v1/log', 'agent.v1/log_2'],
+  );
 });

@@ -20,9 +20,11 @@
       <a href="#heatmap" data-tool-link="heatmap">Heatmap</a>
       <a href="#roi" data-tool-link="roi">ROI</a>
       <a href="#map" data-tool-link="map">Map</a>
+      <a href="#plot" data-tool-link="plot">Plot</a>
+      <a href="#polar" data-tool-link="polar">Polar</a>
     </nav>
     <button id="btn-open" type="button" class="btn primary" data-icon="upload" title="Open a PDF, an image or a saved project (.zip)">Open file…</button>
-    <input id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.bmp,.webp,.zip,image/*,application/pdf,application/zip" hidden>
+    <input id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.bmp,.webp,.svg,.zip,image/*,application/pdf,application/zip" hidden>
     <span id="source-label" class="source-label muted">No file loaded</span>
     <span class="spacer"></span>
     <button id="btn-undo" type="button" data-no-cap class="btn icon-only subtle" data-icon="undo" title="Undo (Ctrl+Z, ⌘Z on a Mac)" data-hotkey="undo" data-title="Undo" disabled aria-label="Undo"></button>
@@ -58,7 +60,19 @@
           <li><b>Results</b>: bin size 1 gives one value per pixel; larger bins take the median and smooth out JPEG noise. <b>Profiles</b> give values along a line. Download CSVs or export the project zip.</li>
         </ol>
         <p class="muted" data-tool="map" hidden>Published images are usually compressed and contrast-adjusted: values are in the units of the colorbar as displayed, the colorbar limits how many levels can be told apart, and colors at its ends may be clipped (<i>Show flags</i>).</p>
-        <p class="muted">Switch tools at the top at any time: the file and all three tools' work stay, and one project zip holds everything. Scroll to zoom, drag to pan, ← → to flip PDF pages, drag handles to adjust. Esc cancels, Ctrl+Z (⌘Z on a Mac) undoes; change the hotkeys in <i>Settings</i>. Everything runs in your browser; files are never uploaded, except page images sent to OpenRouter when you run the agent.</p>
+        <ol data-tool="plot" hidden>
+          <li>Open a PDF, PNG or JPG with a bar, box, scatter or line plot (or drop / paste it). PDFs render at 432 dpi in this tool. Add one panel per plot.</li>
+          <li><b>Axes</b>: pick the plot type. A bar or box plot needs two points on its value axis, a scatter or line plot two on each axis: click a labelled tick (points snap to tick marks; Alt places them where you click), then type its value.</li>
+          <li><b>Datasets</b>: add a legend group per legend entry (<i>Pick color</i> takes its color from a click), then <i>Add points</i>. In a bar or box plot, click each legend group's center value once per axes group: a bar top, a mean or a median. Clicking an axes group again moves its point. Error bar ends go in a legend group of their own. Drag a point to move it; Delete removes the selected one.</li>
+          <li>Bar and box plots: there are as many axes groups as the legend group with the most points. Name them in the Datasets card. Download the CSV or export the project zip.</li>
+        </ol>
+        <ol data-tool="polar" hidden>
+          <li>Open a PDF, PNG or JPG with a pie, donut or polar scatter plot (or drop / paste it). PDFs render at 432 dpi in this tool. Add one panel per chart.</li>
+          <li><b>Chart</b>: pick the chart type and <i>Place center</i>. On a pie or donut the click snaps onto the circle when it finds one clearly; otherwise a second click on the edge finds the circle through it (with Alt, or when none is found there, your clicks set the center and radius). Drag the circles, or type Radius and Hole, to adjust them. A polar scatter plot needs two radius ticks (labelled rings) and two angle ticks (labelled angles); click each and type its value. Without angle ticks, 0° is at 3 o'clock and angles grow counter-clockwise.</li>
+          <li><b>Slices</b> (pie): <i>Detect slices</i>, then fix them: <i>Add boundaries</i> splits a slice, a boundary's handle drags, Delete removes the selected boundary. Name the slices; a <i>Ring total</i> turns shares into values. Rows start at 12 o'clock and go clockwise.</li>
+          <li><b>Series</b> (polar scatter): add a series per legend entry, then <i>Add points</i>. Download the CSV or export the project zip.</li>
+        </ol>
+        <p class="muted">Switch tools at the top at any time: the file and every tool's work stay, and one project zip holds everything. Scroll to zoom, drag to pan, ← → to flip PDF pages, drag handles to adjust. Esc cancels, Ctrl+Z (⌘Z on a Mac) undoes; change the hotkeys in <i>Settings</i>. Everything runs in your browser; files are never uploaded, except page images sent to OpenRouter when you run the agent.</p>
       </details>
 
       <section class="card agent" id="sec-agent" hidden></section>
@@ -77,9 +91,21 @@
 
       <section class="card" id="sec-axes" hidden></section>
 
+      <section class="card" id="sec-plot-axes" hidden></section>
+
+      <section class="card" id="sec-plot-data" hidden></section>
+
+      <section class="card" id="sec-polar-chart" hidden></section>
+
+      <section class="card" id="sec-polar-data" hidden></section>
+
       <section class="card" id="sec-profiles" hidden></section>
 
       <section class="card" id="sec-map-results" hidden></section>
+
+      <section class="card" id="sec-plot-results" hidden></section>
+
+      <section class="card" id="sec-polar-results" hidden></section>
 
       <section class="card" id="sec-hm-results" hidden></section>
 
@@ -96,7 +122,7 @@
               <p class="muted">or paste an image, or open a saved project <code>.zip</code></p>
               <button id="btn-open-2" type="button" class="btn primary" data-icon="upload" tabindex="-1">Choose file…</button>
             </div>
-            <input id="file-input-2" type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.bmp,.webp,.zip,image/*,application/pdf,application/zip" hidden>
+            <input id="file-input-2" type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.bmp,.webp,.svg,.zip,image/*,application/pdf,application/zip" hidden>
             <div class="empty-card examples">
               <p><b>Or try an example</b></p>
               <button class="btn" type="button" data-example="examples/example.pdf" data-example-type="application/pdf">Example PDF</button>

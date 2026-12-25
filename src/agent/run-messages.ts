@@ -56,6 +56,28 @@ export function parseToolCalls(calls: ToolCall[]): ParsedCall[] {
   });
 }
 
+// What a call reads off a page image: points and boxes in page pixels, the box numbers of set_ticks and the
+// letters of use_colorbar. Fractions (t), axis labels (y1) and printed values hold at any resolution.
+const PAGE_KEYS: Record<string, string> = {
+  x: 'number',
+  y: 'number',
+  x0: 'number',
+  y0: 'number',
+  x1: 'number',
+  y1: 'number',
+  mark: 'number',
+  candidate: 'string',
+};
+/** Whether a call's arguments hold anything read off a page image, which a re-render makes wrong. */
+export function readsOffPage(args: unknown): boolean {
+  if (!args || typeof args !== 'object') return false;
+  return Object.entries(args).some(([k, v]) => typeof v === PAGE_KEYS[k] || readsOffPage(v));
+}
+
+/** What the model is told once the page has another size in pixels (the user changed the resolution). */
+export const rerenderText = (s: { page: number; width: number; height: number }) =>
+  `The page images were re-rendered: page ${s.page} is now ${s.width} × ${s.height} px. Coordinates, box numbers (set_ticks) and colorbar letters read before no longer hold; panels moved with the page. Take a new view before you give any of them.`;
+
 // The redo instructions for one rejected panel, or '' without one.
 export function focusText(
   target: PanelSnapshot | null | undefined,
@@ -88,8 +110,8 @@ export function openingText({
 }
 
 // What the runner says when the model answers without a tool call.
-export const nudgeText = (progress: string) =>
-  `Continue with the tools. ${progress} Call finish only when every heatmap on every page has its own calibrated panel.`;
+export const nudgeText = (progress: string, thing = 'heatmap') =>
+  `Continue with the tools. ${progress} Call finish only when every ${thing} on every page has its own ${thing === 'heatmap' ? 'calibrated' : 'finished'} panel.`;
 
 // A tool result's images, and the result as text for the tool message: its
 // own text (locate_heatmap) next to the image notes; the images follow in

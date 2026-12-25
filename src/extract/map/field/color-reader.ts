@@ -29,8 +29,10 @@ const CLIP_DELTA_E = 0.5;
 function makeColorReader(samples: ColorbarSample[], valueAt: (t: number) => number, settings: PanelSettings) {
   const cache = new Map<number, ColorHit>();
   const dist = colorDistance(settings.distance);
-  const low = samples[0].lab;
-  const high = samples[samples.length - 1].lab;
+  const first = samples[0].lab;
+  const last = samples[samples.length - 1].lab;
+  // The bar may have been placed from its high end: low and high are about values, not about which end came first.
+  const [atStart, atEnd] = valueAt(0) <= valueAt(1) ? [FLAG_LOW, FLAG_HIGH] : [FLAG_HIGH, FLAG_LOW];
   return (rgb: Rgb): ColorHit => {
     const r = Math.round(rgb[0]);
     const g = Math.round(rgb[1]);
@@ -41,7 +43,7 @@ function makeColorReader(samples: ColorbarSample[], valueAt: (t: number) => numb
       const lab = rgbToLab([r, g, b]);
       const { t, deltaE } = labToT(lab, samples, settings.distance);
       const clip =
-        dist(lab, low) <= deltaE + CLIP_DELTA_E ? FLAG_LOW : dist(lab, high) <= deltaE + CLIP_DELTA_E ? FLAG_HIGH : 0;
+        dist(lab, first) <= deltaE + CLIP_DELTA_E ? atStart : dist(lab, last) <= deltaE + CLIP_DELTA_E ? atEnd : 0;
       hit = { t, value: valueAt(t), deltaE, clip };
       cache.set(key, hit);
     }

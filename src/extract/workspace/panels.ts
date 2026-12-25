@@ -1,4 +1,5 @@
 import type { Panel, PanelSettings, PanelsMembers, WorkspaceContext } from '../../types/index.ts';
+import { plotHasWork, polarHasWork } from '../project/chart-project.ts';
 import { createPanel } from '../project/project.ts';
 
 // Panels: adding and removing panels, and the rule that every page shown has
@@ -9,19 +10,25 @@ import { createPanel } from '../project/project.ts';
 export function setupWorkspacePanels(w: WorkspaceContext): PanelsMembers {
   const { app } = w;
 
+  // A renamed panel is kept too: the agent names a chart's panel before its first axis point (decision mode's
+  // locate_chart), and a switch of tool or page in between dropped it as a placeholder.
   function isEmptyPanel(p: Panel) {
     return (
+      /^Panel \d+$/.test(p.name) &&
       !p.grid.corners &&
       !p.colorbar.start &&
       !p.colorbar.colormap &&
       !p.colorbar.ticks.length &&
+      !p.scale &&
       !p.grid.rowLabels.length &&
       !p.grid.colLabels.length &&
       !p.grid.boxLabels.length &&
       !p.rois.length &&
       !p.map.x.ticks.length &&
       !p.map.y.ticks.length &&
-      !p.map.profiles.length
+      !p.map.profiles.length &&
+      !plotHasWork(p.plot) &&
+      !polarHasWork(p.polar)
     );
   }
 

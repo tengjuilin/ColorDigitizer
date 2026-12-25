@@ -148,6 +148,7 @@ test('badge: not placed, then rows × columns; the remove button is disabled unt
 
 test('pasting labels that do not match the size offers to set rows, and Undo-able commit follows a yes', () => {
   const { panel, log } = setup({ placed: true });
+  panel.grid.autoSize = true;
   const confirmSpy = vi.fn((_m: string) => true);
   vi.stubGlobal('confirm', confirmSpy);
   const ta = $('grid-row-labels');
@@ -159,6 +160,8 @@ test('pasting labels that do not match the size offers to set rows, and Undo-abl
   assert.equal(confirmSpy.mock.calls[0][0], 'Set rows to 5 to match the labels?');
   assert.equal(panel.grid.rows, 5);
   assert.equal($('grid-rows').value, '5');
+  // Set by hand now: a corner drag does not count the rows again.
+  assert.equal(panel.grid.autoSize, false);
   assert.deepEqual(log.filter((l) => l === 'history').length, 2);
   // A list of the right size, or declined, changes nothing.
   confirmSpy.mockReturnValue(false);
@@ -289,8 +292,9 @@ test('Read labels with AI: no key opens Settings; busy state while waiting; labe
   await act(async () => {
     fireEvent.click(btn);
   });
-  assert.equal(btn.textContent, 'Reading…');
-  assert.equal(btn.disabled, true);
+  const stop = $('grid-read-labels-stop');
+  assert.equal(btn.hidden, true);
+  assert.equal(stop.hidden, false);
   assert.match($('grid-read-labels-hint').textContent!, /^Asking /);
   assert.equal($('grid-read-labels-problem').textContent, '');
   await act(async () => {
@@ -311,11 +315,65 @@ test('Read labels with AI: no key opens Settings; busy state while waiting; labe
       ],
     });
   });
-  assert.equal(btn.textContent, 'Read labels with AI');
+  assert.equal(btn.hidden, false);
+  assert.equal(stop.hidden, true);
   assert.equal(btn.disabled, false);
   assert.deepEqual(panel.grid.rowLabels, ['a', 'b', 'c']);
   assert.equal(($('grid-row-labels') as unknown as HTMLTextAreaElement).value, 'a\nb\nc');
   assert.equal(log.filter((l) => l === 'history').length, 1);
   // Labels with warnings (the panel has its own counts here) are reported as a problem, in the Notice.
   assert.match($('grid-read-labels-problem').textContent!, /^Read 3 row and 4 column labels/);
+});
+
+test('Read labels with AI can be stopped: at once, and a late answer changes nothing', async () => {
+  const settings = defaultSettings();
+  settings.agent.key = 'k';
+  const { panel, log } = setup({ placed: true, settings });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage() {} } as never);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,');
+  const answers: ((v: unknown) => void)[] = [];
+  (globalThis as { OpenRouterSDK?: unknown }).OpenRouterSDK = {
+    OpenRouter: class {
+      chat = { send: () => new Promise((r) => answers.push(r)) };
+    },
+  };
+  const reply = (row: string) => ({
+    choices: [
+      {
+        message: {
+          toolCalls: [
+            { function: { name: 'set_labels', arguments: JSON.stringify({ rowLabels: [row], colLabels: [] }) } },
+          ],
+        },
+      },
+    ],
+  });
+  const [read, stop] = [$('grid-read-labels'), $('grid-read-labels-stop')];
+  const press = (b: HTMLElement) => act(async () => void fireEvent.click(b));
+  assert.equal(stop.hidden, true);
+  await press(read);
+  assert.equal(answers.length, 1);
+  await press(stop);
+  assert.equal(read.hidden, false);
+  assert.equal(stop.hidden, true);
+  assert.equal($('grid-read-labels-hint').textContent, 'Stopped.');
+  assert.equal($('grid-read-labels-problem').textContent, '');
+
+  // The next request is under way when the first one is answered.
+  await press(read);
+  await act(async () => answers[0](reply('late')));
+  assert.deepEqual(panel.grid.rowLabels, []);
+  assert.equal(stop.hidden, false);
+  assert.match($('grid-read-labels-hint').textContent!, /^Asking /);
+  await act(async () => answers[1](reply('a')));
+  assert.equal(panel.grid.rowLabels[0], 'a');
+  assert.equal(log.filter((l) => l === 'history').length, 1);
+
+  // Stopped before the SDK has loaded: nothing is sent.
+  await act(async () => {
+    fireEvent.click(read);
+    fireEvent.click(stop);
+  });
+  assert.equal(answers.length, 2);
+  assert.equal(stop.hidden, true);
 });

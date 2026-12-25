@@ -9,7 +9,15 @@ import type {
   ViewerApi,
   WorkspaceContext,
 } from '../../types/index.ts';
-import { canvasImageData, fileKind, imageToCanvas, openPdf, renderPdfPage, sha256Hex } from '../pdf-loader.ts';
+import {
+  canvasImageData,
+  fileKind,
+  imageToCanvas,
+  openPdf,
+  pdfPageScale,
+  renderPdfPage,
+  sha256Hex,
+} from '../pdf-loader.ts';
 import { createProject, rescalePanel } from '../project/project.ts';
 import { readProjectZip } from '../project/project-files.ts';
 import { isFormField } from '../typing.ts';
@@ -23,24 +31,43 @@ import { isFormField } from '../typing.ts';
 export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
   const { $, app } = w;
 
-  async function openFile(file: File | null | undefined) {
-    if (!file) return;
+  // Counts the files asked for. Only the latest may replace the project: a slow PDF must not land on top of the
+  // figure opened after it.
+  let opens = 0;
+
+  // Page flips and re-renders wait for each other: one that started from the page or scale before the other ended
+  // showed one page's image as another's.
+  let queue: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(fn: () => Promise<T>): Promise<T> {
+    const run = queue.then(fn);
+    queue = run.catch(() => {});
+    return run;
+  }
+
+  async function openFile(file: File | null | undefined): Promise<boolean> {
+    if (!file) return false;
     const kind = fileKind(file);
     if (kind === 'unknown') {
       w.toast(`Unsupported file type: ${file.name}`, true);
-      return;
+      return false;
     }
-    try {
-      if (kind === 'zip') {
-        await openProjectZip(file);
-        return;
-      }
-      if (
-        hasCalibration() &&
-        !confirm('Opening a new file starts a new project and discards the current calibration. Continue?')
+    w.toast(''); // a message about the previous figure no longer applies
+    if (
+      hasCalibration() &&
+      !confirm(
+        kind === 'zip'
+          ? 'Opening a project replaces the current one. Continue?'
+          : 'Opening a new file starts a new project and discards the current calibration. Continue?',
       )
-        return;
+    )
+      return false;
+    const mine = ++opens;
+    const latest = () => mine === opens;
+    try {
       w.setMode(null);
+      if (kind === 'zip') {
+        return await openProjectZip(file, latest);
+      }
       w.status(`Loading ${file.name}…`);
       const project = createProject(w.tool().kind);
       Object.assign(project.panels[0].settings, w.panelDefaults(w.tool().kind));
@@ -52,6 +79,7 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
         page: 1,
         pageCount: 1,
         renderScale: 1,
+        pageScale: 1,
         width: 0,
         height: 0,
         sha256: null,
@@ -61,34 +89,44 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
       if (kind === 'pdf') {
         doc = await openPdf(file);
         project.source.pageCount = doc.numPages;
-        const scale = Number($('scale-select').value);
+        const scale = Math.max(Number($('scale-select').value), w.tool().minRenderScale ?? 0);
         const r = await renderPdfPage(doc, 1, scale);
         canvas = r.canvas;
-        project.source.renderScale = r.scale;
+        project.source.renderScale = scale;
+        project.source.pageScale = r.scale;
       } else {
         canvas = await imageToCanvas(file);
+      }
+      if (!latest()) {
+        destroyPdf(doc);
+        return false;
       }
       replacePdfDoc(doc);
       app.project = project;
       app.originalFile = file;
       w.clearHistory();
       app.lastActive.clear();
-      app.pages = new Map([[1, { canvas, imageData: canvasImageData(canvas) }]]);
+      app.pages = new Map([[1, { canvas, imageData: canvasImageData(canvas), scale: project.source.pageScale }]]);
       app.cache.clear();
       showPage(1);
       w.status('');
       sha256Hex(file).then((h) => (project.source!.sha256 = h));
+      return true;
     } catch (err) {
       console.error(err);
-      w.status('');
+      if (latest()) w.status(''); // else it belongs to the file opened after this one
       w.toast(`Could not open ${file.name}: ${(err as Error).message}`, true);
+      return false;
     }
   }
 
   // The previous document is destroyed: it holds the whole file and its parsed pages in the worker.
   function replacePdfDoc(doc: PDFDocumentProxy | null) {
-    if (app.pdfDoc && app.pdfDoc !== doc) app.pdfDoc.loadingTask.destroy().catch(() => {});
+    if (app.pdfDoc !== doc) destroyPdf(app.pdfDoc);
     app.pdfDoc = doc;
+  }
+  function destroyPdf(doc: PDFDocumentProxy | null) {
+    doc?.loadingTask.destroy().catch(() => {});
   }
 
   function hasCalibration() {
@@ -105,6 +143,7 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
     app.imageData = entry.imageData;
     app.project.source!.width = entry.canvas.width;
     app.project.source!.height = entry.canvas.height;
+    app.project.source!.pageScale = entry.scale;
     w.viewer.setSource(entry.canvas, { keepView });
     w.onHover(null);
     updateSourceUi();
@@ -113,12 +152,16 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
 
   // Rendered image of a page, rendering it from the PDF when needed.
   async function ensurePage(page: number): Promise<PageImage | null | undefined> {
-    if (app.pages.has(page)) return app.pages.get(page);
-    if (!app.pdfDoc) return null;
-    const { canvas } = await renderPdfPage(app.pdfDoc, page, app.project.source!.renderScale);
-    const entry = { canvas, imageData: canvasImageData(canvas) };
-    app.pages.set(page, entry);
-    return entry;
+    while (!app.pages.has(page)) {
+      const doc = app.pdfDoc;
+      if (!doc) return null;
+      const wanted = app.project.source!.renderScale;
+      const { canvas, scale } = await renderPdfPage(doc, page, wanted);
+      if (app.pdfDoc !== doc) return null; // another file was opened meanwhile
+      if (app.project.source!.renderScale !== wanted) continue; // so was another resolution chosen: render again
+      app.pages.set(page, { canvas, imageData: canvasImageData(canvas), scale });
+    }
+    return app.pages.get(page);
   }
 
   function updateSourceUi() {
@@ -137,7 +180,11 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
       $('page-count').textContent = `of ${s.pageCount}`;
       $('page-prev').disabled = s.page <= 1;
       $('page-next').disabled = s.page >= s.pageCount;
-      const opt = [...$('scale-select').options].find((o) => Math.abs(Number(o.value) - s.renderScale) < 1e-6);
+      // The nearest choice: projects saved before 2026-12-25 hold the scale the canvas limit allowed (5.8× for 6×).
+      const opts = [...$('scale-select').options];
+      const opt = opts.reduce((a, o) =>
+        Math.abs(Number(o.value) - s.renderScale) < Math.abs(Number(a.value) - s.renderScale) ? o : a,
+      );
       if (opt) $('scale-select').value = opt.value;
     }
   }
@@ -146,7 +193,7 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
   function showZoom(v: ViewerApi) {
     const el = $('zoom-level');
     if (document.activeElement === el) return; // don't overwrite what is being typed
-    const pct = `${Math.round(v.scale * (app.project?.source?.renderScale || 1) * 100)}%`;
+    const pct = `${Math.round(v.scale * (app.project?.source?.pageScale || 1) * 100)}%`;
     if (el.value !== pct) el.value = pct;
   }
   // Typed zoom: "150", "150%" or "1.5x"; zooms around the view's center. Bad input reverts.
@@ -154,15 +201,15 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
     const el = $('zoom-level');
     const m = el.value.trim().match(/^(\d+(?:\.\d+)?)\s*(%|x|×)?$/i);
     const pct = m ? Number(m[1]) * (/x|×/i.test(m[2] || '') ? 100 : 1) : NaN;
-    if (pct > 0 && w.viewer.source)
-      w.viewer.zoomBy(pct / 100 / (app.project.source!.renderScale || 1) / w.viewer.scale);
+    if (pct > 0 && w.viewer.source) w.viewer.zoomBy(pct / 100 / (app.project.source!.pageScale || 1) / w.viewer.scale);
     el.value = '';
     showZoom(w.viewer);
   }
 
   // Switch the view to another PDF page. Panels stay with the page they were
   // made on; the new page shows its own panels (or a fresh one).
-  async function goToPage(page: number, { keepActive = false }: GoToPageOptions = {}) {
+  const goToPage = (page: number, opts?: GoToPageOptions) => inTurn(() => flipTo(page, opts));
+  async function flipTo(page: number, { keepActive = false }: GoToPageOptions = {}) {
     const s = app.project.source;
     if (!s) return;
     page = Math.min(s.pageCount, Math.max(1, Math.round(page) || 1));
@@ -172,7 +219,9 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
     }
     try {
       w.status(`Rendering page ${page}…`);
-      if (!(await ensurePage(page))) throw new Error('the page image is not available');
+      const entry = await ensurePage(page);
+      if (app.project.source !== s) return; // another file was opened meanwhile
+      if (!entry) throw new Error('the page image is not available');
       w.setMode(null);
       const oldPage = s.page;
       const leaving = w.activePanel();
@@ -199,18 +248,35 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
     }
   }
 
-  // Re-render at another resolution. All panel coordinates scale with it.
-  async function changeScale(scale: number) {
-    const s = app.project.source!;
-    if (!app.pdfDoc || Math.abs(scale - s.renderScale) < 1e-9) return;
+  // Re-render at another resolution. All panel coordinates scale with it, each by its own page's factor: the
+  // canvas limit caps large pages below the scale asked for, so pages of one file can differ.
+  const changeScale = (scale: number) => inTurn(() => rerender(scale));
+  async function rerender(scale: number) {
+    const s = app.project.source;
+    const doc = app.pdfDoc;
+    if (!s || !doc || Math.abs(scale - s.renderScale) < 1e-9) return;
     try {
       w.status('Rendering…');
-      const r = await renderPdfPage(app.pdfDoc, s.page, scale);
-      const factor = r.scale / s.renderScale;
-      app.project.panels.forEach((p) => rescalePanel(p, factor));
-      w.clearHistory(); // coordinates changed space; older snapshots no longer apply
-      s.renderScale = r.scale;
-      app.pages = new Map([[s.page, { canvas: r.canvas, imageData: canvasImageData(r.canvas) }]]);
+      const r = await renderPdfPage(doc, s.page, scale);
+      // Undo snapshots move to the new pixel space with the panels, so a re-render keeps the history.
+      const everyPanel = () => [app.project, ...app.history, ...app.future].flatMap((x) => x.panels);
+      const factors = new Map<number, number>();
+      const pages = new Set([s.page, ...everyPanel().map((p) => p.page)]);
+      for (const page of pages) {
+        if (page > doc.numPages) continue; // a hand-edited project file
+        factors.set(page, (await pdfPageScale(doc, page, scale)) / (await pdfPageScale(doc, page, s.renderScale)));
+      }
+      if (app.project.source !== s) return; // another file was opened meanwhile
+      for (const p of everyPanel()) rescalePanel(p, factors.get(p.page) ?? 1);
+      // A placement under way: its first clicks are pixels too.
+      if (app.mode?.lim) w.setMode(null);
+      else if (app.mode) {
+        const f = factors.get(s.page)!;
+        app.mode.points = app.mode.points.map((p) => p && { ...p, x: p.x * f, y: p.y * f });
+      }
+      app.drag = null;
+      s.renderScale = scale;
+      app.pages = new Map([[s.page, { canvas: r.canvas, imageData: canvasImageData(r.canvas), scale: r.scale }]]);
       app.cache.clear();
       showPage(s.page);
       if (r.scale < scale) w.toast(`Resolution limited to ${Math.round(72 * r.scale)} dpi by the browser canvas size.`);
@@ -218,13 +284,24 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
     } catch (err) {
       console.error(err);
       w.status('');
+      updateSourceUi();
       w.toast(`Could not render page: ${(err as Error).message}`, true);
     }
   }
 
-  async function openProjectZip(file: File) {
-    if (hasCalibration() && !confirm('Opening a project replaces the current one. Continue?')) return;
-    w.setMode(null);
+  // The chart tools need at least `min` (ToolHooks.minRenderScale): thin lines and small markers are a pixel
+  // or two at the default. Only PDFs re-render; images stay as they are.
+  async function ensureRenderScale(min: number) {
+    const s = app.project.source;
+    if (!app.pdfDoc || !s || s.renderScale >= min - 1e-9) return;
+    await changeScale(min);
+    if (app.project.source === s)
+      w.toast(`Rendered at ${Math.round(72 * s.pageScale)} dpi so thin chart lines and markers can be found.`);
+  }
+
+  // Everything is loaded before the open project is touched, so a zip that fails (or is overtaken by another file)
+  // leaves it whole.
+  async function openProjectZip(file: File, latest: () => boolean): Promise<boolean> {
     w.status(`Opening ${file.name}…`);
     const { project, pageImages, originalFile } = await readProjectZip(JSZip, file);
     const src = (project.source || {}) as Partial<SourceInfo>;
@@ -237,19 +314,42 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
         console.warn('Could not reopen the original PDF', err);
       }
     }
-    replacePdfDoc(doc);
-    const pages = new Map<number, PageImage>();
-    for (const [page, blob] of pageImages) {
-      const canvas = await imageToCanvas(blob);
-      pages.set(page, { canvas, imageData: canvasImageData(canvas) });
-    }
     const page = src.page || 1;
+    const renderScale = src.renderScale || 1;
+    const pages = new Map<number, PageImage>();
+    const addPage = (n: number, canvas: HTMLCanvasElement, scale: number) =>
+      pages.set(n, { canvas, imageData: canvasImageData(canvas), scale });
+    try {
+      for (const [n, blob] of pageImages)
+        addPage(n, await imageToCanvas(blob), doc ? await pdfPageScale(doc, n, renderScale) : renderScale);
+      if (!pages.has(page)) {
+        if (doc) {
+          const r = await renderPdfPage(doc, page, renderScale);
+          addPage(page, r.canvas, r.scale);
+        } else if (origFile) {
+          const canvas = await imageToCanvas(origFile);
+          // An image re-decoded at a different size than recorded: scale the calibration.
+          if (src.width && canvas.width !== src.width)
+            project.panels.forEach((p) => rescalePanel(p, canvas.width / src.width!));
+          addPage(page, canvas, 1);
+        } else throw new Error('The project zip contains no source image.');
+      }
+    } catch (err) {
+      destroyPdf(doc);
+      throw err;
+    }
+    if (!latest()) {
+      destroyPdf(doc);
+      return false;
+    }
+    replacePdfDoc(doc);
     project.source = {
       fileName: src.fileName || origFile?.name || 'source.png',
       mime: src.mime || null,
       page,
-      pageCount: app.pdfDoc ? app.pdfDoc.numPages : Math.max(src.pageCount || 1, ...pages.keys()),
-      renderScale: src.renderScale || 1,
+      pageCount: doc ? doc.numPages : Math.max(src.pageCount || 1, ...pages.keys()),
+      renderScale,
+      pageScale: renderScale,
       width: src.width || 0,
       height: src.height || 0,
       sha256: src.sha256 || null,
@@ -258,16 +358,6 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
     app.pages = pages;
     app.cache.clear();
     app.lastActive.clear();
-    if (!app.pages.has(page)) {
-      if (app.pdfDoc) await ensurePage(page);
-      else if (origFile) {
-        const canvas = await imageToCanvas(origFile);
-        // An image re-decoded at a different size than recorded: scale the calibration.
-        if (src.width && canvas.width !== src.width)
-          project.panels.forEach((p) => rescalePanel(p, canvas.width / src.width!));
-        app.pages.set(page, { canvas, imageData: canvasImageData(canvas) });
-      } else throw new Error('The project zip contains no source image.');
-    }
     project.panels.forEach((p) => p.colorbar.ticks.forEach((k) => (k.id = w.newTickId())));
     w.ensurePagePanel(page);
     project.activePanelId = w.pagePanels()[0].id;
@@ -284,6 +374,7 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
     w.toast(
       `Opened project with ${counts.join(' and ') || 'no calibrated panels'}${pageCount > 1 ? ` on ${pageCount} pages` : ''}.`,
     );
+    return true;
   }
 
   // File inputs, drag & drop, paste
@@ -364,5 +455,5 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
     if (hasCalibration()) e.preventDefault();
   });
 
-  return { openFile, hasCalibration, ensurePage, showZoom, goToPage };
+  return { openFile, hasCalibration, ensurePage, showZoom, goToPage, ensureRenderScale };
 }

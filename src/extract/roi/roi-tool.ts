@@ -125,13 +125,16 @@ export function setupRoiTool(ws: Workspace) {
 
   // While a handle is dragged (a region, a corner, the colorbar) the labels, hover text and table keep the
   // last numbers: quantifying every region on each pointer move cost more than a frame. resultKey has the drag
-  // in it, so the drop quantifies once.
-  const lastResult = new Map<string, { image: ImageData | PixelImage; result: PanelResult }>();
+  // in it, so the drop quantifies once. Kept by image (then panel id) and weakly: a page image takes tens of MB,
+  // and must go when its file is closed or the page is rendered again.
+  const lastResults = new WeakMap<ImageData | PixelImage, Map<string, PanelResult>>();
   function computeResult(panel: Panel, image: ImageData | PixelImage): PanelResult {
-    const last = lastResult.get(panel.id);
-    if (app.drag && last?.image === image) return last.result;
+    let ofImage = lastResults.get(image);
+    if (!ofImage) lastResults.set(image, (ofImage = new Map()));
+    const last = ofImage.get(panel.id);
+    if (app.drag && last) return last;
     const result = quantifyPanel(image, panel);
-    lastResult.set(panel.id, { image, result });
+    ofImage.set(panel.id, result);
     return result;
   }
 

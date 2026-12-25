@@ -8,6 +8,7 @@ import type {
   Settings,
   SettingsGroup,
   ToolKind,
+  ViewSettings,
 } from '../../types/index.ts';
 
 // Untrusted JSON read field by field; every use below is checked at run time.
@@ -15,7 +16,7 @@ import type {
 type Raw = any;
 
 // App settings (pure): the agent connection, matching defaults per tool,
-// hotkeys and overlay colors. Kept in localStorage by settings-dialog.ts and
+// the zoom and crosshair, hotkeys and overlay colors. Kept in localStorage by settings-dialog.ts and
 // saved to or read from a settings zip (settings.json inside). Unlike
 // project.json these belong to the user, not to a figure.
 
@@ -34,6 +35,8 @@ export const HOTKEY_GROUPS: SettingsGroup[] = [
   { id: 'calibration', label: 'Calibration (all tools)' },
   { id: 'roi', label: 'ROI' },
   { id: 'map', label: 'Map' },
+  { id: 'plot', label: 'Plot' },
+  { id: 'polar', label: 'Polar' },
 ];
 export const HOTKEY_ACTIONS: HotkeyAction[] = [
   { id: 'undo', group: 'general', label: 'Undo', keys: ['Mod+Z'], always: true },
@@ -56,6 +59,18 @@ export const HOTKEY_ACTIONS: HotkeyAction[] = [
   { id: 'copyProfiles', group: 'map', label: 'Copy selected profiles', keys: ['Mod+C'], tool: 'map' },
   { id: 'pasteProfiles', group: 'map', label: 'Paste profiles', keys: ['Mod+V'], tool: 'map' },
   { id: 'sweepProfile', group: 'map', label: 'Sweep profile', keys: ['K'], tool: 'map' },
+  { id: 'plotValueAxis', group: 'plot', label: 'Place value axis points', keys: ['V'], tool: 'plot' },
+  { id: 'plotXtick', group: 'plot', label: 'Place x axis points', keys: ['X'], tool: 'plot' },
+  { id: 'plotYtick', group: 'plot', label: 'Place y axis points', keys: ['Y'], tool: 'plot' },
+  { id: 'plotAddPoints', group: 'plot', label: 'Add points', keys: ['A'], tool: 'plot' },
+  { id: 'plotPickColor', group: 'plot', label: 'Pick legend group color', keys: ['P'], tool: 'plot' },
+  { id: 'polarCenter', group: 'polar', label: 'Place center', keys: ['O'], tool: 'polar' },
+  { id: 'polarRadiusTicks', group: 'polar', label: 'Place radius ticks', keys: ['R'], tool: 'polar' },
+  { id: 'polarAngleTicks', group: 'polar', label: 'Place angle ticks', keys: ['A'], tool: 'polar' },
+  { id: 'polarDetect', group: 'polar', label: 'Detect slices', keys: ['D'], tool: 'polar' },
+  { id: 'polarBoundary', group: 'polar', label: 'Add slice boundaries', keys: ['S'], tool: 'polar' },
+  { id: 'polarAddPoints', group: 'polar', label: 'Add points', keys: ['P'], tool: 'polar' },
+  { id: 'polarPickColor', group: 'polar', label: 'Pick series color', keys: ['I'], tool: 'polar' },
 ];
 // Keys with a fixed meaning: cancel, pan, and finishing or editing a polygon.
 export const RESERVED_KEYS = ['Escape', 'Space', 'Enter', 'Backspace', 'Delete', 'Tab'];
@@ -65,6 +80,9 @@ export const MATCHING_DEFAULTS: Record<ToolKind, MatchingSettings> = {
   // IVIS photos carry JPEG color noise up to about chroma 20 (see project.ts).
   roi: { distance: 'de2000', maxDeltaE: 20, grayChroma: 20 },
   map: { distance: 'de2000', maxDeltaE: 10 },
+  // (not used yet: the Plot tool reads no colors; kept so every tool has matching settings)
+  plot: { distance: 'de2000', maxDeltaE: 12 },
+  polar: { distance: 'de2000', maxDeltaE: 12 },
 };
 
 // Overlay colors drawn over figures, as #rrggbb. A palette is a list: items
@@ -100,8 +118,8 @@ export const COLOR_ITEMS: ColorItem[] = [
   },
   { id: 'trace', group: 'map', label: 'Traced profile sample', value: '#ffd400' },
   { id: 'mapFlag', group: 'map', label: 'Flagged values (Show flags)', value: '#ff2828' },
-  { id: 'mapHigh', group: 'map', label: 'At the colorbar top (Show flags)', value: '#ff00c8' },
-  { id: 'mapLow', group: 'map', label: 'At the colorbar bottom (Show flags)', value: '#00e5ff' },
+  { id: 'mapHigh', group: 'map', label: 'At the high end of the colorbar (Show flags)', value: '#ff00c8' },
+  { id: 'mapLow', group: 'map', label: 'At the low end of the colorbar (Show flags)', value: '#00e5ff' },
 ];
 export const COLOR_DEFAULTS = Object.fromEntries(COLOR_ITEMS.map((c) => [c.id, structuredClone(c.value)]));
 
@@ -113,6 +131,14 @@ export function hexToRgb(hex: string): Rgb {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
+
+// The zoom (loupe) and crosshair; bounds keep the zoom useful and on screen.
+export const VIEW_DEFAULTS: ViewSettings = { zoom: 8, zoomSize: 132, zoomCrosshair: true, crosshairWidth: 1 };
+export const VIEW_LIMITS = {
+  zoom: [2, 32],
+  zoomSize: [64, 400],
+  crosshairWidth: [1, 5],
+} as const satisfies Record<string, readonly [number, number]>;
 
 // mode: "agent" (the LLM does everything) or "decision" (the LLM asks a
 // decision model, agent/decide.ts); `decision` is that model's id.
@@ -129,12 +155,17 @@ const AGENT_DEFAULTS: AgentSettings = {
   mode: 'agent',
   decision: '',
   decisionPrompt: '',
+  chartPrompts: { plot: { agent: '', decision: '' }, polar: { agent: '', decision: '' } },
+  snap: true,
+  plotKinds: ['bar', 'scatter', 'line'],
 };
 
 export function defaultSettings(): Settings {
   return {
-    agent: { ...AGENT_DEFAULTS },
+    agent: structuredClone(AGENT_DEFAULTS),
     matching: structuredClone(MATCHING_DEFAULTS),
+    plot: { snap: true },
+    view: { ...VIEW_DEFAULTS },
     hotkeys: Object.fromEntries(HOTKEY_ACTIONS.map((a) => [a.id, [...a.keys]])),
     colors: structuredClone(COLOR_DEFAULTS),
   };
@@ -164,7 +195,17 @@ export function normalizeSettings(raw: Raw): Settings {
     mode: a.mode === 'decision' ? 'decision' : 'agent',
     decision: str(a.decision),
     decisionPrompt: str(a.decisionPrompt),
+    chartPrompts: {
+      plot: { agent: str(a.chartPrompts?.plot?.agent), decision: str(a.chartPrompts?.plot?.decision) },
+      polar: { agent: str(a.chartPrompts?.polar?.agent), decision: str(a.chartPrompts?.polar?.decision) },
+    },
+    snap: typeof a.snap === 'boolean' ? a.snap : d.snap,
+    // Known kinds in their usual order; an empty list falls back to all (the agent would have nothing to do).
+    plotKinds: Array.isArray(a.plotKinds)
+      ? (['bar', 'scatter', 'line'] as const).filter((k) => a.plotKinds.includes(k))
+      : [...d.plotKinds],
   };
+  if (!out.agent.plotKinds.length) out.agent.plotKinds = [...d.plotKinds];
   for (const [kind, defs] of Object.entries(MATCHING_DEFAULTS) as [ToolKind, MatchingSettings][]) {
     const m = raw.matching?.[kind] || {};
     const t = out.matching[kind];
@@ -172,6 +213,14 @@ export function normalizeSettings(raw: Raw): Settings {
     t.maxDeltaE = num(m.maxDeltaE, 0, 1000, defs.maxDeltaE);
     if ('grayChroma' in defs) t.grayChroma = num(m.grayChroma, 0, 60, defs.grayChroma as number);
   }
+  out.plot.snap = raw.plot?.snap !== false;
+  const v = raw.view || {};
+  for (const key of ['zoom', 'zoomSize', 'crosshairWidth'] as const) {
+    const [lo, hi] = VIEW_LIMITS[key];
+    out.view[key] = num(v[key], lo, hi, VIEW_DEFAULTS[key]);
+  }
+  out.view.zoomSize = Math.round(out.view.zoomSize);
+  out.view.zoomCrosshair = v.zoomCrosshair !== false;
   const hk = raw.hotkeys || {};
   for (const action of HOTKEY_ACTIONS) {
     const keys = hk[action.id];
@@ -346,7 +395,7 @@ export function serializeSettings(settings: Settings, { includeKey = false }: { 
 }
 
 // Settings from a settings file's JSON. `hasKey` tells whether the file
-// carried an API key; without one the caller keeps the current key.
+// carried an API key; without one mergeImport keeps the current key.
 export function parseSettings(json: Raw) {
   if (!json || typeof json !== 'object' || json.schema !== SETTINGS_SCHEMA)
     throw new Error('Not a FigExtract Agents settings file.');
@@ -355,6 +404,19 @@ export function parseSettings(json: Raw) {
   return {
     settings: normalizeSettings(json),
     hasKey: typeof json.agent?.key === 'string' && json.agent.key.trim() !== '',
+  };
+}
+
+// What an import applies. The key and the API base URL belong together, since every request sends the key to that
+// URL: a file without a key changes neither, or a file from someone else could have the user's key sent to their
+// server. `skippedBase` is the file's URL when it was left out and differs from the one in use.
+export function mergeImport(cur: AgentSettings, { settings, hasKey }: { settings: Settings; hasKey: boolean }) {
+  if (hasKey) return { next: settings, skippedBase: '' };
+  const { key, rememberKey, base } = cur;
+  const theirs = settings.agent.base;
+  return {
+    next: { ...settings, agent: { ...settings.agent, key, rememberKey, base } },
+    skippedBase: theirs === base ? '' : theirs,
   };
 }
 

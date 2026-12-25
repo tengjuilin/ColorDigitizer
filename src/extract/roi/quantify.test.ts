@@ -93,6 +93,21 @@ test('replicated square ROI measures each box', () => {
   assert.match(csv[1], /^k,1,R1 C1,1,1,liver,rect,1600,400,0,/);
 });
 
+test('the maximum of a region with only negative values is negative, and 0 without signal', () => {
+  const { img } = scene();
+  const square = (x: number) => [
+    { x, y: 10 },
+    { x: x + 5, y: 10 },
+    { x: x + 5, y: 15 },
+    { x, y: 15 },
+  ];
+  let n = 0;
+  const negative = () => ({ value: -5 + (n++ % 3), signal: true, deltaE: 0, flagged: false });
+  assert.equal(quantifyOutline(img, square(10), negative as never, null).max, -3);
+  const none = () => ({ value: 0, signal: false, deltaE: 0, flagged: false });
+  assert.equal(quantifyOutline(img, square(10), none as never, null).max, 0);
+});
+
 test('scale bar calibration converts areas', () => {
   const { img, panel } = scene();
   assert.equal(pixelArea(null), null);

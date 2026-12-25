@@ -8,12 +8,13 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, test } from 'vitest';
 import type { MapModeType, Panel, Workspace, WorkspaceContext } from '../../../types/index.ts';
 import { SettingsProvider } from '../../../ui/index.ts';
+import { AxesCard } from '../../axes/axes-card.tsx';
+import { createAxisEditor, setAxisEditor } from '../../axes/axis-edit.ts';
 import { createAxisTick, createProfile, createProject } from '../../project/project.ts';
 import { WsContext } from '../../react/use-workspace.ts';
 import { defaultSettings } from '../../settings/settings.ts';
 import { notify } from '../../workspace/store.ts';
 import type { MapToolContext } from '../map-tool.ts';
-import { AxesCard } from './axes-card.tsx';
 import { setMapToolContext } from './map-context.ts';
 import { MapResultsCard } from './map-results-card.tsx';
 import { ProfilesCard } from './profiles-card.tsx';
@@ -21,6 +22,7 @@ import { ProfilesCard } from './profiles-card.tsx';
 afterEach(() => {
   cleanup();
   setMapToolContext(null);
+  setAxisEditor('map', null);
 });
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,7 +50,7 @@ const sample = (i: number) => ({
 });
 
 function setup(
-  Card: () => React.ReactElement,
+  Card: () => React.ReactElement | null,
   opts: { placed?: boolean; profiles?: number; tool?: Panel['tool'] } = {},
 ) {
   const log: string[] = [];
@@ -155,6 +157,13 @@ function setup(
     ui: { sweepAt: null, viewSignature: null },
   } as unknown as MapToolContext;
   setMapToolContext(mctx);
+  // The real axis editor, as setupMapTool makes it, on the fake workspace.
+  createAxisEditor(Object.assign(ws, { addHotkey() {}, color: () => '#0af', toast() {}, updateModebar() {} }), {
+    tool: 'map',
+    axisOf: (p, key) => p.map[key],
+    hotkeys: { x: 'xtick', y: 'ytick' },
+    scales: ['linear', 'log10'],
+  });
   const settings = defaultSettings();
   render(
     <StrictMode>
@@ -205,6 +214,35 @@ test('axes: the add buttons need a plot area and follow the mode; a tick row edi
   void log;
   void panel;
   void app;
+});
+
+test('axes: side, Fill values from two typed ticks, the misfit notice and breaks', () => {
+  const t = setup(AxesCard, { placed: true });
+  // Plot area x 10..110: ticks at 0%, 25%, 50%, 75% on the bottom edge.
+  act(() => {
+    t.panel.map.x.ticks.push(
+      ...[10, 35, 60, 85].map((x, i) => createAxisTick({ x, y: 70 }, i < 2 ? i * 10 : Number.NaN)),
+    );
+    notify();
+  });
+  fireEvent.click($('axis-x-fill'));
+  assert.deepEqual(
+    t.panel.map.x.ticks.map((k) => k.value),
+    [0, 10, 20, 30],
+  );
+  assert.equal(document.getElementById('axis-x-fill'), null, 'nothing left to fill');
+  // A misread label: 300 for 30.
+  act(() => {
+    t.panel.map.x.ticks[3].value = 300;
+    notify();
+  });
+  assert.match($('axis-x-problem').textContent ?? '', /the x tick at 300 is/);
+  // The top side moves the ticks onto the top edge when drawn; the stored side changes.
+  fireEvent.change($('axis-x-side'), { target: { value: 'top' } });
+  assert.equal(t.panel.map.x.side, 'top');
+  fireEvent.click($('axis-y-break'));
+  assert.equal(t.panel.map.y.breaks.length, 1);
+  assert.deepEqual([t.panel.map.y.breaks[0].t0, t.panel.map.y.breaks[0].t1], [0.45, 0.55]);
 });
 
 test('profiles: chips are keyed by id, shift-click adds to the selection, the edited profile shows its fields and plot', () => {
