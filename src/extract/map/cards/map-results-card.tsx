@@ -91,7 +91,7 @@ export function MapResultsCard() {
             <Check
               id="map-flags"
               label="Show flags"
-              title="Red: color far from the colorbar (ΔE). Magenta / cyan: at the top / bottom end of the colorbar, possibly clipped. Colors can be changed in Settings."
+              title="Red: color far from the colorbar (ΔE). Magenta / cyan: at the high / low end of the colorbar, possibly clipped. Colors can be changed in Settings."
               checked={state.showFlags}
               onChange={(on) => toggle('showFlags', on)}
             />

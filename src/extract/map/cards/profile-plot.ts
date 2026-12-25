@@ -20,6 +20,9 @@ interface PlotLine extends Series {
   ys: number[];
 }
 
+// A sample the plot shows: in the plot area, and with a coordinate (none in the gap of an axis break).
+const shows = (s: PlotLine, i: number) => !s.samples[i].outside && Number.isFinite(s.xs[i]);
+
 /** What the profile plot shows, kept for mapping the pointer to a sample. */
 interface PlotState {
   panel: Panel;
@@ -112,8 +115,8 @@ export function createProfilePlot(mctx: MapToolCore) {
       color: series.length > 1 ? s.color : accent,
     }));
     // The x span covers whole lines; values only the parts inside the plot area.
-    const allX = lines.flatMap((s) => s.xs);
-    const allY = lines.flatMap((s) => s.ys.filter((_y, i) => !s.samples[i].outside));
+    const allX = lines.flatMap((s) => s.xs.filter(Number.isFinite));
+    const allY = lines.flatMap((s) => s.ys.filter((_y, i) => shows(s, i)));
     const [x0, x1] = [Math.min(...allX), Math.max(...allX)];
     let [y0, y1] = allY.length ? [Math.min(...allY), Math.max(...allY)] : [Infinity, -Infinity];
     // While sweeping, the value axis holds still (widened if a frame
@@ -136,10 +139,10 @@ export function createProfilePlot(mctx: MapToolCore) {
     ctx.strokeRect(pad.l + 0.5, pad.t + 0.5, W, H);
     for (const s of lines) {
       ctx.beginPath();
-      // A gap where the line is outside the plot area.
+      // A gap where the line is outside the plot area or crosses an axis break.
       s.ys.forEach((y, i) => {
-        if (s.samples[i].outside) return;
-        if (i && !s.samples[i - 1].outside) ctx.lineTo(sx(s.xs[i]), sy(y));
+        if (!shows(s, i)) return;
+        if (i && shows(s, i - 1)) ctx.lineTo(sx(s.xs[i]), sy(y));
         else ctx.moveTo(sx(s.xs[i]), sy(y));
       });
       ctx.strokeStyle = s.color;
@@ -150,7 +153,7 @@ export function createProfilePlot(mctx: MapToolCore) {
     ctx.fillStyle = danger;
     for (const s of lines) {
       s.samples.forEach((q, i) => {
-        if (!q.outside && (q.flagged || q.clipped)) ctx.fillRect(sx(s.xs[i]) - 1.5, sy(s.ys[i]) - 1.5, 3, 3);
+        if (shows(s, i) && (q.flagged || q.clipped)) ctx.fillRect(sx(s.xs[i]) - 1.5, sy(s.ys[i]) - 1.5, 3, 3);
       });
     }
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
@@ -162,7 +165,8 @@ export function createProfilePlot(mctx: MapToolCore) {
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
     // With one profile its start is on the left even when x decreases along it.
-    const [xl, xr] = lines.length === 1 ? [lines[0].xs[0], lines[0].xs.at(-1)!] : [x0, x1];
+    const one = lines.length === 1 ? lines[0].xs.filter(Number.isFinite) : [];
+    const [xl, xr] = one.length ? [one[0], one.at(-1)!] : [x0, x1];
     ctx.fillText(shortLabel(xl), pad.l, pad.t + H + 4);
     ctx.textAlign = 'right';
     ctx.fillText(shortLabel(xr), pad.l + W, pad.t + H + 4);
@@ -173,7 +177,7 @@ export function createProfilePlot(mctx: MapToolCore) {
     plot = { panel, series, lines, sx, sy };
     const traced = state.trace && lines.find((s) => s.profile.id === state.trace!.id);
     const tracedSample = traced?.samples[state.trace!.i];
-    if (tracedSample && !tracedSample.outside) {
+    if (tracedSample && shows(traced!, state.trace!.i)) {
       drawTraceMark(ctx, {
         i: state.trace!.i,
         line: traced!,
@@ -264,8 +268,7 @@ export function createProfilePlot(mctx: MapToolCore) {
     for (const s of plot.lines) {
       let i = -1;
       for (let k = 0; k < s.xs.length; k++) {
-        if (!s.samples[k].outside && (i < 0 || Math.abs(plot.sx(s.xs[k]) - mx) < Math.abs(plot.sx(s.xs[i]) - mx)))
-          i = k;
+        if (shows(s, k) && (i < 0 || Math.abs(plot.sx(s.xs[k]) - mx) < Math.abs(plot.sx(s.xs[i]) - mx))) i = k;
       }
       if (i < 0) continue;
       const dx = Math.abs(plot.sx(s.xs[i]) - mx);

@@ -23,7 +23,7 @@ Static web app (Landry lab, UC Berkeley; live at tengjuilin.github.io/figextract
 
 - The user's OpenRouter key is in `.env` as `OPENROUTER_API_KEY`. `.env` and `.env.*` are git-ignored, and the key has never been committed.
 - Never print, `cat` or echo `.env`. To see which variables it has, use `sed -E 's/=.*/=<redacted>/' .env`.
-- Never type the key into the browser, a URL or a tool call. For real agent runs, start the `openrouter-proxy` preview and set the Agent card's *API base URL* to `http://localhost:8787/api/v1`, leaving the key field empty. The proxy (`scripts/openrouter-proxy.mjs`) adds the key itself and forwards only `/api/v1/` and `/api/alpha/decisions`. It refuses non-localhost Origins, `Origin: null` (sandboxed iframes) and non-localhost Host headers (DNS rebinding).
+- Never type the key into the browser, a URL or a tool call. For real agent runs, start the `openrouter-proxy` preview and set the Agent card's *API base URL* to `http://localhost:8787/api/v1`, leaving the key field empty. The proxy (`scripts/openrouter-proxy.mjs`) adds the key itself and forwards only `/api/v1/` and `/api/alpha/decisions`. It refuses non-localhost Origins, `Origin: null` (sandboxed iframes), non-localhost Host headers (DNS rebinding) and requests of other websites without an Origin (an `<img>`); the rules are in `scripts/proxy-server.mjs`.
 - Before every commit: `git diff --cached | grep -E "sk-or-[A-Za-z0-9]{20,}"` must print nothing.
 - Real runs cost the user money: about $0.2–0.8 per page with Claude Sonnet 5.5. Use small `Max. steps` and a single page.
 

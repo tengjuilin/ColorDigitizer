@@ -141,10 +141,13 @@ function ResultTable({
   // While a handle is dragged the table waits for the drop, as the heatmap's does: rebuilding it on every move
   // took longer than a frame.
   const dragging = !!w.app.drag;
+  // Box names are no part of the result (gridGeometry), so typing one keeps the result object.
+  const boxNames = panel.grid.boxLabels.join('\n');
   // panel.rois names are part of the header: rebuild when the result object changes (it does for any edit).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: fillRoiTable reads the box names from the panel
   useLayoutEffect(() => {
     if (table.current && !dragging) fillRoiTable(table.current, panel, res, metric);
-  }, [panel, res, metric, dragging]);
+  }, [panel, res, metric, dragging, boxNames]);
 
   useTableHover(w, table);
 

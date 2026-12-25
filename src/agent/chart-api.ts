@@ -49,7 +49,7 @@ import type {
   Workspace,
 } from '../types/index.ts';
 import { checkChart } from './chart-check.ts';
-import { round } from './round.ts';
+import { round, roundValue } from './round.ts';
 
 type ChartHandlers = { [K in keyof ChartActionArgsMap]: (args: ActionArgsMap[K]) => unknown };
 
@@ -136,14 +136,14 @@ export function createChartHandlers({ ws, takePanel, imageOf, snapOn }: ChartApi
       const plot = panel.plot;
       if (plot.kind === 'bar') {
         const V = axisValue(plot, 'value');
-        return { value: V ? round(V(p), 6) : null };
+        return { value: V ? roundValue(V(p)) : null };
       }
       const X = axisValue(plot, 'x');
       const Y = axisValue(plot, 'y');
-      return { x: X ? round(X(p), 6) : null, y: Y ? round(Y(p), 6) : null };
+      return { x: X ? roundValue(X(p)) : null, y: Y ? roundValue(Y(p)) : null };
     }
     const c = polarCoords(panel.polar, p);
-    return c ? { theta: round(c.theta, 4), r: round(c.r, 6) } : { theta: null, r: null };
+    return c ? { theta: round(c.theta, 4), r: roundValue(c.r) } : { theta: null, r: null };
   }
 
   const piePercents = (panel: Panel) => {

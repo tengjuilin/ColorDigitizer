@@ -8,6 +8,25 @@ type DecisionError = Error & { status?: number; network?: boolean };
 
 const RETRY_MS = 1500;
 
+// The SDK retries server and connection errors by itself, for an hour by default and without a word: a run looked
+// stuck, and Stop waited for the pause between two tries (up to a minute). After 30 s the run fails with the error.
+export const RETRY_CONFIG = {
+  strategy: 'backoff',
+  backoff: { initialInterval: 500, maxInterval: 8000, exponent: 1.5, maxElapsedTime: 30_000 },
+  retryConnectionErrors: true,
+} as const;
+
+/** `promise`, or a rejection with the signal's reason (an AbortError) as soon as it aborts. */
+function orAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return promise;
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
 let sdkPromise: Promise<OpenRouterSdk> | null = null;
 // A test or mock that set globalThis.OpenRouterSDK wins; else the npm package
 // is imported lazily (its own chunk).
@@ -27,13 +46,21 @@ export function makeOpenRouterClient(
   sdk: OpenRouterSdk,
   { key, base }: { key?: string; base?: string } = {},
 ): ChatClient {
-  return new sdk.OpenRouter({
+  const client = new sdk.OpenRouter({
     // Behind a proxy the key can be empty; the proxy replaces this header.
     apiKey: key || 'proxy',
     appTitle: 'FigExtract Agents',
     ...(location.protocol.startsWith('http') ? { httpReferer: location.origin } : {}),
     ...(base ? { serverURL: base } : {}),
+    retryConfig: RETRY_CONFIG,
   });
+  return {
+    chat: { send: (req, opts) => orAbort(client.chat.send(req, opts), opts?.signal) },
+    // For the model lists (ui/model-lists.ts), which the ChatClient type leaves out.
+    get models() {
+      return (client as { models?: unknown }).models;
+    },
+  } as ChatClient;
 }
 
 // Decision models (Jev and others) through OpenRouter's Decisions API,
@@ -51,8 +78,7 @@ export function makeDecisionClient({ key, base }: { key?: string; base?: string 
     } catch (err) {
       const e = err as DecisionError;
       if (signal?.aborted || !((e.status ?? 0) >= 500 || e.network)) throw err;
-      await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
-      if (signal?.aborted) throw err;
+      await orAbort(new Promise((resolve) => setTimeout(resolve, RETRY_MS)), signal);
       return decideOnce(body, signal);
     }
   };

@@ -163,6 +163,33 @@ test('outerCorners extrapolates half a cell beyond the corner dot centers, and b
   assert.equal(outerCorners({ ...grid, anchor: 'corners' }), grid.corners);
 });
 
+test('sampleCell reads the cell itself, down to one pixel per cell', () => {
+  // 24 × 24 sharp cells of `size` px, each with its own gray. Rounding page coordinates read half a pixel off: 548
+  // of the 576 cells had a neighbour's color at 1 px, 416 at 1.5 px and 404 at 2.5 px.
+  const n = 24;
+  const gray = (r: number, c: number) => 20 + ((r * 7 + c * 11) % 23) * 10;
+  for (const size of [1, 1.5, 2, 2.5, 3, 4]) {
+    const side = Math.ceil(size * n) + 20;
+    const img = makeImage(side, side);
+    for (let y = 0; y < side; y++)
+      for (let x = 0; x < side; x++) {
+        const c = Math.floor((x + 0.5 - 10) / size);
+        const r = Math.floor((y + 0.5 - 10) / size);
+        if (c >= 0 && r >= 0 && c < n && r < n) img.data.fill(gray(r, c), (y * side + x) * 4, (y * side + x) * 4 + 3);
+      }
+    const grid = {
+      corners: rectCorners({ x: 10, y: 10 }, { x: 10 + n * size, y: 10 + n * size }),
+      rows: n,
+      cols: n,
+      sampleFraction: 0.5,
+    } as Grid;
+    let wrong = 0;
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++) if (sampleCell(img, grid, r, c).some((v) => v !== gray(r, c))) wrong++;
+    assert.equal(wrong, 0, `${size} px cells`);
+  }
+});
+
 test('circle sampling reads a disc inside its cell', () => {
   // A 20 × 20 cell with a red disc of radius 7 on white.
   const img = makeImage(20, 20);

@@ -46,6 +46,8 @@ export interface DecisionDeps {
   model?: string;
   usage: RunUsage;
   signal?: AbortSignal;
+  /** Back to the run's own page and panel after a wait (runner.ts). */
+  stay?: () => Promise<void>;
   kinds: readonly PlotKind[];
 }
 

@@ -10,11 +10,14 @@ import {
   categoriesOf,
   clashesOf,
   groupByPosition,
+  markTyped,
   orientationOf,
+  plotAxisMisfit,
   plotProblem,
   plotResult,
   sameGroupPoint,
   seriesHex,
+  setDefaultValue,
   settleAxisDefaults,
 } from './plot-model.ts';
 
@@ -42,6 +45,13 @@ test('a value axis reads the page direction its two points lie apart in', () => 
   p.plot.value.points = [tick(100, 300, 0), tick(400, 302, 10)];
   assert.equal(orientationOf(p.plot), 'horizontal');
   near(axisValue(p.plot, 'value')!({ x: 250, y: 0 }), 5);
+});
+
+test('small values on a log axis over many decades are not 0', () => {
+  const p = barPanel();
+  p.plot.value.scale = 'log10';
+  p.plot.value.points = [tick(50, 400, 1e-12), tick(50, 100, 1)];
+  near(axisValue(p.plot, 'value')!({ x: 0, y: 375 }) / 1e-11, 1, 1e-9);
 });
 
 test('log axes interpolate in log10; problems name what is missing', () => {
@@ -225,9 +235,52 @@ test('series colors: picked, else the palette by place', () => {
   assert.equal(seriesHex(p.plot, 'mean'), '#0072b2');
 });
 
+// Every bar has its upper error end in a legend group of its own, listed after all the bars (as the agent adds
+// them), and one axes group has none.
+test('error ends without a point in one axes group stay on their own bars', () => {
+  const ids = ['Control', 'Drug', 'Drug2'];
+  for (const bars of [2, 3])
+    for (const gap of [0.5, 1, 1.5])
+      for (let owner = 0; owner < bars; owner++)
+        for (const lacks of [0, 2, 4])
+          for (const off of [0, 3]) {
+            const p = barPanel();
+            const w = 30;
+            const x = (g: number, s: number) => 100 + g * (bars + gap) * w + s * w;
+            const groups = [0, 1, 2, 3, 4];
+            const have = groups.filter((g) => g !== lacks);
+            p.plot.series = [...ids.slice(0, bars), 'upper'].map((id) => ({ id, name: id, rgb: null }));
+            p.plot.points = [
+              ...ids.slice(0, bars).flatMap((id, s) => groups.map((g) => pt(`${id}${g}`, id, x(g, s), 300))),
+              ...have.map((g) => pt(`u${g}`, 'upper', x(g, owner) + (g % 2 ? off : -off), 250)),
+            ];
+            const { of } = categoriesOf(p.plot);
+            assert.deepEqual(
+              have.map((g) => of.get(`u${g}`)),
+              have,
+              `${bars} bars, gap ${gap}, ends of bar ${owner + 1}, none in group ${lacks + 1}, ${off} px off`,
+            );
+          }
+});
+
+test('a tick off the line through the others is found from three ticks on', () => {
+  const { plot } = barPanel();
+  plot.value.points = [0, 20, 80, 60, 80].map((v, i) => tick(50, 400 - 75 * i, v));
+  const m = plotAxisMisfit(plot, 'value')!;
+  assert.equal(m.index, 2);
+  near(m.miss, 0.5);
+  plot.value.points = plot.value.points.slice(0, 2);
+  assert.equal(plotAxisMisfit(plot, 'value'), null);
+});
+
 test('axis points: low end first, and the 0 / 1 defaults go to the low and high ends', () => {
+  const fresh = (x: number, y: number, value: number) => {
+    const k = tick(x, y, value);
+    setDefaultValue(k, value);
+    return k;
+  };
   // The top tick clicked first: its default 0 moves to the bottom point.
-  const y = { scale: 'linear' as const, points: [tick(50, 100, 0), tick(50, 400, 1)] };
+  const y = { scale: 'linear' as const, points: [fresh(50, 100, 0), fresh(50, 400, 1)] };
   settleAxisDefaults(y);
   assert.deepEqual(
     axisPointsLowFirst(y).map((k) => [k.y, k.value]),
@@ -237,7 +290,7 @@ test('axis points: low end first, and the 0 / 1 defaults go to the low and high 
     ],
   );
   // A typed value stays, and so does the other point's.
-  const x = { scale: 'linear' as const, points: [tick(300, 50, 5), tick(100, 50, 1)] };
+  const x = { scale: 'linear' as const, points: [tick(300, 50, 5), fresh(100, 50, 1)] };
   settleAxisDefaults(x);
   assert.deepEqual(
     axisPointsLowFirst(x).map((k) => [k.x, k.value]),
@@ -246,8 +299,20 @@ test('axis points: low end first, and the 0 / 1 defaults go to the low and high 
       [300, 5],
     ],
   );
+  // Also a typed 0, which only looks like the default: the top of an axis of negative values.
+  const typed = fresh(50, 100, 0);
+  markTyped(typed);
+  const negative = { scale: 'linear' as const, points: [typed, fresh(50, 400, 1)] };
+  settleAxisDefaults(negative);
+  assert.deepEqual(
+    negative.points.map((k) => [k.y, k.value]),
+    [
+      [100, 0],
+      [400, 1],
+    ],
+  );
   // One point: placement order, unchanged.
-  const one = { scale: 'linear' as const, points: [tick(50, 100, 0)] };
+  const one = { scale: 'linear' as const, points: [fresh(50, 100, 0)] };
   settleAxisDefaults(one);
   assert.deepEqual(axisPointsLowFirst(one), one.points);
 });

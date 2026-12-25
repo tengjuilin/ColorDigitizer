@@ -1,13 +1,17 @@
 // Checks of a Plot or Polar panel for the agent (pure): what check_chart and the decision tools' check_panel
-// report. Problems mean the values are wrong or missing; notes are worth a look. None of these catch a misread
-// tick label (the calibration is then self-consistent): the prompt has the agent compare the calibration overlay
-// with the printed ticks.
+// report. Problems mean the values are wrong or missing; notes are worth a look. A misread tick label shows only
+// on an axis with three ticks or more; two always lie on their line, so the prompt has the agent compare the
+// calibration overlay with the printed ticks.
 
-import { axesOf, axisProblem, axisValue, categoriesOf, clashesOf } from '../extract/plot/plot-model.ts';
+import { axesOf, axisProblem, axisValue, categoriesOf, clashesOf, plotAxisMisfit } from '../extract/plot/plot-model.ts';
 import { orderedSlices, polarRadialMisfit } from '../extract/polar/polar-model.ts';
 import { polarProblem, polarResult } from '../extract/polar/polar-result.ts';
 import type { Panel, PolarResult } from '../types/index.ts';
-import { round } from './round.ts';
+import { MISFIT } from './decide/ticks.ts';
+import { round, roundValue } from './round.ts';
+
+/** A Plot tick off the others' line by this share of the range is worth a look; past MISFIT it is a problem. */
+export const TICK_NOTE = 0.01;
 
 export interface ChartCheck {
   ok: boolean;
@@ -38,6 +42,11 @@ function checkPlot(panel: Panel): ChartCheck {
   for (const key of axesOf(plot)) {
     const p = axisProblem(plot, key);
     if (p) problems.push(p);
+    const misfit = plotAxisMisfit(plot, key);
+    if (misfit && misfit.miss > TICK_NOTE)
+      (misfit.miss > MISFIT ? problems : notes).push(
+        `The ${key} axis tick at ${plot[key].points[misfit.index].value} is ${round(100 * misfit.miss, 1)}% of the range off the line through the others: check its value and the scale.`,
+      );
   }
   if (!plot.series.length) problems.push('No series yet (add_series).');
   const empty = plot.series.filter((s) => !plot.points.some((q) => q.seriesId === s.id));
@@ -73,7 +82,7 @@ function checkPlot(panel: Panel): ChartCheck {
           .sort((a, b) => a.rank - b.rank);
         for (let k = 1; k < vals.length; k++)
           if (vals[k].v < vals[k - 1].v)
-            problems.push(`${cat.name}: ${vals[k].name} (${round(vals[k].v, 4)}) is below ${vals[k - 1].name}.`);
+            problems.push(`${cat.name}: ${vals[k].name} (${roundValue(vals[k].v)}) is below ${vals[k - 1].name}.`);
       });
   }
   // Values far past the calibration ticks usually mean a wrong tick value or a point on the wrong element.

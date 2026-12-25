@@ -1,5 +1,5 @@
 // Whether a key event belongs to a form field rather than to the app's shortcuts. One rule for the hotkeys,
-// the tools' Delete / Enter / Backspace keys and pasting an image, and a wider one for the viewer's Space pan.
+// the tools' Delete / Enter / Backspace keys and pasting an image, and wider ones for the viewer's Space pan.
 const FIELD_TAGS = /^(INPUT|TEXTAREA|SELECT)$/;
 // Inputs that take no text: shortcuts still work while one has the focus.
 const NO_TEXT_TYPES = new Set(['checkbox', 'range']);
@@ -14,4 +14,9 @@ export function isTextEntry(target: EventTarget | null): boolean {
 /** The target is any form field, checkboxes included (Space toggles them, so the viewer must not pan). */
 export function isFormField(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || FIELD_TAGS.test(target.tagName));
+}
+
+/** The target is a control that Space presses: a button, or a fold such as *Options*. */
+export function isPressable(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('button, summary, [role="button"]');
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { isFormField, isTextEntry } from './typing.ts';
+import { isFormField, isPressable, isTextEntry } from './typing.ts';
 
 const input = (type: string) => Object.assign(document.createElement('input'), { type });
 
@@ -21,4 +21,15 @@ test('isFormField also counts checkboxes and ranges', () => {
   assert.equal(isFormField(input('checkbox')), true);
   assert.equal(isFormField(input('range')), true);
   assert.equal(isFormField(document.createElement('div')), false);
+});
+
+test('isPressable: what Space presses, also from inside it', () => {
+  const icon = document.createElement('span');
+  const button = document.createElement('button');
+  button.append(icon);
+  assert.equal(isPressable(button), true);
+  assert.equal(isPressable(icon), true);
+  assert.equal(isPressable(document.createElement('summary')), true);
+  assert.equal(isPressable(document.createElement('canvas')), false);
+  assert.equal(isPressable(window), false);
 });

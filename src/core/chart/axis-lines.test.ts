@@ -148,3 +148,30 @@ test('snapToAxisTick: a click near a tick lands where the mark meets its axis li
   assert.equal(snapToAxisTick(img, { x: 200, y: 100 }, 8, 6), null);
   assert.equal(snapToAxisTick(img, { x: 57, y: 90 }, 8, 6), null, 'no mark within the tolerance');
 });
+
+test('snapToAxisTick: a click at the origin lands on the middle of a thick axis line', () => {
+  for (const width of [1, 3, 5]) {
+    const img = makeImage(420, 300);
+    drawAxis(img, {
+      side: 'left',
+      at: px(60),
+      from: 20,
+      to: 250,
+      ticks: [50, 100, 150, 200].map(px),
+      tickLen: 8,
+      width,
+    });
+    drawAxis(img, {
+      side: 'bottom',
+      at: px(250),
+      from: 60,
+      to: 380,
+      ticks: [60, 160, 260, 360].map(px),
+      tickLen: 8,
+      width,
+    });
+    const at = snapToAxisTick(img, { x: 61, y: 251 }, 8, 6);
+    near(at?.x, 60.5, 0.3);
+    near(at?.y, 250.5, 0.3);
+  }
+});

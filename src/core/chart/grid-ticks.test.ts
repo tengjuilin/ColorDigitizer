@@ -50,3 +50,13 @@ test('virtual axis + gridlines give labelled ticks; labelRows finds label middle
     rows.map((r) => r + 0.5),
   );
 });
+
+test('findGridlines: a line on the first scanned row has a position', () => {
+  const { img } = paint();
+  const area = { x0: 100, y0: 54, x1: 460, y1: 150 }; // scanned from row 50, a gridline
+  const g = findGridlines(img, area, 'y');
+  assert.deepEqual(
+    g.map((l) => l.pos),
+    [50.5, 110.5],
+  );
+});

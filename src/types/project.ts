@@ -222,8 +222,10 @@ export interface SourceInfo {
   /** Page on screen, 1-based. */
   page: number;
   pageCount: number;
-  /** PDF render scale (1 for images). */
+  /** PDF render scale asked for (1 for images). The canvas limit can cap a page below it. */
   renderScale: number;
+  /** The scale the page on screen is rendered at, like width and height; not in projects saved before 2026-12-25. */
+  pageScale: number;
   width: number;
   height: number;
   /** Filled in asynchronously after open. */

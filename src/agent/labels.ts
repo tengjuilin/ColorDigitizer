@@ -11,7 +11,7 @@ The image shows the current view of the figure. The heatmap's grid of cells is o
 Return the labels through the set_labels tool:
 - rowLabels: the label of each row, top to bottom.
 - colLabels: the label of each column, left to right.
-Copy each label exactly as printed (same case, digits, symbols, units); write subscripts and superscripts as plain text. One string per row or column; do not number them or add text.
+Copy each label exactly as printed (same case, digits, symbols, units); write subscripts and superscripts as plain text. One string per row or column, an empty one where a row or column has no label; do not number them or add text.
 Read only the labels of the outlined grid, not of other panels, the colorbar or the axis titles. Rotated labels are read in their own direction.
 If a side has no labels or they are unreadable, return an empty list for it and say why in note.`;
 
@@ -43,8 +43,14 @@ export function labelsTool(): LlmTool {
   };
 }
 
-const cleanList = (v: unknown): string[] =>
-  Array.isArray(v) ? v.map((s) => String(s ?? '').trim()).filter(Boolean) : [];
+// Blank labels keep their place (the row or column then gets its default name); dropping one moved every label
+// after it up. Only blanks past the expected count go, and a list of nothing but blanks is no list.
+const cleanList = (v: unknown, count = 0): string[] => {
+  const out = Array.isArray(v) ? v.map((s) => String(s ?? '').trim()) : [];
+  if (!out.some(Boolean)) return [];
+  while (out.length > count && !out.at(-1)) out.pop();
+  return out;
+};
 
 // The forced tool call → labels and warnings. Throws when there is no usable call.
 interface LabelsArgs {
@@ -73,8 +79,8 @@ export function parseLabelsAnswer(
       throw new Error('The model returned labels that are not valid JSON.');
     }
   }
-  const rowLabels = cleanList(args?.rowLabels);
-  const colLabels = cleanList(args?.colLabels);
+  const rowLabels = cleanList(args?.rowLabels, rows);
+  const colLabels = cleanList(args?.colLabels, cols);
   const warnings: string[] = [];
   if (rows && rowLabels.length && rowLabels.length !== rows)
     warnings.push(`${rowLabels.length} row labels for ${rows} rows`);

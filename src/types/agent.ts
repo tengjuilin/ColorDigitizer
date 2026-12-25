@@ -202,6 +202,8 @@ export type ActionResult =
 /** api.run options. `state: false` skips the state snapshot of a mutating action (callers that discard it). */
 export interface RunOptions {
   state?: boolean;
+  /** Actions in a row with the same object undo as one step (AppState.undoStep). */
+  step?: object;
 }
 
 /** One step of api.batch. */

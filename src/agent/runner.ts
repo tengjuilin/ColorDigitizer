@@ -328,8 +328,73 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
     const sessionId = `figextract-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const usage = newUsage();
     const emit = (type: RunEventType, data: object) => onEvent(type, { ...data, usage: { ...usage } } as RunEventData);
+
+    // The run works on its own page and panel, whatever the user looks at meanwhile: `stay` goes back there after
+    // every wait and before every step. Without it a page flipped while the model was thinking sent the next steps
+    // to another panel.
+    const file = app.project.source!;
+    // The run's tool may not be the one shown: a redo of another tool's panel, or a switch while the SDK loaded.
+    if (ws.tool().kind !== tool) {
+      ws.setTool(tool, { quiet: true });
+      // A chart tool may re-render a PDF sharper. goToPage waits for that, so the first image and the coordinates
+      // the model reads from it are those of the new scale.
+      await ws.goToPage(ws.currentPage(), { keepActive: true });
+    }
+    const here = () => ({ tool: ws.tool().kind, page: ws.currentPage(), panelId: app.project.activePanelId });
+    let place = here();
+    // Where the run's own action went, from its arguments: the page shown may be the user's again by now.
+    const follow = (name: string, args: ActionArgs) => {
+      const find = (id: unknown) => app.project.panels.find((p) => p.id === id);
+      const page = name === 'go_to_page' ? (args.page as number) : (find(args.panelId)?.page ?? place.page);
+      const active = find(app.project.activePanelId);
+      place = active?.page === page ? { tool: active.tool, page, panelId: active.id } : { ...place, page };
+    };
+    const otherFile = () => app.project.source !== file;
+    async function stay() {
+      signal?.throwIfAborted(); // after Stop the page is the user's again
+      if (otherFile()) throw new Error('Another file was opened during the run.');
+      const { tool: kind, page, panelId } = place;
+      if (ws.tool().kind !== kind) ws.setTool(kind, { quiet: true });
+      if (ws.currentPage() !== page) await ws.goToPage(page, { keepActive: true });
+      if (otherFile()) throw new Error('Another file was opened during the run.');
+      if (ws.currentPage() !== page) {
+        place = here();
+        throw new Error(`Page ${page} could not be shown.`);
+      }
+      if (app.project.activePanelId !== panelId && ws.pagePanels().some((p) => p.id === panelId)) {
+        app.project.activePanelId = panelId;
+        ws.changed();
+      }
+    }
+    const act: FigExtractApi['run'] = async (name, args = {}, opts) => {
+      await stay();
+      const r = await api.run(name, args, opts);
+      if (r.ok) follow(name, args);
+      return r;
+    };
     const decision = decisionMode
-      ? profile.decision!.create(ws, api, { renderView, decide: decide!, model: decisionModel, usage, signal, kinds })
+      ? profile.decision!.create(
+          ws,
+          { ...api, run: act },
+          {
+            renderView: async (opts) => {
+              await stay();
+              const view = await renderView(opts);
+              await stay();
+              return view;
+            },
+            decide: async (...args) => {
+              const res = await decide!(...args);
+              await stay();
+              return res;
+            },
+            stay,
+            model: decisionModel,
+            usage,
+            signal,
+            kinds,
+          },
+        )
       : null;
     const llmActions = decisionMode ? profile.decision!.actions : profile.llmActions;
     // What the model has looked at and built, so it cannot stop after the
@@ -349,20 +414,19 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
           started: profile.started(p),
         }));
     const thing = profile.thing;
-    const progress = () =>
-      progressNote({ pages, viewedPages, panels: runPanels(), currentPage: ws.currentPage(), thing });
+    const progress = () => progressNote({ pages, viewedPages, panels: runPanels(), currentPage: place.page, thing });
 
     async function callTool(name: string, args: ActionArgs): Promise<ToolCallResult> {
       if (decision?.handles(name)) return decision.call(name, args);
       if (llmActions.includes(name)) {
         if (name === 'go_to_page' && !pages.includes(args.page as number))
           return { ok: false, error: `Page ${args.page} is not part of this run (pages ${pages.join(', ')}).` };
-        const r: RunResult = await api.run(name, args);
+        const r: RunResult = await act(name, args);
         // Long chart results are cut for the LLM (the user's export keeps them whole).
         if (name === 'get_results' && tool !== 'heatmap' && r.ok) r.result = capValues(r.result);
         // In decision mode a new page comes with its image (one step less).
         if (decisionMode && name === 'go_to_page' && r.ok) {
-          viewedPages.add(ws.currentPage());
+          viewedPages.add(place.page);
           return { ok: true, result: `Page ${args.page} shown.`, image: await renderView() };
         }
         // Keep results small: the active panel instead of the full state
@@ -379,7 +443,7 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
       if (errs.length) return { ok: false, error: errs.join('; ') };
       if (name === 'view_page') {
         const image = await renderView(args as RunnerArgsMap['view_page']);
-        viewedPages.add(ws.currentPage());
+        viewedPages.add(place.page);
         return { ok: true, image };
       }
       if (name === 'view_pages_overview') {
@@ -399,8 +463,11 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
     }
 
     const s = app.project.source!;
-    const first: RunResult = await api.run('go_to_page', { page: pages[0] });
-    const panelsNow = (((await api.run('get_state')) as RunResult).result as StateSnapshot).panels;
+    // A redo starts on its panel, so actions without a panelId reach it and not a neighbour.
+    const first: RunResult = focus
+      ? await act('select_panel', { panelId: focus.panelId })
+      : await act('go_to_page', { page: pages[0] });
+    const panelsNow = (((await act('get_state')) as RunResult).result as StateSnapshot).panels;
     const target = focus && panelsNow.find((p) => p.id === focus.panelId);
     const focused = profile.focusText(target, focus?.note, decisionMode);
     if (!first.ok) throw new Error(first.error);
@@ -408,7 +475,7 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
       pages.length > 1 && app.pdfDoc
         ? await renderOverview(pages[0], pages[Math.min(pages.length, 12) - 1])
         : await renderView();
-    if (!(pages.length > 1 && app.pdfDoc)) viewedPages.add(ws.currentPage());
+    if (!(pages.length > 1 && app.pdfDoc)) viewedPages.add(place.page);
     const messages: ChatMessage[] = [
       {
         role: 'system',
@@ -466,6 +533,7 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
       nudges = 0;
       const images: RenderedView[] = [];
       const calls = parseToolCalls(msg.toolCalls);
+      await stay();
       // The decision model's boxes for this turn's locate_heatmap calls
       // are asked all at once; the calls themselves run in order below.
       decision?.prefetch(calls);
@@ -479,12 +547,13 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
           // A task boundary before each tool: its pixel work is synchronous,
           // and the card's clock and the log only update in between.
           await new Promise((resolve) => setTimeout(resolve, 0));
+          await stay();
           result = guard.before(name, panelKey);
           if (!result) {
             try {
               result = await callTool(name, args!); // null args already gave a result above
             } catch (err) {
-              if (signal?.aborted) throw err;
+              if (signal?.aborted || otherFile()) throw err;
               result = { ok: false, error: (err as Error).message };
             }
           }

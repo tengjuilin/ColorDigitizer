@@ -19,14 +19,13 @@ export const KIND_ANGLE_DEFAULTS: Partial<Record<PolarKind, { zero: number; cloc
 };
 
 /**
- * Sets the panel's kind; without angle ticks the kind's default zero and direction come with it. A pie always
- * takes its own (12 o'clock, clockwise): it uses no angle ticks, and its rows follow the fallback, so ticks left
- * from a polar scatter plot must not turn them.
+ * Sets the panel's kind with its default zero and direction, angle ticks or not: two ticks half a turn apart leave
+ * the direction to the default, so the one of the kind before would mirror the angles.
  */
 export function setPolarKind(polar: PolarSettings, kind: PolarKind): void {
   polar.kind = kind;
   const d = KIND_ANGLE_DEFAULTS[kind];
-  if (d && (kind === 'pie' || polar.angleTicks.length === 0)) {
+  if (d) {
     polar.zero = d.zero;
     polar.clockwise = d.clockwise;
   }

@@ -169,3 +169,21 @@ test('a thick log axis on a large image: dense outward marks, touching majors an
       `${m}: ${found}`,
     );
 });
+
+test('findAxisLines reads each pixel a few times only, also on a gray page', () => {
+  const { img, truth } = loadChartFixture<Chart>('bar-simple');
+  for (const tint of [0, 100]) {
+    let reads = 0;
+    const pixels = img.data.map((v, i) => (i % 4 === 3 ? v : v - tint));
+    const data = new Proxy(pixels, {
+      get: (d, k) => {
+        reads++;
+        return Reflect.get(d, k, d);
+      },
+    });
+    const lines = findAxisLines({ ...img, data } as typeof img, truth.plotArea);
+    assert.ok(lines.left && lines.bottom);
+    const perPixel = reads / (img.width * img.height);
+    assert.ok(perPixel < 30, `${perPixel.toFixed(1)} reads per pixel`);
+  }
+});

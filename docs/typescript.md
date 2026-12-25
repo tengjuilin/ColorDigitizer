@@ -62,7 +62,7 @@ The UI is React 19 (`.tsx`); [react.md](react.md) has the design. The typing rul
 
 ## Watch for
 
-- Properties added after creation: `grid.autoSize` (agent/api, grid-card, interact), tick `id` (not saved; source.ts assigns ids after reading a zip), `project.source.sha256` and `pageCount`/`renderScale` set after open, `ws.settings` / `ws.reviewStatus` replaced later, `app.mode.done` / `mode.lim`, handle caches (`handle.dir`, `ts`, `len`, `from`). All are in the types; do not add them at creation.
+- Properties added after creation: `grid.autoSize` (agent/api, grid-card, interact), tick `id` (not saved; source.ts assigns ids after reading a zip), `project.source.sha256` and `pageCount`/`renderScale`/`pageScale` set after open, `ws.settings` / `ws.reviewStatus` replaced later, `app.mode.done` / `mode.lim`, handle caches (`handle.dir`, `ts`, `len`, `from`). All are in the types; do not add them at creation.
 - Number or null: grid corners, colorbar ends, `scale`, `review`, `source`, `colormap`; `alt` in `fitCellCounts`; `x`/`y`/`len` of profile samples; `pxArea`. Tick values are NaN when untyped in memory but `null` in JSON. `detectGridSize` confidences can be `Infinity`.
 - `makeValueFn` returns `null` for unusable ticks; `labelBins`/`colorbarBins` return `null` for a smooth bar; `refineColorbar`, `snapTick`, `cellAt` return `null` when nothing is found.
 - `color(id)` returns `string | string[]` (palettes); the `COLORS` getters and single colors cast `as string`, palettes `as string[]`.

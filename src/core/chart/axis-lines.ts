@@ -292,7 +292,10 @@ export function snapToAxisTick(img: PixelImage, p: Point, reach: number, tol: nu
     const marks = findAxisTickMarks(img, line).marks;
     if (!marks.some((m) => Math.abs(m.pos - pos) <= tol)) continue;
     const to = snapAxisTick(marks, pos, tol);
-    const at = horizontal ? { x: to + 0.5, y: line.at + 0.5 } : { x: line.at + 0.5, y: to + 0.5 };
+    // The middle of the line's rows: line.at is the first of them, 1–2 px off for a click at the origin.
+    const { lo, hi } = lineExtent(img, line, 6);
+    const mid = (lo + hi) / 2;
+    const at = horizontal ? { x: to + 0.5, y: mid + 0.5 } : { x: mid + 0.5, y: to + 0.5 };
     const d = Math.hypot(at.x - p.x, at.y - p.y);
     if (!best || d < best.d) best = { at, d };
   }

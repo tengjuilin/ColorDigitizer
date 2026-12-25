@@ -28,7 +28,7 @@ export function angleDiff(a: number, b: number): number {
 }
 
 export interface AngleCal {
-  /** The angle value (in the panel's unit) of a page angle, in [lo, lo + full turn) where lo is the lowest tick. */
+  /** The angle value (in the panel's unit) of a page angle, in [lo, lo + full turn): lo is the start of the lowest tick's turn (0, usually), or that tick itself when it is negative. */
   valueAt(pageAngle: number): number;
   /** The page angle (radians, [0, 2π)) of an angle value. */
   pageAngleOf(value: number): number;
@@ -114,5 +114,13 @@ export function angleCal(
     return {
       problem: `The angle ticks disagree by ${((best.misfit * 180) / Math.PI).toFixed(1)}°: check their values and unit.`,
     };
-  return makeCal(best.zero, clockwise, unit, Math.min(...typed.map((t) => t.value)), best.misfit);
+  // The turn starts at 0 also when the ticks do not (90° and 180° only: a point at 45° is 45°, not 405°).
+  const lowest = Math.min(...typed.map((t) => t.value));
+  return makeCal(
+    best.zero,
+    clockwise,
+    unit,
+    lowest < 0 ? lowest : full * Math.floor(lowest / full + 1e-9),
+    best.misfit,
+  );
 }

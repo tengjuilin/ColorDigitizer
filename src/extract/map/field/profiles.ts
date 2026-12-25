@@ -12,6 +12,7 @@ import type {
   Profile,
   ProfileSample,
 } from '../../../types/index.ts';
+import { chartAxisFns, plotPos } from '../../axes/chart-axis.ts';
 import { colorbarProblem, createProfile } from '../../project/project.ts';
 import { prepareColorbar } from './color-reader.ts';
 import { type AxisKey, axisCoords, axisFn, lengthPerPixel } from './coords.ts';
@@ -64,17 +65,24 @@ export function profileEndForLength(panel: Panel, profile: Profile, length: numb
   const kind = profileXKind(panel, profile, choice);
   if (kind === 'px') return at(length);
   if (kind === 'length') return at(length / (lengthPerPixel(panel.scale) as number));
-  // Axis values are monotonic along the line (also on a log axis), so
-  // bisect on the distance in pixels.
-  const v0 = axisCoords(panel, a)[kind] as number;
-  const span = (s: number) => Math.abs((axisCoords(panel, at(s))[kind] as number) - v0);
+  // The end's axis value gives its place across the plot; the axis finds it also past a break, whose gap has no
+  // values (null for a value the break cuts out). Places are monotonic along the line, so bisect on pixels.
+  const corners = panel.grid.corners!;
+  const { value, pos } = chartAxisFns(corners, panel.map[kind], kind);
+  const place = (s: number) => plotPos(corners, kind, at(s));
+  const p0 = place(0);
+  const forward = Math.sign(place(len) - p0);
+  const v0 = value!(p0);
+  const to = pos!(v0 + forward * Math.sign(value!(1) - value!(0)) * length);
+  if (!forward || !Number.isFinite(to)) return null;
+  const before = (s: number) => forward * (to - place(s)) > 0;
   let hi = len;
-  for (let k = 0; k < 40 && span(hi) < length; k++) hi *= 2;
-  if (!(span(hi) >= length)) return null;
+  for (let k = 0; k < 40 && before(hi); k++) hi *= 2;
+  if (before(hi)) return null;
   let lo = 0;
   for (let k = 0; k < 60; k++) {
     const mid = (lo + hi) / 2;
-    if (span(mid) < length) lo = mid;
+    if (before(mid)) lo = mid;
     else hi = mid;
   }
   return at(hi);

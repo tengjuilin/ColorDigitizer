@@ -7,7 +7,7 @@
 //   createChartDecisionTools(tool, ws, api, deps) → {handles(name), call(name, args), prefetch(calls)}
 
 import { deltaE76, rgbToLab } from 'colormeris';
-import { axisMisfit, axisPosFn } from '../core/axis.ts';
+import { axisPosFn } from '../core/axis.ts';
 import { axisTicks, findAxisFrames, findAxisLines, findAxisTickLabels, plotAreaOf } from '../core/chart/axis-find.ts';
 import { barColors, findBars, segmentBoxes } from '../core/chart/bar-find.ts';
 import { boxPlotPoints } from '../core/chart/box-plot.ts';
@@ -17,7 +17,7 @@ import { snapChartPoint } from '../core/chart/snap-point.ts';
 import { pieApex } from '../core/polar/apex.ts';
 import { sampleRgb } from '../core/polar/circle.ts';
 import { setSeriesColor } from '../extract/plot/plot-edit.ts';
-import { axisDir, axisValue } from '../extract/plot/plot-model.ts';
+import { axisDir, axisValue, plotAxisMisfit } from '../extract/plot/plot-model.ts';
 import { fitPieCircle } from '../extract/polar/polar-edit.ts';
 import type {
   ActionArgs,
@@ -37,7 +37,7 @@ import type {
   Workspace,
 } from '../types/index.ts';
 import { snapReach, swatchColor } from './chart-api.ts';
-import { checkChart } from './chart-check.ts';
+import { checkChart, TICK_NOTE } from './chart-check.ts';
 import {
   chartQuestions,
   PLOT_DECISION_TOOLS,
@@ -104,8 +104,19 @@ export function createChartDecisionTools(
     const view = await renderView({ region, rulers: false, maxSide, minSide: JEV.minSide, zoom: false });
     return { answers: await ask([imagePart(view.dataUrl)], questions), frame: view.frame! };
   }
+  // One tool call is one undo step, however many actions it takes: undoing a part of set_ticks left a half-changed
+  // colorbar that still gave values.
+  let step = {};
+  function commit(fn: (p: Panel) => unknown) {
+    app.undoStep = step;
+    try {
+      ws.commit(fn);
+    } finally {
+      app.undoStep = null;
+    }
+  }
   async function act(name: string, args: ActionArgs) {
-    const r = await api.run(name, args, { state: false });
+    const r = await api.run(name, args, { state: false, step });
     if (!r.ok) throw new Error(r.error);
     return r.result as Record<string, unknown>;
   }
@@ -384,14 +395,13 @@ export function createChartDecisionTools(
       ...(args.scale ? { scale: args.scale } : {}),
       snap: false,
     });
-    const along = horizontal(picked[0].m.side) ? 'x' : 'y';
-    const scale = args.scale ?? panel.plot[args.axis].scale;
-    const misfit = axisMisfit({ scale, ticks: picked.map((p) => ({ pos: p.m.at[along], value: p.value })) });
-    const range = Math.max(...picked.map((p) => p.value)) - Math.min(...picked.map((p) => p.value));
-    const bad = misfit && range > 0 && misfit.miss > 0.01 * range;
-    const text = bad
-      ? `Calibrated, but tick ${picked[misfit!.index].m.label} (${picked[misfit!.index].value}) is ${round(misfit!.miss, 4)} off the line through the others: a misread value, a wrong label number, or scale ${scale === 'linear' ? 'log10' : 'linear'}?`
-      : `The ${args.axis} axis is calibrated from ${picked.length} ticks (${scale}).`;
+    const plot = ws.activePanel().plot;
+    const { scale } = plot[args.axis];
+    const misfit = plotAxisMisfit(plot, args.axis);
+    const text =
+      misfit && misfit.miss > TICK_NOTE
+        ? `Calibrated, but tick ${picked[misfit.index].m.label} (${picked[misfit.index].value}) is ${round(100 * misfit.miss, 1)}% of the range off the line through the others: a misread value, a wrong label number, or scale ${scale === 'linear' ? 'log10' : 'linear'}?`
+        : `The ${args.axis} axis is calibrated from ${picked.length} ticks (${scale}).`;
     return { ok: true, result: text, image: await chartImage(find, 'calibration') };
   }
 
@@ -781,7 +791,7 @@ export function createChartDecisionTools(
     const found = pixel ? pixel.boxes : await askElements(find, args.items);
     if (pixel?.rgb && pixel.rgb !== series.rgb) {
       const rgb = pixel.rgb;
-      ws.commit((p) => setSeriesColor(p.plot, args.seriesId, rgb));
+      commit((p) => setSeriesColor(p.plot, args.seriesId, rgb));
       series = ws.activePanel().plot.series.find((s) => s.id === args.seriesId)!;
     }
     const points: Point[] = [];
@@ -814,7 +824,7 @@ export function createChartDecisionTools(
         : (commonColor(long.length >= 1 && long.length < fills.length / 2 ? long : fills) ?? commonColor(fills));
     // (a color the pixels gave stays: other groups match their bars against it)
     if (!pixel?.rgb && common && (!series.rgb || off(common, series.rgb) > 45))
-      ws.commit((p) => setSeriesColor(p.plot, args.seriesId, common));
+      commit((p) => setSeriesColor(p.plot, args.seriesId, common));
     const snapOn = ws.settings.agent.snap !== false;
     const reach = snapReach(img());
     const snapped = points.map((p, i) => {
@@ -1063,6 +1073,7 @@ export function createChartDecisionTools(
     prefetch,
     handles: (name) => name in specs,
     async call(name, args) {
+      step = {};
       if (args === null) return { ok: false, error: 'Arguments are not valid JSON.' };
       const clean = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== null));
       const errs = validateChartDecisionTool(tool, name, clean);

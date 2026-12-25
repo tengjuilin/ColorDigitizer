@@ -35,6 +35,69 @@ const MIN_COVER = 0.75;
 // Thickest axis line, px, on an image up to 2000 px; more on larger ones (real bar-20: 15 px at 4162 px).
 const MAX_WIDTH = 8;
 
+// Bits of bandFlags: the pixel is ink; page is near it before (smaller `a`) or after it.
+const INKED = 1;
+const PAGE_BEFORE = 2;
+const PAGE_AFTER = 4;
+
+interface Band {
+  u0: number;
+  u1: number;
+  a0: number;
+  a1: number;
+  /** How far across to look for the page, px. */
+  reach: number;
+  /** Ink too, where it is not dark. */
+  gray: (u: number, a: number) => boolean;
+  darkness: (u: number, a: number) => number;
+  bright: (u: number, a: number) => number;
+}
+
+/**
+ * The bits of each pixel of a band (0 when it is not ink), as a lookup. The page is near when a pixel within
+ * `reach` is STRONG less dark or STRONG brighter: a sliding minimum, so the cost does not grow with the reach.
+ */
+function bandFlags({ u0, u1, a0, a1, reach, gray, darkness, bright }: Band): (u: number, a: number) => number {
+  const n = a1 - a0 + 1;
+  const out = new Uint8Array((u1 - u0 + 1) * n);
+  const len = n + 2 * reach;
+  const dark = new Float64Array(len);
+  const dim = new Float64Array(len); // minus the brightness, so that both are minima
+  const darkMin = slidingMin(len, reach);
+  const dimMin = slidingMin(len, reach);
+  for (let u = u0; u <= u1; u++) {
+    for (let i = 0; i < len; i++) {
+      dark[i] = darkness(u, a0 - reach + i);
+      dim[i] = -bright(u, a0 - reach + i);
+    }
+    const darkFrom = darkMin(dark);
+    const dimFrom = dimMin(dim);
+    for (let a = a0; a <= a1; a++) {
+      const i = a - a0 + reach;
+      if (dark[i] <= STRONG && !gray(u, a)) continue;
+      const d = dark[i] - STRONG;
+      const b = dim[i] - STRONG;
+      let f = INKED;
+      if (darkFrom(i - reach) <= d || dimFrom(i - reach) <= b) f |= PAGE_BEFORE;
+      if (darkFrom(i + 1) <= d || dimFrom(i + 1) <= b) f |= PAGE_AFTER;
+      out[(u - u0) * n + a - a0] = f;
+    }
+  }
+  return (u, a) => out[(u - u0) * n + a - a0];
+}
+
+// The minimum of any `w` values in a row, in constant time: running minima from the start and from the end of
+// each block of `w`, since a window is the end of one block and the start of the next (van Herk).
+function slidingMin(len: number, w: number) {
+  const pre = new Float64Array(len);
+  const suf = new Float64Array(len);
+  return (v: Float64Array) => {
+    for (let i = 0; i < len; i++) pre[i] = i % w ? Math.min(pre[i - 1], v[i]) : v[i];
+    for (let i = len - 1; i >= 0; i--) suf[i] = (i + 1) % w && i + 1 < len ? Math.min(suf[i + 1], v[i]) : v[i];
+    return (from: number) => Math.min(suf[from], pre[from + w - 1]);
+  };
+}
+
 /**
  * The axis lines around a rough plot-area box: for each side, the line across the band within 12% of the box's
  * size (at least 12 px) of that edge with the most line stroke along the box's side (extended by 10% at each
@@ -76,12 +139,6 @@ export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSid
       const i = (clamp(y, 0, img.height - 1) * img.width + clamp(x, 0, img.width - 1)) * 4;
       return (img.data[i] + img.data[i + 1] + img.data[i + 2]) / 3;
     });
-    const lighter = (u: number, a: number, dir: number, reach = maxW + 1) => {
-      const d = darkness(u, a) - STRONG;
-      const b = bright(u, a) + STRONG;
-      for (let k = 1; k <= reach; k++) if (darkness(u, a + dir * k) <= d || bright(u, a + dir * k) >= b) return true;
-      return false;
-    };
     // Dark against the page, or gray or near-black (navy axes: real bar-3, bar-21) and darker than both sides by
     // STRONG (the page estimate may fall between a gray page and a white plot area).
     const gray = framed(horizontal, (x, y) => {
@@ -90,18 +147,36 @@ export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSid
       const lum = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
       return Math.max(...c) - Math.min(...c) < NEUTRAL || lum < 70 ? 1 : 0;
     });
-    const stroke = (u: number, a: number) =>
-      (S.dark(...((horizontal ? [u, a] : [a, u]) as [number, number])) || gray(u, a) === 1) &&
-      lighter(u, a, -1) &&
-      lighter(u, a, 1);
+    // For every pixel of the band: is it ink, and is the page (paler by STRONG, or lighter) within the thickest
+    // line's reach on either side? Read once, a column across the band at a time: asking pixel by pixel took
+    // seconds on large images.
+    const [a0, a1] = [Math.round(edge - band), Math.round(edge + band)];
+    const flags = bandFlags({
+      u0,
+      u1: u1 + 3, // the runs below look 3 px ahead
+      a0: a0 - maxW - 1,
+      a1: a1 + maxW + 1,
+      reach: maxW + 1,
+      gray: (u, a) => gray(u, a) === 1,
+      darkness,
+      bright,
+    });
+    const stroke = (u: number, a: number) => flags(u, a) === (INKED | PAGE_BEFORE | PAGE_AFTER);
     // On the line where a tick mark leaves it (page on one side only): thick marks on a log axis, 6 px every
     // few dozen, cut its cover and its runs into pieces (real bar-20).
-    const onLine = (u: number, a: number) =>
-      (S.dark(...((horizontal ? [u, a] : [a, u]) as [number, number])) || gray(u, a) === 1) &&
-      (lighter(u, a, -1) || lighter(u, a, 1));
-    const inner = -outwardSign(side);
+    const onLine = (u: number, a: number) => flags(u, a) > INKED;
+    const pageInside = outwardSign(side) === 1 ? PAGE_BEFORE : PAGE_AFTER;
     // A tick mark ends within this (findAxisTickMarks): a darker page beside a white plot area does not.
     const markLen = Math.max(12, Math.round(0.08 * L)) + maxW + 1;
+    const endsOutside = (u: number, a: number) => {
+      const d = darkness(u, a) - STRONG;
+      const b = bright(u, a) + STRONG;
+      for (let k = 1; k <= markLen; k++) {
+        const out = a + outwardSign(side) * k;
+        if (darkness(u, out) <= d || bright(u, out) >= b) return true;
+      }
+      return false;
+    };
     const cover = (a: number) => {
       let n = 0;
       let k = 0;
@@ -110,7 +185,7 @@ export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSid
         else if (onLine(u, a)) {
           // Page on the plot's side: an outward tick mark (real bar-20's right panel, ticks on over half the
           // axis). Page only outside: an inward mark, or a bar's fill against its side.
-          if (lighter(u, a, inner) && lighter(u, a, -inner, markLen)) n++;
+          if (flags(u, a) & pageInside && endsOutside(u, a)) n++;
           else k++;
         }
       }
@@ -118,7 +193,7 @@ export function findAxisLines(img: PixelImage, box: Box): Partial<Record<AxisSid
       return n + Math.min(k, 0.25 * n);
     };
     const covers: [number, number][] = [];
-    for (let a = Math.round(edge - band); a <= Math.round(edge + band); a++) covers.push([a, cover(a)]);
+    for (let a = a0; a <= a1; a++) covers.push([a, cover(a)]);
     const most = Math.max(0, ...covers.map(([, c]) => c));
     if (most < MIN_COVER * L) continue;
     // The outermost line nearly as long as the longest: a hollow bar's side as long as the axis can win by the

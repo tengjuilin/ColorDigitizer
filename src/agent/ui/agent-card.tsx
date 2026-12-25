@@ -15,6 +15,7 @@ import type {
   PlotKind,
   Question,
   SettingsUi,
+  ToolKind,
   Workspace,
 } from '../../types/index.ts';
 import {
@@ -41,6 +42,9 @@ import { errorText, initialRunState, type RunState, runBadge, runReducer, status
 import { loadModelLists, type ModelInfo, useModelLists } from './model-lists.ts';
 
 type AgentTool = 'heatmap' | 'plot' | 'polar';
+/** The agent of a tool, or null: ROI and Map have none. */
+const agentOf = (kind: ToolKind): AgentTool | null =>
+  kind === 'heatmap' || kind === 'plot' || kind === 'polar' ? kind : null;
 
 // What the decision model does per tool, for the mode button's tooltip.
 const DECISION_TITLES: Record<AgentTool, string> = {
@@ -103,8 +107,7 @@ export function AgentCard() {
   const logEl = useRef<HTMLOListElement>(null);
 
   const decisionMode = agent.mode === 'decision';
-  const kind = w.tool().kind;
-  const tool: AgentTool = kind === 'plot' || kind === 'polar' ? kind : 'heatmap';
+  const tool = agentOf(w.tool().kind) ?? 'heatmap';
   const chart = tool !== 'heatmap';
   const hasKeyOrProxy = !!(agent.key || agent.base); // a local proxy adds the key itself
   const loaded = !!app.sourceCanvas;
@@ -140,9 +143,14 @@ export function AgentCard() {
     if (abort.current) return;
     const { api, runner } = agentDeps();
     const cfg = ws.settings.agent;
+    const redo = focus && app.project.panels.find((p) => p.id === focus.panelId);
+    if (focus && !redo) return;
+    // The run belongs to the tool it starts in; a redo to the tool of its panel, whatever tool is shown.
+    const runTool = redo ? agentOf(redo.tool) : tool;
+    if (!runTool) return;
     let pages: number[];
     try {
-      pages = focus ? [app.project.panels.find((p) => p.id === focus.panelId)!.page] : selectedPages();
+      pages = redo ? [redo.page] : selectedPages();
     } catch (err) {
       ws.toast((err as Error).message, true);
       return;
@@ -151,8 +159,6 @@ export function AgentCard() {
     const controller = new AbortController();
     abort.current = controller;
     const decision = cfg.mode === 'decision';
-    // The run belongs to the tool it starts in; its panels are that tool's.
-    const runTool = tool;
     const prompts =
       runTool === 'heatmap' ? { agent: cfg.prompt, decision: cfg.decisionPrompt } : cfg.chartPrompts[runTool];
     const llmModel = cfg.llm.trim() || DEFAULT_LLM;
@@ -174,7 +180,8 @@ export function AgentCard() {
         maxSteps: cfg.maxSteps,
         systemPrompt: decision ? prompts.decision : prompts.agent,
         tool: runTool,
-        kinds: [...cfg.plotKinds],
+        // A redo extracts its panel's plot type even when the card has that one off.
+        kinds: redo ? [redo.plot.kind] : [...cfg.plotKinds],
         signal: controller.signal,
         onEvent: (event, data) => dispatch({ type: 'event', event, data }),
         focus,
@@ -219,6 +226,7 @@ export function AgentCard() {
   const handlers: ReviewHandlers = {
     busy: run.running,
     canRun: hasKeyOrProxy,
+    hasAgent: (panel) => !!agentOf(panel.tool),
     activeId: app.project.activePanelId,
     panelName,
     // The chip of an entry: select the panel on its page; a flagged-cell question zooms to that cell.

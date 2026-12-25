@@ -5,9 +5,12 @@
 import { rgbToHex } from 'colormeris';
 import { seriesHex } from '../extract/plot/plot-model.ts';
 import type { ErrorResult, Panel, PlotResult, PolarResult } from '../types/index.ts';
+import { round, roundValue } from './round.ts';
 
 // Rounded so a hash does not change with the last float digits of a recomputation.
-const r6 = (v: number | null) => (v === null || !Number.isFinite(v) ? null : Math.round(v * 1e6) / 1e6);
+const rv = (v: number | null) => (v === null || !Number.isFinite(v) ? null : roundValue(v));
+// Percents and angles have a scale of their own, where 1e-6 is nothing.
+const r6 = (v: number | null) => (v === null || !Number.isFinite(v) ? null : round(v, 6));
 
 // Plot values per series: bar plots [category index, value], scatter and line [x, y].
 export function plotResultJson(panel: Panel, res: PlotResult | ErrorResult) {
@@ -16,7 +19,7 @@ export function plotResultJson(panel: Panel, res: PlotResult | ErrorResult) {
   const plot = panel.plot;
   const values: Record<string, (number | null)[][]> = {};
   for (const p of r.points)
-    (values[p.seriesId] ??= []).push(r.kind === 'bar' ? [p.category, r6(p.value)] : [r6(p.x), r6(p.y)]);
+    (values[p.seriesId] ??= []).push(r.kind === 'bar' ? [p.category, rv(p.value)] : [rv(p.x), rv(p.y)]);
   return {
     panelId: panel.id,
     tool: 'plot',
@@ -34,8 +37,9 @@ export function polarResultJson(panel: Panel, res: PolarResult | ErrorResult) {
   if (res.error) return { panelId: panel.id, error: res.error };
   const r = res as PolarResult;
   const values: Record<string, (number | null)[][]> = {};
-  if (r.kind === 'pie') for (const s of r.slices) (values[s.ringId] ??= []).push([s.percent, s.sweep, s.value].map(r6));
-  else for (const p of r.points) (values[p.seriesId] ??= []).push([p.theta, p.r].map(r6));
+  if (r.kind === 'pie')
+    for (const s of r.slices) (values[s.ringId] ??= []).push([r6(s.percent), r6(s.sweep), rv(s.value)]);
+  else for (const p of r.points) (values[p.seriesId] ??= []).push([r6(p.theta), rv(p.r)]);
   return {
     panelId: panel.id,
     tool: 'polar',

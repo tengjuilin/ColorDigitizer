@@ -8,6 +8,7 @@
 // smaller value. The caller orders them by value.
 
 import type { PixelImage, Point, Rgb } from '../../types/index.ts';
+import { background } from '../locate/helpers.ts';
 import { sampleRgb } from '../polar/circle.ts';
 
 export interface BoxPlotPoints {
@@ -24,6 +25,9 @@ export interface BoxPlotPoints {
 const diff = (a: number[], b: number[]) =>
   Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
 const lum = (c: number[]) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+
+// Thicker than half a frame line: the plot area starts at the line's middle.
+const FRAME_INSET = 6;
 
 /** Runs of `on` along a profile: [start, end] index pairs (end inclusive). */
 function runs(on: boolean[]): [number, number][] {
@@ -58,7 +62,15 @@ export function boxPlotPoints(
     Math.ceil(Math.max(v1 + pad, reach ? reach[1] : Number.NEGATIVE_INFINITY)),
   );
   const at = (a: number, v: number) => (vert ? sampleRgb(img, a, v) : sampleRgb(img, v, a));
-  const page = at(a0 - 4, lo);
+  // The page: the commonest color along the sides of the rough box, over the whole search. One pixel at its start
+  // read the plot area's frame or axis line, which `reach` begins on, and swapped ink and page. A few pixels in
+  // from both ends, so that the window's short sides are not on a frame line either.
+  const inset = Math.min(FRAME_INSET, Math.floor((hi - lo) / 4));
+  const across: [number, number] = [Math.floor(a0 - 4), Math.ceil(a1 + 4)];
+  const along: [number, number] = [lo + inset, hi + 1 - inset];
+  const page = vert
+    ? background(img, across[0], along[0], across[1], along[1])
+    : background(img, along[0], across[0], along[1], across[1]);
   const profile = (a: number) => {
     const px: number[][] = [];
     for (let v = lo; v <= hi; v++) px.push(at(a, v));

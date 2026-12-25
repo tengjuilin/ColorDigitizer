@@ -1,6 +1,6 @@
 import type { Handle, Point, ViewerApi, ViewerCallbacks, ViewSettings } from '../types/index.ts';
 import { pointerEnd } from './pointer-end.ts';
-import { isFormField } from './typing.ts';
+import { isFormField, isPressable } from './typing.ts';
 
 // Zoomable, pannable canvas view of the source image with an overlay layer,
 // draggable handles and a pixel loupe.
@@ -83,12 +83,20 @@ export class Viewer implements ViewerApi {
       this.requestDraw();
     });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // What the mouse clicked last, until the focus moves on. (:focus-visible does not tell: Chrome turns it on
+    // with the first key pressed.) A click made with a key has no detail.
+    let clicked: Node | null = null;
+    window.addEventListener('focusin', () => (clicked = null), true);
+    window.addEventListener('click', (e) => (clicked = e.detail > 0 ? (e.target as Node) : null), true);
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' && !isFormField(e.target)) {
-        this.spaceDown = true;
-        this.canvas.classList.add('grab');
-        e.preventDefault();
-      }
+      if (e.code !== 'Space' || isFormField(e.target) || document.querySelector('dialog[open]')) return;
+      // Space presses the button that has the focus. But a clicked button keeps the focus too, so right after
+      // Place grid, with the pointer already on the figure, Space pans instead of pressing it again.
+      const byMouse = !!clicked && !!this.hover && (e.target as Node).contains(clicked);
+      if (isPressable(e.target) && !this.spaceDown && !byMouse) return;
+      this.spaceDown = true;
+      this.canvas.classList.add('grab');
+      e.preventDefault();
     });
     window.addEventListener('keyup', (e) => {
       if (e.code === 'Space') {

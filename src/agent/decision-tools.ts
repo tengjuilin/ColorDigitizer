@@ -9,7 +9,7 @@
 
 import { projectT } from '../core/colorbar.ts';
 import { findTickLabels, labelReach, snapEdges, snapStrip, snapStripBox } from '../core/locate.ts';
-import { ticksWithT } from '../extract/project/project.ts';
+import { createPanel, ticksWithT } from '../extract/project/project.ts';
 import type {
   ActionArgs,
   Box,
@@ -91,6 +91,9 @@ interface Choice {
 
 type Handlers = { [K in keyof DecisionArgsMap]: (args: DecisionArgsMap[K]) => Promise<ToolCallResult> };
 
+// A panel located again keeps its colorbar while its old and new cells overlap at least this much (IoU).
+const SAME_CELLS = 0.5;
+
 const { jev: JEV } = VIEW;
 const imagePart = (url: string): DecisionImagePart => ({ type: 'image_url', image_url: { url } });
 
@@ -103,7 +106,15 @@ export function createDecisionTools(
     model,
     usage,
     signal,
-  }: { renderView: RenderViewFn; decide: DecideFn; model?: string; usage: RunUsage; signal?: AbortSignal },
+    stay = async () => {},
+  }: {
+    renderView: RenderViewFn;
+    decide: DecideFn;
+    model?: string;
+    usage: RunUsage;
+    signal?: AbortSignal;
+    stay?: () => Promise<void>;
+  },
 ): DecisionTools {
   const { app } = ws;
   // Per panel: tick-label boxes numbered from 1, the lettered colorbar
@@ -119,7 +130,11 @@ export function createDecisionTools(
   // up with it may settle them).
   const unsureByPanel = panelMemo<{ row?: boolean; col?: boolean } | undefined>(countSignature);
 
-  const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
+  // A pause for the page; a page flip clicked meanwhile is undone (runner.ts, stay).
+  const breathe = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await stay();
+  };
 
   async function ask(state: DecisionImagePart[], questions: Record<string, DecisionQuestion>) {
     const res = await decide({ model, state, questions }, { signal });
@@ -142,9 +157,20 @@ export function createDecisionTools(
   const clip = (b: Box) => clipBox(b, size().W, size().H);
   const gridBox = (p: Panel) => cornersBox(p.grid.corners!);
 
+  // One tool call is one undo step, however many actions it takes: undoing a part of set_ticks left a half-changed
+  // colorbar that still gave values.
+  let step = {};
+  function commit(fn: (p: Panel) => unknown) {
+    app.undoStep = step;
+    try {
+      ws.commit(fn);
+    } finally {
+      app.undoStep = null;
+    }
+  }
   // An agent action run for its effect (no state snapshot); throws on failure.
   async function act(name: string, args: ActionArgs) {
-    const r = await api.run(name, args, { state: false });
+    const r = await api.run(name, args, { state: false, step });
     if (!r.ok) throw new Error(r.error);
     return r.result;
   }
@@ -579,7 +605,14 @@ export function createDecisionTools(
       const panel = await targetPanel(name, panelId);
       const notes: string[] = [];
       const images: RenderedView[] = [];
+      const before = panel.grid.corners && gridBox(panel);
       const placed = await locateCells(panel, description, box, notes);
+      // On another heatmap now: the old one's colorbar and ticks would give wrong values that pass the check.
+      const { start, ticks, colormap } = panel.colorbar;
+      if (before && (start || ticks.length || colormap) && iou(before, placed.cells) < SAME_CELLS) {
+        commit((p) => (p.colorbar = createPanel().colorbar));
+        notes.push('The panel moved to other cells, so its old colorbar and ticks were removed.');
+      }
       await breathe();
       const colorbar = await pickColorbar(
         panel,
@@ -797,6 +830,7 @@ export function createDecisionTools(
     prefetch,
     handles: (name) => name in DECISION_TOOLS || name === 'set_colorbar_scale',
     async call(name, rawArgs) {
+      step = {};
       // set_colorbar_scale is checked by the agent API itself.
       if (!(name in DECISION_TOOLS)) return callHandler(name, rawArgs || {});
       const args = cleanDecisionArgs(name, rawArgs);

@@ -90,6 +90,12 @@ export function clampScale(width: number, height: number, scale: number) {
 }
 
 // Render a 1-based page on a white background. Returns {canvas, scale}.
+/** The scale a page is rendered at when `requested` is asked for (the canvas limit caps large pages). */
+export async function pdfPageScale(doc: PDFDocumentProxy, pageNumber: number, requested: number) {
+  const { width, height } = (await doc.getPage(pageNumber)).getViewport({ scale: 1 });
+  return clampScale(width, height, requested);
+}
+
 export async function renderPdfPage(doc: PDFDocumentProxy, pageNumber: number, requestedScale: number) {
   const page = await doc.getPage(pageNumber);
   const base = page.getViewport({ scale: 1 });
@@ -127,6 +133,9 @@ export async function imageToCanvas(blob: Blob) {
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  // A transparent background is white paper, as for PDF pages: some of the chart finders read it as black.
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   return canvas;

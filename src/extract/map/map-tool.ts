@@ -421,7 +421,12 @@ export function setupMapTool(ws: Workspace) {
     const y = coord('y', v);
     const hit = mapAt(ws.resultFor(panel) as MapResult, panel, p);
     if (!hit) return `${x}, ${y}`;
-    const end = hit.flags & FLAG_HIGH ? ' · at colorbar top' : hit.flags & FLAG_LOW ? ' · at colorbar bottom' : '';
+    const end =
+      hit.flags & FLAG_HIGH
+        ? ' · at the high end of the colorbar'
+        : hit.flags & FLAG_LOW
+          ? ' · at the low end of the colorbar'
+          : '';
     return `${x}, ${y}: ${formatNumber(hit.value)}  (ΔE ${hit.deltaE.toFixed(1)}${end})`;
   }
 

@@ -519,7 +519,7 @@ export function stateSnapshot({
           pageCount: s.pageCount,
           width: s.width,
           height: s.height,
-          dpi: Math.round(72 * s.renderScale),
+          dpi: Math.round(72 * (s.pageScale ?? s.renderScale)),
         }
       : null,
     activePanelId,

@@ -118,8 +118,8 @@ export const COLOR_ITEMS: ColorItem[] = [
   },
   { id: 'trace', group: 'map', label: 'Traced profile sample', value: '#ffd400' },
   { id: 'mapFlag', group: 'map', label: 'Flagged values (Show flags)', value: '#ff2828' },
-  { id: 'mapHigh', group: 'map', label: 'At the colorbar top (Show flags)', value: '#ff00c8' },
-  { id: 'mapLow', group: 'map', label: 'At the colorbar bottom (Show flags)', value: '#00e5ff' },
+  { id: 'mapHigh', group: 'map', label: 'At the high end of the colorbar (Show flags)', value: '#ff00c8' },
+  { id: 'mapLow', group: 'map', label: 'At the low end of the colorbar (Show flags)', value: '#00e5ff' },
 ];
 export const COLOR_DEFAULTS = Object.fromEntries(COLOR_ITEMS.map((c) => [c.id, structuredClone(c.value)]));
 
@@ -395,7 +395,7 @@ export function serializeSettings(settings: Settings, { includeKey = false }: { 
 }
 
 // Settings from a settings file's JSON. `hasKey` tells whether the file
-// carried an API key; without one the caller keeps the current key.
+// carried an API key; without one mergeImport keeps the current key.
 export function parseSettings(json: Raw) {
   if (!json || typeof json !== 'object' || json.schema !== SETTINGS_SCHEMA)
     throw new Error('Not a FigExtract Agents settings file.');
@@ -404,6 +404,19 @@ export function parseSettings(json: Raw) {
   return {
     settings: normalizeSettings(json),
     hasKey: typeof json.agent?.key === 'string' && json.agent.key.trim() !== '',
+  };
+}
+
+// What an import applies. The key and the API base URL belong together, since every request sends the key to that
+// URL: a file without a key changes neither, or a file from someone else could have the user's key sent to their
+// server. `skippedBase` is the file's URL when it was left out and differs from the one in use.
+export function mergeImport(cur: AgentSettings, { settings, hasKey }: { settings: Settings; hasKey: boolean }) {
+  if (hasKey) return { next: settings, skippedBase: '' };
+  const { key, rememberKey, base } = cur;
+  const theirs = settings.agent.base;
+  return {
+    next: { ...settings, agent: { ...settings.agent, key, rememberKey, base } },
+    skippedBase: theirs === base ? '' : theirs,
   };
 }
 

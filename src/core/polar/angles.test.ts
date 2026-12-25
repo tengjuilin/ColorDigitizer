@@ -79,3 +79,12 @@ test('angleCal: problems for ticks that disagree, carry one angle or sit on the 
   assert.ok('problem' in angleCal(C, [tick(0, 0), tick(90, 360)], FALLBACK, 'deg'));
   assert.ok('problem' in angleCal(C, [tick(0, 0, 1), tick(90, 90)], FALLBACK, 'deg'));
 });
+
+test('angleCal: the turn starts at 0 when the ticks do not', () => {
+  const cal = ok(angleCal(C, [tick(-90, 90), tick(180, 180)], FALLBACK, 'deg'));
+  close(cal.valueAt(-45 * DEG), 45);
+  close(cal.valueAt(0), 0);
+  close(cal.valueAt(90 * DEG), 270);
+  // Ticks of a second turn keep it.
+  close(ok(angleCal(C, [tick(-90, 450), tick(180, 540)], FALLBACK, 'deg')).valueAt(-45 * DEG), 405);
+});

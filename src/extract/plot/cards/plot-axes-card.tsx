@@ -32,6 +32,7 @@ import {
   axisPointsLowFirst,
   axisProblem,
   categoriesOf,
+  markTyped,
   orientationOf,
   type PlotAxisKey,
   plotProblem,
@@ -77,6 +78,11 @@ function PointValue({
       value={Number.isFinite(k.value) ? k.value : ''}
       onFocus={() => {
         pushed.current = false;
+      }}
+      // Not in onInput, which React skips when the text stays the same: a 0 typed over the default 0.
+      onInputCapture={() => {
+        const tick = live();
+        if (tick) markTyped(tick);
       }}
       onInput={(text) => {
         const tick = live();

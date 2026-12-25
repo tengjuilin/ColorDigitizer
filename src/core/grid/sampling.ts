@@ -8,8 +8,11 @@ export { readPixel } from 'colormeris';
 
 // Per-channel median color over the central part of a cell (a circle keeps
 // only the samples inside the inscribed ellipse). Sampling density is
-// roughly one sample per image pixel. Same samples as readPixel at
-// bilinear(u, v), inlined: this runs for every pixel of every cell.
+// roughly one sample per image pixel. Corners are page coordinates, where pixel
+// i covers [i, i + 1), so a sample is in pixel floor(p); rounding read half a
+// pixel off, in the next cell when cells are 1–2.5 px. Same samples as
+// readPixel at bilinear(u, v) − 0.5, inlined: this runs for every pixel of
+// every cell.
 export function sampleCell(img: PixelImage, grid: Grid, row: number, col: number, radius: number | null = null): Rgb {
   const { u0, u1, v0, v1 } = cellSampleBounds(grid, row, col, radius);
   const c = outerCorners(grid);
@@ -36,8 +39,8 @@ export function sampleCell(img: PixelImage, grid: Grid, row: number, col: number
       const fu = (i + 0.5) / nu;
       if (circle && (2 * fu - 1) ** 2 + (2 * fv - 1) ** 2 > 1) continue;
       const u = u0 + fu * (u1 - u0);
-      const xi = Math.min(W - 1, Math.max(0, Math.round(lx + u * sx)));
-      const yi = Math.min(H - 1, Math.max(0, Math.round(ly + u * sy)));
+      const xi = Math.min(W - 1, Math.max(0, Math.floor(lx + u * sx)));
+      const yi = Math.min(H - 1, Math.max(0, Math.floor(ly + u * sy)));
       const q = (yi * W + xi) * 4;
       const a = d[q + 3] / 255;
       if (a >= 1) {

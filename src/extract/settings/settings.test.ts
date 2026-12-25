@@ -15,6 +15,7 @@ import {
   hotkeyClashes,
   hotkeyTitle,
   isMacPlatform,
+  mergeImport,
   normalizeCombo,
   normalizeSettings,
   parseSettings,
@@ -115,6 +116,26 @@ test('settings files leave out the key unless asked', () => {
   assert.deepEqual(withKey.settings, s);
   assert.throws(() => parseSettings({ schema: 'figextract-project' }), /Not a FigExtract Agents settings file/);
   assert.throws(() => parseSettings({ schema: 'figextract-settings', version: 99 }), /newer/);
+});
+
+test('an import without a key keeps the key and the URL it is sent to', () => {
+  const cur = { ...defaultSettings().agent, key: 'mine', rememberKey: true, base: 'http://localhost:8787/api/v1' };
+  const file = (agent: object) => parseSettings({ schema: 'figextract-settings', version: 1, agent });
+  const theirs = mergeImport(cur, file({ base: 'https://example.com/v1', maxSteps: 12 }));
+  assert.equal(theirs.next.agent.key, 'mine');
+  assert.equal(theirs.next.agent.rememberKey, true);
+  assert.equal(theirs.next.agent.base, cur.base);
+  assert.equal(theirs.next.agent.maxSteps, 12);
+  assert.equal(theirs.skippedBase, 'https://example.com/v1');
+  // Also before a key is typed: it would go to that server later.
+  assert.equal(mergeImport(defaultSettings().agent, file({ base: 'https://example.com/v1' })).next.agent.base, '');
+  assert.equal(mergeImport(cur, file({ base: cur.base })).skippedBase, '');
+  assert.equal(mergeImport(cur, file({})).next.agent.base, cur.base);
+  // With a key of its own, the file brings both.
+  const pair = mergeImport(cur, file({ key: 'other', base: 'https://example.com/v1' }));
+  assert.equal(pair.next.agent.key, 'other');
+  assert.equal(pair.next.agent.base, 'https://example.com/v1');
+  assert.equal(pair.skippedBase, '');
 });
 
 test('settings zip round-trips', async () => {

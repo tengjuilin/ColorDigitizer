@@ -48,6 +48,8 @@ for (const name of [...BARS, ...PIES]) {
         s.max < limit,
         `${name} jitter ${sim.jitter}: max error ${max.toFixed(3)} ${unit}\n${s.log.join('\n')}`,
       );
+      // No false alarm about ticks that are right.
+      assert.doesNotMatch(s.log.join('\n'), /off the line/);
     }
   });
 }
@@ -69,6 +71,33 @@ for (const page of ['page-1', 'page-2', 'page-3', 'page-4']) {
     }
   });
 }
+
+// The 1% limit was applied twice, so on a 0–100 axis nothing was ever reported.
+test('decision tools: a misread tick is named, and check_panel fails until it is right', async () => {
+  const { img, truth } = loadChartFixture<TruthPlot>('bar-simple');
+  const { ws, api, project } = fakeWorkspace(img, 'plot');
+  const frames = new Map<string, RenderedView['frame']>();
+  const tools = createChartDecisionTools('plot', ws, api, {
+    renderView: fakeRenderView(img, frames, []),
+    decide: simulatedJev([truth], { jitter: 0, seed: 1 }, frames),
+    usage: newUsage(),
+    kinds: ['bar'],
+  });
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const r = await tools.call(name, args);
+    assert.ok(r.ok, r.ok ? '' : r.error);
+    return String(r.result);
+  };
+  await call('locate_chart', { name: 'bar-simple', description: 'the chart "bar-simple"', kind: 'bar' });
+  // Top to bottom: y1 is 100, y6 is 0.
+  const ticks = [100, 80, 60, 40, 20, 0].map((value, i) => ({ label: `y${i + 1}`, value }));
+  const misread = ticks.map((t) => (t.value === 80 ? { ...t, value: 160 } : t));
+  assert.match(await call('set_axis_ticks', { axis: 'value', ticks: misread }), /tick y2 \(160\) is .*off the line/);
+  assert.match(await call('check_panel', {}), /^Problems: .*tick at 160 is/);
+  assert.equal(project.panels.length, 1);
+  assert.match(await call('set_axis_ticks', { axis: 'value', ticks }), /is calibrated from 6 ticks/);
+  assert.doesNotMatch(await call('check_panel', {}), /off the line/);
+});
 
 // Two locates in one turn (real Sonnet on page-2 sent both at once): each chart gets its own panel, though the
 // first has no axis points yet.

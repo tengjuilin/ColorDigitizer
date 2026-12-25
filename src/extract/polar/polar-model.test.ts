@@ -228,7 +228,7 @@ test('a slice holding the zero inside comes first; unnamed slices are numbered b
   }
 });
 
-test('setPolarKind applies the kind’s angle defaults without angle ticks, and always for a pie', () => {
+test('setPolarKind applies the kind’s angle defaults, with angle ticks or without', () => {
   const polar = createPolarSettings();
   setPolarKind(polar, 'polar-scatter');
   assert.equal(polar.kind, 'polar-scatter');
@@ -237,13 +237,13 @@ test('setPolarKind applies the kind’s angle defaults without angle ticks, and 
   setPolarKind(polar, 'pie');
   near(polar.zero, -Math.PI / 2);
   assert.equal(polar.clockwise, true);
-  polar.angleTicks.push({ id: 'a', x: 0, y: 0, value: Number.NaN });
+  // Two ticks half a turn apart leave the direction to the default: the pie's would mirror the angles.
+  polar.angleTicks.push({ id: 'a', x: 1, y: 0, value: 0 }, { id: 'b', x: -1, y: 0, value: 180 });
   setPolarKind(polar, 'polar-scatter');
   assert.equal(polar.kind, 'polar-scatter');
-  assert.equal(polar.clockwise, true);
+  assert.equal(polar.zero, 0);
+  assert.equal(polar.clockwise, false);
   // Back to a pie with scatter ticks left: the pie's own start and direction, so its rows still begin at 12.
-  polar.zero = 0;
-  polar.clockwise = false;
   setPolarKind(polar, 'pie');
   near(polar.zero, -Math.PI / 2);
   assert.equal(polar.clockwise, true);

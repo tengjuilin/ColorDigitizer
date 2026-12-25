@@ -114,6 +114,8 @@ export interface Cell {
 export interface PageImage {
   canvas: HTMLCanvasElement;
   imageData: ImageData;
+  /** The scale it is rendered at: SourceInfo.renderScale, or less where the canvas limit caps it. */
+  scale: number;
 }
 
 /** A file in a project zip, e.g. a data CSV. */
@@ -137,8 +139,10 @@ export interface AppState {
   /** `${tool}|${page}` → id of the panel last active there. */
   lastActive: Map<string, string | undefined>;
   /** Undo snapshots: structured clones of the panels and the active id. */
-  history: { panels: Panel[]; activePanelId: string }[];
+  history: { panels: Panel[]; activePanelId: string; step?: object }[];
   future: { panels: Panel[]; activePanelId: string }[];
+  /** Set while an agent tool changes something: changes in a row with the same object undo as one step. */
+  undoStep?: object | null;
   drag: Handle | null;
   hoverCell: Cell | null;
   /** Cell picked in a results table, highlighted on the image. */
@@ -346,7 +350,8 @@ export interface WorkspaceContext {
   ensurePagePanel: (page: number, settings?: Partial<PanelSettings>) => void;
 
   // ---- source.ts
-  openFile: (file: File | null | undefined) => Promise<void>;
+  /** False when the file is not the one shown afterwards: unreadable, declined, or overtaken by another. */
+  openFile: (file: File | null | undefined) => Promise<boolean>;
   hasCalibration: () => boolean;
   ensurePage: (page: number) => Promise<PageImage | null | undefined>;
   showZoom: (v: ViewerApi) => void;

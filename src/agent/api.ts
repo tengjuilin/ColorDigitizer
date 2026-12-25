@@ -33,6 +33,7 @@ import type {
   BatchAction,
   Decision,
   FigExtractApi,
+  GoToPageOptions,
   HeatmapResult,
   MapResult,
   Panel,
@@ -85,6 +86,14 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
     if (!app.sourceCanvas) throw new Error('No file is loaded. Use open_url first.');
   };
 
+  // goToPage tells the user in the page what went wrong; the agent needs an error, or it works on the old page.
+  async function showPage(page: number, opts?: GoToPageOptions) {
+    const file = app.project.source;
+    await ws.goToPage(page, opts);
+    if (app.project.source !== file) throw new Error('Another file was opened meanwhile.');
+    if (ws.currentPage() !== page) throw new Error(`Page ${page} could not be shown.`);
+  }
+
   // Make the panel active (switching tool and page as needed) and return it.
   async function takePanel(id?: string): Promise<Panel> {
     needSource();
@@ -92,7 +101,7 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
     const panel = findPanel(id);
     if (!panel) throw new Error(`No panel "${id}".`);
     if (panel.tool !== ws.tool().kind) ws.setTool(panel.tool, { quiet: true });
-    if (panel.page !== ws.currentPage()) await ws.goToPage(panel.page, { keepActive: true });
+    if (panel.page !== ws.currentPage()) await showPage(panel.page, { keepActive: true });
     app.project.activePanelId = panel.id;
     ws.changed();
     return panel;
@@ -343,8 +352,8 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
       if (!/\.[a-z0-9]+$/i.test(name) && ext) name += `.${ext}`;
       const file = new File([blob], name, { type: blob.type });
       if (fileKind(file) === 'unknown') throw new Error(`Unsupported file type: ${name}`);
-      await ws.openFile(file);
-      if (!app.sourceCanvas) throw new Error(`Could not open ${name}.`);
+      if (!(await ws.openFile(file)))
+        throw new Error(`Could not open ${name}: it is unreadable, or the user kept the current project.`);
       return null;
     },
 
@@ -357,7 +366,7 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
       needSource();
       if (page > app.project.source!.pageCount)
         throw new Error(`The file has ${app.project.source!.pageCount} page(s).`);
-      await ws.goToPage(page);
+      await showPage(page);
       return null;
     },
 
@@ -594,6 +603,7 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
     const extra = notes.length ? { notes } : {};
     try {
       if (spec.mutates && app.mode) ws.setMode(null);
+      if (opts.step) app.undoStep = opts.step;
       const result = await (handlers[name as keyof Handlers] as (a: ActionArgs) => unknown)(args);
       if (spec.mutates) actionLog.push({ action: name, args, ok: true, time: new Date().toISOString() });
       return spec.mutates && opts.state !== false
@@ -609,6 +619,8 @@ export function createAgentApi(ws: Workspace): FigExtractApi {
           time: new Date().toISOString(),
         });
       return { ok: false, error: (err as Error).message };
+    } finally {
+      if (opts.step) app.undoStep = null;
     }
   }
 

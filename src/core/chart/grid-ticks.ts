@@ -105,8 +105,9 @@ export function findGridlines(img: PixelImage, area: Box, across: 'x' | 'y'): Gr
     let s = 0;
     for (let u = ua; u <= ub; u += step) {
       if (!onLine(u, vs[i]) && !onLine(u, vs[j])) continue;
-      for (let k = i - 1; k <= j + 1; k++) {
-        const c = at(u, vs[k] ?? vs[i]);
+      // (the rows beside the run, where they were scanned: a line at the edge has none on one side)
+      for (let k = Math.max(0, i - 1); k <= Math.min(vs.length - 1, j + 1); k++) {
+        const c = at(u, vs[k]);
         if (!c) continue;
         const w = Math.max(0, mean(page) - mean(c));
         sw += w;

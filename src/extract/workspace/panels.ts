@@ -19,6 +19,7 @@ export function setupWorkspacePanels(w: WorkspaceContext): PanelsMembers {
       !p.colorbar.start &&
       !p.colorbar.colormap &&
       !p.colorbar.ticks.length &&
+      !p.scale &&
       !p.grid.rowLabels.length &&
       !p.grid.colLabels.length &&
       !p.grid.boxLabels.length &&

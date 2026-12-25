@@ -10,6 +10,8 @@ import { answerLabel, answerText, pct } from './agent-state.ts';
 export interface ReviewHandlers {
   busy: boolean;
   canRun: boolean;
+  /** Whether the tool of a panel has an agent (ROI and Map have none). */
+  hasAgent: (panel: Panel) => boolean;
   /** The active panel, whose chip is pressed. */
   activeId: string;
   panelName: (id: string) => string;
@@ -132,7 +134,13 @@ function RejectedItem({ panel, h }: { panel: Panel; h: ReviewHandlers }) {
         />
       </Field>
       <Actions>
-        <Btn variant="primary" icon="ai" disabled={h.busy || !h.canRun} onClick={() => h.redo(panel.id, note.trim())}>
+        <Btn
+          variant="primary"
+          icon="ai"
+          disabled={h.busy || !h.canRun || !h.hasAgent(panel)}
+          title={h.hasAgent(panel) ? undefined : 'The tool of this panel has no agent'}
+          onClick={() => h.redo(panel.id, note.trim())}
+        >
           Redo with agent
         </Btn>
         <Btn icon="check" onClick={() => h.review(panel.id, 'accepted')}>

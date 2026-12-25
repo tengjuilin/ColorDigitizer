@@ -4,7 +4,7 @@
 // whose two points lie one above the other reads page y, so a bar top gives the same value wherever along it
 // the user clicks. Reads no pixels, so computeResult needs no cache.
 
-import { axisValueFn } from '../../core/axis.ts';
+import { axisMisfit, axisValueFn } from '../../core/axis.ts';
 import type {
   AxisTick,
   ErrorResult,
@@ -40,6 +40,20 @@ export function axisDir(axis: PlotAxis): 'x' | 'y' | null {
 /** Values a new axis point gets: 0 for the first, 1 for the second (0 at the low end once both are placed). */
 export const AXIS_DEFAULTS = [0, 1] as const;
 
+/** A point nobody has given a value yet. Only while the axis is being placed: project files leave it out. */
+type DefaultTick = AxisTick & { isDefault?: true };
+
+/** Gives a new point the default value of its place. */
+export function setDefaultValue(tick: AxisTick, value: number): void {
+  tick.value = value;
+  (tick as DefaultTick).isDefault = true;
+}
+
+/** The user has typed into the point's field: its value is theirs, also when it equals the default. */
+export function markTyped(tick: AxisTick): void {
+  delete (tick as DefaultTick).isDefault;
+}
+
 /** An axis' points with the low end first (left to right, or bottom to top); placement order before two. */
 export function axisPointsLowFirst(axis: PlotAxis): AxisTick[] {
   const dir = axisDir(axis);
@@ -48,12 +62,12 @@ export function axisPointsLowFirst(axis: PlotAxis): AxisTick[] {
 }
 
 /**
- * After the second point is placed: when both still have their defaults (0, 1), 0 goes to the low end and 1 to
- * the high end, so an axis whose top tick was clicked first still reads up. Values the user typed stay.
+ * After the second point is placed: when neither value has been typed (setDefaultValue, markTyped), 0 goes to the
+ * low end and 1 to the high end, so an axis whose top tick was clicked first still reads up. Values the user typed
+ * stay, a typed 0 on the top tick of an axis of negative values included.
  */
 export function settleAxisDefaults(axis: PlotAxis): void {
-  const [a, b] = axis.points;
-  if (axis.points.length !== 2 || a.value !== AXIS_DEFAULTS[0] || b.value !== AXIS_DEFAULTS[1]) return;
+  if (axis.points.length !== 2 || !axis.points.every((k: DefaultTick) => k.isDefault)) return;
   const [lo, hi] = axisPointsLowFirst(axis);
   lo.value = AXIS_DEFAULTS[0];
   hi.value = AXIS_DEFAULTS[1];
@@ -81,11 +95,23 @@ export function axisValue(plot: PlotSettings, key: PlotAxisKey): ((p: Point) => 
   const fn = axisValueFn({ scale: axis.scale, ticks: axis.points.map((k) => ({ pos: k[dir], value: k.value })) });
   if (!fn) return null;
   // A value within a billionth of the points' values of 0 is 0 (a bar standing on the axis, after rounding).
-  const tiny = 1e-9 * Math.max(...axis.points.map((k) => Math.abs(k.value)));
+  // Not on a log axis, which has no 0 and can span more than nine decades.
+  const tiny = axis.scale === 'log10' ? 0 : 1e-9 * Math.max(...axis.points.map((k) => Math.abs(k.value)));
   return (p) => {
     const v = fn(p[dir]);
     return Math.abs(v) < tiny ? 0 : v;
   };
+}
+
+/**
+ * The tick of `key`'s axis furthest off the line through its others (axisMisfit): its index and its miss as a
+ * share of the range. Null while the axis has a problem or only two ticks, which always lie on their line.
+ */
+export function plotAxisMisfit(plot: PlotSettings, key: PlotAxisKey): { index: number; miss: number } | null {
+  if (axisProblem(plot, key)) return null;
+  const axis = plot[key];
+  const dir = axisDir(axis)!;
+  return axisMisfit({ scale: axis.scale, ticks: axis.points.map((k) => ({ pos: k[dir], value: k.value })) });
 }
 
 /** Which way a bar plot's bars stand: vertical when its value axis reads page y; null before it has two points. */
@@ -213,9 +239,11 @@ const AGAINST_ORDER = 20;
  * pos − mid is tried, the best assignment for it found by dynamic programming, and the cheapest kept.
  * Offsets repeat every category spacing (LNP-B at Day 1 and Day 7 fits PBS's Day 1 and Day 7 shifted right as
  * well as its Day 3 and Day 14 shifted left), so `side` says where the legend order puts the series: +1 after
- * the middles along the page, −1 before, 0 unknown (user, 2026-11-10).
+ * the middles along the page, −1 before, 0 unknown (user, 2026-11-10). A series drawn on another one's elements
+ * (error ends on their bars, which the agent adds after all the bars) stands at that one's offset, on whichever
+ * side that is: the legend order says nothing about an offset in `taken`.
  */
-function alignSeries(v: number[], mid: number[], side: -1 | 0 | 1): number[] {
+function alignSeries(v: number[], mid: number[], side: -1 | 0 | 1, taken: number[]): number[] {
   const m = v.length;
   const k = mid.length;
   // The least Σ (v − mid − d)² assignment for an offset d.
@@ -244,10 +272,17 @@ function alignSeries(v: number[], mid: number[], side: -1 | 0 | 1): number[] {
     }
     return out;
   };
+  // Clicks stray from their element's middle, but by less than a quarter of the way to the next offset (the first
+  // one of the next category included).
+  const spacing = k > 1 ? (mid[k - 1] - mid[0]) / (k - 1) : 0;
+  const offsets = [...taken].sort((a, b) => a - b);
+  const gaps = offsets.map((o, i) => (i + 1 < offsets.length ? offsets[i + 1] : offsets[0] + spacing) - o);
+  const near = 0.25 * Math.min(spacing, ...gaps.filter((g) => g > SAME_PLACE * spacing));
+  const onAnother = (mean: number) => offsets.some((o) => Math.abs(mean - o) <= near);
   const cost = (cats: number[]) => {
     const r = cats.map((j, a) => v[a] - mid[j]);
     const mean = r.reduce((s, x) => s + x, 0) / m;
-    const pull = OFFSET_PULL * (side * mean < 0 ? AGAINST_ORDER : 1);
+    const pull = OFFSET_PULL * (side * mean < 0 && !onAnother(mean) ? AGAINST_ORDER : 1);
     return r.reduce((s, x) => s + (x - mean) ** 2, 0) + pull * m * mean * mean;
   };
   let best: { cats: number[]; c: number } | null = null;
@@ -286,6 +321,7 @@ function groupBySeries(pos: number[], seriesOf: string[], rank: (id: string) => 
     const r = rank(id);
     return fullRanks.every((f) => r > f) ? 1 : fullRanks.every((f) => r < f) ? -1 : 0;
   };
+  const offsets = full.map((l) => l.reduce((s, i, j) => s + pos[i] - mid[j], 0) / k);
   const out = new Array<number>(pos.length);
   for (const l of lists) {
     const cats =
@@ -295,6 +331,7 @@ function groupBySeries(pos: number[], seriesOf: string[], rank: (id: string) => 
             l.map((i) => pos[i]),
             mid,
             sideOf(seriesOf[l[0]]),
+            offsets,
           );
     l.forEach((i, a) => {
       out[i] = cats[a];

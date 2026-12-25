@@ -6,7 +6,7 @@ import type { ChartAxisScale, PlotKind, PlotSeries, PlotSettings, Point, Rgb } f
 import { nextName } from '../edit-math.ts';
 import { newChartId } from '../project/chart-project.ts';
 import { createAxisTick } from '../project/project.ts';
-import { AXIS_DEFAULTS, type PlotAxisKey, sameGroupPoint, settleAxisDefaults } from './plot-model.ts';
+import { AXIS_DEFAULTS, type PlotAxisKey, sameGroupPoint, setDefaultValue, settleAxisDefaults } from './plot-model.ts';
 
 /** The name a new series gets: "Legend group n", the first n not taken. */
 export const newSeriesName = (plot: PlotSettings) =>
@@ -33,7 +33,8 @@ export function addAxisPoint(
   const axis = plot[key];
   if (opts.restart && axis.points.length >= 2) axis.points = [];
   const tick = createAxisTick(at);
-  tick.value = opts.value ?? AXIS_DEFAULTS[Math.min(axis.points.length, 1)];
+  if (opts.value === undefined) setDefaultValue(tick, AXIS_DEFAULTS[Math.min(axis.points.length, 1)]);
+  else tick.value = opts.value;
   axis.points.push(tick);
   if (opts.value === undefined) settleAxisDefaults(axis);
   return tick.id;

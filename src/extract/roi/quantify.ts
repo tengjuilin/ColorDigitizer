@@ -124,7 +124,7 @@ export function quantifyOutline(
   let signalPx = 0;
   let flaggedPx = 0;
   let sum = 0;
-  let max = 0;
+  let max = Number.NEGATIVE_INFINITY; // not 0: the signal may be all negative (a log or diverging bar)
   const { width } = img;
   const at =
     classify.img === img ? classify.pixel : (i: number) => classify(readPixel(img, i % width, Math.floor(i / width)));
@@ -144,7 +144,7 @@ export function quantifyOutline(
     sum,
     mean: areaPx ? sum / areaPx : 0,
     meanSignal: signalPx ? sum / signalPx : 0,
-    max,
+    max: signalPx ? max : 0,
   };
   if (pxArea) Object.assign(stats, { area: areaPx * pxArea, signalArea: signalPx * pxArea, sumArea: sum * pxArea });
   return stats;

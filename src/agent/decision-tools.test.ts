@@ -1,8 +1,12 @@
+// @vitest-environment jsdom
 // The decision tools against a fake workspace, API and decision model: only what needs no figure.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import { extractPanel } from '../extract/heatmap/sampling.ts';
 import { createProject } from '../extract/project/project.ts';
-import type { DecideFn, FigExtractApi, Workspace } from '../types/index.ts';
+import { fakeWorkspace } from '../testing/chart-harness.ts';
+import { cmap, makeImage, setPixel, VIRIDISH } from '../testing/helpers.ts';
+import type { Box, DecideFn, FigExtractApi, Panel, Workspace } from '../types/index.ts';
 import { createDecisionTools } from './decision-tools.ts';
 import { newUsage } from './run-messages.ts';
 
@@ -68,4 +72,55 @@ test('set_ticks with box numbers needs numbered boxes (none before a colorbar is
     .catch((e: Error) => ({ ok: false, error: e.message }));
   assert.equal(r.ok, false);
   assert.match(String(r.error), /no numbered boxes/);
+});
+
+// Two 6 × 6 heatmaps; only the first has a colorbar.
+function twoHeatmaps() {
+  const at = (t: number) => cmap(VIRIDISH, t);
+  const img = makeImage(900, 400);
+  for (const left of [40, 600])
+    for (let y = 40; y < 220; y++)
+      for (let x = left; x < left + 180; x++) {
+        const [row, col] = [Math.floor((y - 40) / 30), Math.floor((x - left) / 30)];
+        setPixel(img, x, y, at(((row * 7 + col * 3) % 10) / 10));
+      }
+  for (let y = 40; y < 220; y++) for (let x = 240; x < 255; x++) setPixel(img, x, y, at(1 - (y - 40) / 180));
+  return img;
+}
+
+test('a panel located on another heatmap does not keep the colorbar of the old one', async () => {
+  const { ws, project, api } = fakeWorkspace(twoHeatmaps(), 'heatmap');
+  let tick = 0;
+  Object.assign(ws, {
+    pagePanels: () => project.panels,
+    resultFor: (p: Panel) => extractPanel(ws.app.pages.get(1)!.imageData, p),
+    zoomToPoints: () => {},
+    newTickId: () => `t${++tick}`,
+  });
+  const panel = project.panels[0];
+  const noBar: DecideFn = async () => ({ answers: { side: { choice: 'none', confidence: 1 } } });
+  const renderView = async () => ({ dataUrl: 'data:', frame: { x0: 0, y0: 0, scale: 1, width: 900, height: 400 } });
+  const tools = createDecisionTools(ws, api, { renderView, decide: noBar, usage: newUsage() });
+  const locateAt = (box: Box) =>
+    tools.call('locate_heatmap', { name: 'Fig 1a', description: 'the heatmap', panelId: panel.id, box });
+  const first = { x0: 38, y0: 38, x1: 222, y1: 222 };
+  assert.equal((await locateAt(first)).ok, true);
+  await api.run('set_colorbar', { start: { x: 247, y: 220 }, end: { x: 247, y: 40 }, snap: false });
+  await tools.call('set_ticks', {
+    ticks: [
+      { t: 0, value: 10 },
+      { t: 1, value: 0 },
+    ],
+  });
+  assert.equal((ws.resultFor(panel) as { error?: string }).error, undefined, 'calibrated');
+
+  // Located again at the same place, it keeps its calibration.
+  await locateAt(first);
+  assert.equal(panel.colorbar.ticks.length, 2);
+
+  const r = await locateAt({ x0: 598, y0: 38, x1: 782, y1: 222 });
+  assert.equal(Math.round(panel.grid.corners![0].x), 600);
+  assert.equal(panel.colorbar.start, null);
+  assert.ok((ws.resultFor(panel) as { error?: string }).error, 'no values without a new calibration');
+  assert.match(String(r.result), /old colorbar and ticks were removed/);
 });

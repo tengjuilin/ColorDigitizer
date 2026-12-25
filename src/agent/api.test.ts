@@ -195,3 +195,34 @@ test('map and ROI panels: results, state and questions work, and a map review go
   max = 2;
   assert.equal(api.reviewStatus(map), 'stale');
 });
+
+test('a page or file that could not be shown is an error, not ok', async () => {
+  const { api, ws, panel } = setup();
+  const { project } = ws.app;
+  project.source!.pageCount = 3;
+  const second = { ...createPanel('Second', 2, 'heatmap'), id: 'second' };
+  project.panels.push(second);
+  let shown = 1;
+  let works = false;
+  Object.assign(ws, {
+    currentPage: () => shown,
+    goToPage: async (page: number) => {
+      if (works) shown = page;
+    },
+    openFile: async () => works,
+  });
+  const run = async (name: string, args: Record<string, unknown>) => {
+    const r = await api.run(name, args, { state: false });
+    return r.ok ? 'ok' : r.error;
+  };
+  const url = 'data:image/png;base64,AAAA';
+  assert.match(await run('go_to_page', { page: 3 }), /Page 3 could not be shown/);
+  assert.match(await run('select_panel', { panelId: 'second' }), /Page 2 could not be shown/);
+  assert.equal(project.activePanelId, panel.id);
+  assert.match(await run('open_url', { url }), /Could not open download\.png/);
+  works = true;
+  assert.equal(await run('go_to_page', { page: 3 }), 'ok');
+  assert.equal(await run('select_panel', { panelId: 'second' }), 'ok');
+  assert.equal(project.activePanelId, 'second');
+  assert.equal(await run('open_url', { url }), 'ok');
+});

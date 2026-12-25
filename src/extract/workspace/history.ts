@@ -12,7 +12,14 @@ export function setupWorkspaceHistory(w: WorkspaceContext): HistoryMembers {
   }
 
   function pushHistory() {
-    app.history.push(snapshot());
+    const step = app.undoStep;
+    // The agent tool under way has its undo point already. A change by the user in between has its own, and
+    // after it the tool gets another.
+    if (step && app.history.at(-1)?.step === step) {
+      app.future = [];
+      return;
+    }
+    app.history.push(step ? { ...snapshot(), step } : snapshot());
     if (app.history.length > 200) app.history.shift();
     app.future = [];
   }
