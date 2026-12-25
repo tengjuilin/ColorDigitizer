@@ -77,7 +77,8 @@ export class Viewer implements ViewerApi {
     // this.pointer is already null.
     this.canvas.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
     this.canvas.addEventListener('lostpointercapture', (e) => this.onPointerCancel(e));
-    this.canvas.addEventListener('pointerleave', () => {
+    this.canvas.addEventListener('pointerleave', (e) => {
+      if (this.heldByOther(e)) return;
       this.hover = null;
       this.cb.onHover?.(null);
       this.requestDraw();
@@ -185,8 +186,16 @@ export class Viewer implements ViewerApi {
     }
   }
 
+  // Whether another pointer is down and owns the gesture: a second finger must not replace the first one's drag,
+  // which would then never end (app.drag stays set and the results wait for it). The capture tells that the
+  // first pointer is still down, so one whose release was lost cannot lock the viewer.
+  heldByOther(e: PointerEvent): boolean {
+    const p = this.pointer;
+    return !!p && p.id !== e.pointerId && this.canvas.hasPointerCapture(p.id);
+  }
+
   onPointerDown(e: PointerEvent) {
-    if (!this.source) return;
+    if (!this.source || this.heldByOther(e)) return;
     const { sx, sy } = this.eventPoint(e);
     const img = this.toImage(sx, sy);
     const panOnly = e.button === 1 || this.spaceDown;
@@ -212,7 +221,7 @@ export class Viewer implements ViewerApi {
   }
 
   onPointerMove(e: PointerEvent) {
-    if (!this.source) return;
+    if (!this.source || this.heldByOther(e)) return;
     const { sx, sy } = this.eventPoint(e);
     const img = this.toImage(sx, sy);
     this.hover = { sx, sy, img };

@@ -240,7 +240,7 @@ Plot and Polar panels: checks of the calibration and values (tick misfit, log ax
 ## Decisions and review
 
 ### `answer_question`
-Answer a question from get_questions. Answers below the policy confidence are logged and left for a human. _Mutates._
+Answer a question from get_questions. Answers below the policy confidence are logged and left for a human. Answering the same question again replaces the answer (e.g. keep after exclude). _Mutates._
 - `questionId`* string
 - `answer`* any: Must match the question's answerSchema.
 - `confidence` number (≥ 0, ≤ 1)

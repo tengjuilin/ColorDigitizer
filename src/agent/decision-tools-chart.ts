@@ -7,7 +7,7 @@
 //   createChartDecisionTools(tool, ws, api, deps) → {handles(name), call(name, args), prefetch(calls)}
 
 import { deltaE76, rgbToLab } from 'colormeris';
-import { axisPosFn } from '../core/axis.ts';
+import { axisPosFn, misfitTicks } from '../core/axis.ts';
 import { axisTicks, findAxisFrames, findAxisLines, findAxisTickLabels, plotAreaOf } from '../core/chart/axis-find.ts';
 import { barColors, findBars, segmentBoxes } from '../core/chart/bar-find.ts';
 import { boxPlotPoints } from '../core/chart/box-plot.ts';
@@ -65,8 +65,9 @@ interface TickMark {
   box: Box | null;
 }
 
-/** What locate_chart found for a panel: its boxes and numbered ticks. */
+/** What locate_chart found for a panel: its boxes and numbered ticks, in pixels of the page at `scale`. */
 interface ChartFind {
+  scale: number;
   chart: Box;
   area: Box | null;
   ticks: TickMark[];
@@ -76,7 +77,7 @@ export function createChartDecisionTools(
   tool: 'plot' | 'polar',
   ws: Workspace,
   api: FigExtractApi,
-  { renderView, decide, model, usage, signal }: DecisionDeps,
+  { renderView, decide, model, usage, signal, stay = async () => {} }: DecisionDeps,
 ): DecisionTools {
   const { app } = ws;
   const finds = new Map<string, ChartFind>();
@@ -89,6 +90,31 @@ export function createChartDecisionTools(
   const size = () => ({ W: page().canvas.width, H: page().canvas.height });
   const clip = (b: Box) => clipBox(b, size().W, size().H);
   const grow = (b: Box, f: number, px: number) => growBox(b, f, px, size().W, size().H);
+
+  // What was found for a panel on the page shown. A re-render moves it with the page, as it does the panels, so the
+  // numbered labels the model has seen still name their ticks.
+  function findOf(panel: Panel): ChartFind | undefined {
+    const find = finds.get(panel.id);
+    const { scale } = page();
+    if (!find || find.scale === scale) return find;
+    const k = scale / find.scale;
+    const point = (p: Point) => ({ x: p.x * k, y: p.y * k });
+    const box = (b: Box) => ({ x0: b.x0 * k, y0: b.y0 * k, x1: b.x1 * k, y1: b.y1 * k });
+    const moved: ChartFind = {
+      scale,
+      chart: box(find.chart),
+      area: find.area && box(find.area),
+      ticks: find.ticks.map((t) => ({ ...t, at: point(t.at), box: t.box && box(t.box) })),
+    };
+    finds.set(panel.id, moved);
+    return moved;
+  }
+
+  // A pause for the page; a page flip clicked meanwhile is undone (runner.ts, stay).
+  const breathe = async () => {
+    await new Promise((r) => setTimeout(r, 0));
+    await stay();
+  };
 
   async function ask(state: DecisionImagePart[], questions: Record<string, DecisionQuestion>) {
     const res = await decide({ model, state, questions }, { signal });
@@ -151,7 +177,8 @@ export function createChartDecisionTools(
   // Jev's two boxes for a chart: on the page, then on a crop around it. They read only the page image, so the
   // locate calls of one turn ask them all at once.
   const pending = new Map<string, Promise<{ present?: number; rough: Box; tight: Box }>>();
-  const keyOf = (d: string) => `${ws.currentPage()}\u0000${d}`;
+  // (with the page's scale: boxes read before a re-render are asked again)
+  const keyOf = (d: string) => `${ws.currentPage()}@${page().scale}\u0000${d}`;
   const what = (name: string) =>
     name === 'locate_pie' ? 'pie or donut chart' : name === 'locate_polar_plot' ? 'polar plot' : 'chart';
   function jevBoxes(toolName: string, description: string) {
@@ -228,7 +255,7 @@ export function createChartDecisionTools(
     let tight = located.tight;
     const panel = await targetPanel(args.name, args.panelId);
     await act('set_plot_kind', { panelId: panel.id, kind: args.kind });
-    await new Promise((r) => setTimeout(r, 0));
+    await breathe();
     let lines = findAxisLines(img(), tight);
     // Jev's plot-area box can be a fifth of the plot area or a random spot in it (real bar-6, bar-5), and its
     // page box only the left quarter of a chart filling the page (bar-5, 9, 14, 17). So the axes' Ls are also
@@ -244,7 +271,7 @@ export function createChartDecisionTools(
     });
     const fromTight = plotAreaOf(lines);
     if (!ownBox) {
-      await new Promise((r) => setTimeout(r, 0));
+      await breathe();
       const [w, h] = [rough.x1 - rough.x0, rough.y1 - rough.y0];
       const frames = findAxisFrames(img(), { x0: 0, y0: 0, x1: size().W, y1: size().H }, { w: 0.35 * w, h: 0.35 * h });
       // The frame most inside Jev's box; Jev's box grown by half breaks ties (real bar-14 and bar-10: the box
@@ -360,7 +387,7 @@ export function createChartDecisionTools(
         }
       }
     }
-    const find: ChartFind = { chart: union([rough, tight]), area: tight, ticks };
+    const find: ChartFind = { scale: page().scale, chart: union([rough, tight]), area: tight, ticks };
     finds.set(panel.id, find);
     legendOrder.delete(panel.id);
     const head = `Panel ${panel.id} "${panel.name}" (${args.kind}): plot area ${boxText(tight)}.`;
@@ -377,7 +404,7 @@ export function createChartDecisionTools(
     scale?: 'linear' | 'log10';
   }) {
     const panel = await takePanel(args.panelId);
-    const find = finds.get(panel.id);
+    const find = findOf(panel);
     if (!find) throw new Error('locate_chart this panel first.');
     const picked = args.ticks.map((t) => {
       const m = find.ticks.find((x) => x.label.toLowerCase() === t.label.trim().toLowerCase());
@@ -400,14 +427,14 @@ export function createChartDecisionTools(
     const misfit = plotAxisMisfit(plot, args.axis);
     const text =
       misfit && misfit.miss > TICK_NOTE
-        ? `Calibrated, but tick ${picked[misfit.index].m.label} (${picked[misfit.index].value}) is ${round(100 * misfit.miss, 1)}% of the range off the line through the others: a misread value, a wrong label number, or scale ${scale === 'linear' ? 'log10' : 'linear'}?`
+        ? `Calibrated, but ${misfitTicks(misfit, (i) => `${picked[i].m.label} (${picked[i].value})`)} ${round(100 * misfit.miss, 1)}% of the range off the line through the others: a misread value, a wrong label number, or scale ${scale === 'linear' ? 'log10' : 'linear'}?`
         : `The ${args.axis} axis is calibrated from ${picked.length} ticks (${scale}).`;
     return { ok: true, result: text, image: await chartImage(find, 'calibration') };
   }
 
   async function addLegendGroup(args: { panelId?: string; name: string; swatch?: boolean }) {
     const panel = await takePanel(args.panelId);
-    const find = finds.get(panel.id);
+    const find = findOf(panel);
     let color: number[] | null = null;
     let note = '';
     if (args.swatch !== false && find) {
@@ -565,7 +592,7 @@ export function createChartDecisionTools(
 
   async function locateBoxes(args: { panelId?: string; name: string; items: string[] }) {
     const panel = await takePanel(args.panelId);
-    const find = finds.get(panel.id);
+    const find = findOf(panel);
     if (!find) throw new Error('locate_chart this panel first.');
     const V = axisValue(panel.plot, 'value');
     if (!V) throw new Error('Calibrate the value axis first (set_axis_ticks).');
@@ -776,7 +803,7 @@ export function createChartDecisionTools(
 
   async function locatePoints(args: { panelId?: string; seriesId: string; role: string; items: string[] }) {
     const panel = await takePanel(args.panelId);
-    const find = finds.get(panel.id);
+    const find = findOf(panel);
     if (!find) throw new Error('locate_chart this panel first.');
     if (!panel.plot.series.some((s) => s.id === args.seriesId)) throw new Error(`No series "${args.seriesId}".`);
     let series = panel.plot.series.find((s) => s.id === args.seriesId)!;
@@ -940,7 +967,7 @@ export function createChartDecisionTools(
     const g = grow(both, 0.25, 0);
     const grid: Fit[] = [];
     for (let i = 0; i < 5; i++) {
-      await new Promise((r) => setTimeout(r, 0));
+      await breathe();
       for (let j = 0; j < 5; j++) {
         const f = fitPieCircle(img(), {
           x: g.x0 + ((j + 0.5) / 5) * (g.x1 - g.x0),
@@ -958,7 +985,7 @@ export function createChartDecisionTools(
         { x: m.x, y: b.y0 },
         { x: m.x, y: b.y1 },
       ]) {
-        await new Promise((r) => setTimeout(r, 0));
+        await breathe();
         const f = fitPieCircle(img(), m, { edge });
         if (ok(f)) return f;
       }
@@ -987,7 +1014,7 @@ export function createChartDecisionTools(
       ...(placed.rIn > 0 ? { hole: placed.rIn } : {}),
     });
     if (placed.how === 'clicks') notes.push('No clean circle in the box: check the circle on the image.');
-    await new Promise((r) => setTimeout(r, 0));
+    await breathe();
     let listing = '';
     try {
       const det = (await act('detect_slices', { panelId: panel.id })) as {
@@ -997,7 +1024,7 @@ export function createChartDecisionTools(
     } catch (err) {
       notes.push((err as Error).message);
     }
-    finds.set(panel.id, { chart: tight, area: tight, ticks: [] });
+    finds.set(panel.id, { scale: page().scale, chart: tight, area: tight, ticks: [] });
     const region = grow(tight, 0.45, 20);
     const image = await renderView({ region, overlay: 'calibration', maxSide: VIEW.maxSide.panel });
     return {
@@ -1021,7 +1048,7 @@ export function createChartDecisionTools(
     const c = centerOf(tight);
     const radius = Math.min(tight.x1 - tight.x0, tight.y1 - tight.y0) / 2;
     await act('set_polar_circle', { panelId: panel.id, center: c, radius });
-    finds.set(panel.id, { chart: tight, area: tight, ticks: [] });
+    finds.set(panel.id, { scale: page().scale, chart: tight, area: tight, ticks: [] });
     const image = await renderView({
       region: grow(tight, 0.2, 20),
       overlay: 'calibration',
@@ -1042,7 +1069,7 @@ export function createChartDecisionTools(
   async function checkPanel(args: { panelId?: string }) {
     const panel = await takePanel(args.panelId);
     const c = checkChart(panel);
-    const find = finds.get(panel.id);
+    const find = findOf(panel);
     const text = c.ok
       ? `OK.${c.notes.length ? ` Notes: ${c.notes.join(' ')}` : ''}`
       : `Problems: ${c.problems.join(' ')}${c.notes.length ? ` Notes: ${c.notes.join(' ')}` : ''}`;

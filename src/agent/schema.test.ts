@@ -22,6 +22,12 @@ test('validateAction rejects bad arguments with paths', () => {
   assert.match(validateAction('nope')[0], /unknown action/);
 });
 
+test('set_plot_axis takes every label of a dense axis', () => {
+  const ticks = (n: number) => Array.from({ length: n }, (_, i) => ({ at: { x: 0, y: i }, value: i + 1 }));
+  assert.deepEqual(validateAction('set_plot_axis', { axis: 'value', ticks: ticks(90) }), []);
+  assert.match(validateAction('set_plot_axis', { axis: 'value', ticks: ticks(101) })[0], /at most 100 items/);
+});
+
 test('extra checks cover either-or arguments', () => {
   assert.match(validateAction('set_grid', {})[0], /corners, or topLeft and bottomRight/);
   assert.deepEqual(validateAction('set_grid', { topLeft: { x: 0, y: 0 }, bottomRight: { x: 9, y: 9 } }), []);

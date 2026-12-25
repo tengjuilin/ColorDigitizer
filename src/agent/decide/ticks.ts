@@ -1,5 +1,6 @@
 // Checking tick values against the colorbar's line and picking a scale for them.
 
+import { axisMisfit } from '../../core/axis.ts';
 import { isLogScale, isPiecewiseScale, piecewiseScaleFor } from '../../core/colorbar.ts';
 import type { TickTV } from './types.ts';
 
@@ -33,7 +34,12 @@ export function tickMisfit(ticks: TickTV[], scale = 'linear') {
     const miss = Math.abs(v[i] - (mv + slope * (k.t - mt))) / range;
     if (miss > worst.miss) worst = { index: i, miss };
   });
-  return worst;
+  // Which one to check: the largest residual can fall on a right tick beside the misread one.
+  const m = axisMisfit({
+    scale: isLogScale(scale) ? 'log10' : 'linear',
+    ticks: ticks.map((k) => ({ pos: k.t, value: k.value })),
+  });
+  return { ...worst, index: m?.index ?? worst.index, rivals: m?.rivals ?? [] };
 }
 
 export const MISFIT = 0.03; // tick off the line by this share of the range fails the check

@@ -16,6 +16,9 @@ import { gridPixelSize } from './geometry.ts';
 import { MAX_CELLS, MAX_PROFILE_SAMPLES } from './size-detect.ts';
 import { suppressText } from './text.ts';
 
+// The best score of an axis with a single clear border.
+const LONE_BORDER_FIT = 0.5;
+
 // Fit one axis: {count, score, alt, altScore, size, span: [a, b] (0–1
 // along the axis, where the counted cells start and end), reason}.
 function fitAxis(img: PixelImage, corners: Corners, axis: 'u' | 'v') {
@@ -77,7 +80,7 @@ function fitProfile(ev: Evidence, maxRun: number, compress: boolean, pxPerSample
   // Clear borders only: faint noise everywhere would outweigh them.
   let total = 0;
   for (let i = 1; i < M - 1; i++) total += Number(b[i] >= 0.5);
-  if (total < 2) return none;
+  if (!total) return none;
   const fits: CombFit[] = [];
   for (let P = minP; P <= M / 1.5; P *= step) fits.push(combAt(wins, b, P, total));
   if (!fits.length) return none;
@@ -140,7 +143,8 @@ function fitProfile(ev: Evidence, maxRun: number, compress: boolean, pxPerSample
   }
   return {
     count: chosen.count,
-    score: chosen.fit,
+    // One border (two cells) shows no even spacing: a fair fit at most.
+    score: total < 2 ? Math.min(LONE_BORDER_FIT, chosen.fit) : chosen.fit,
     rank: chosen.score,
     alt: alt ? alt.count : null,
     altScore: alt ? alt.fit : 0,

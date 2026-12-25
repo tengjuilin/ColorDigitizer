@@ -69,7 +69,7 @@ const ACTIONS: Record<string, ActionSpec> = {
   },
   answer_question: {
     description:
-      'Answer a question from get_questions. Answers below the policy confidence are logged and left for a human.',
+      'Answer a question from get_questions. Answers below the policy confidence are logged and left for a human. Answering the same question again replaces the answer (e.g. keep after exclude).',
     mutates: true,
     args: {
       type: 'object',
@@ -445,12 +445,15 @@ export function dropNulls(args: ActionArgs, keepNull: (key: string) => boolean =
   return Object.fromEntries(Object.entries(args).filter(([k, v]) => v !== null || keepNull(k)));
 }
 
+/** Whether a call's arguments are an object, so that validate can say what is wrong with anything else. */
+export const isArgs = (args: unknown): args is ActionArgs => !!args && typeof args === 'object' && !Array.isArray(args);
+
 // Forgive common LLM habits before validating: optional arguments sent as
 // null are dropped (unless null is a meaningful value), and add_tick with
 // both at and t uses at. Returns {args, notes}.
 export function normalizeArgs(name: string, args: ActionArgs): NormalizedArgs {
   const spec = ACTIONS[name];
-  if (!spec || !args || typeof args !== 'object' || Array.isArray(args)) return { args, notes: [] };
+  if (!spec || !isArgs(args)) return { args, notes: [] };
   const notes: string[] = [];
   const out = dropNulls(args, (k) => (spec.args.properties?.[k]?.enum || []).includes(null));
   if (name === 'add_tick' && out.at && out.t !== undefined) {
@@ -781,7 +784,8 @@ export function openQuestions({
   detections: Record<string, GridDetection | undefined>;
   decisions: Decision[];
 }): Question[] {
-  const answered = new Set(decisions.filter((d) => d.applied).map((d) => d.questionId));
+  // The last answer counts: an unsure one after an applied one opens the question again.
+  const answered = new Map(decisions.map((d) => [d.questionId, d.applied]));
   const qs: Question[] = [];
   for (const p of panels) {
     const res = results[p.id] as unknown as ResultView | undefined;
@@ -793,7 +797,7 @@ export function openQuestions({
       ...(ok ? [...flaggedQuestions(p, ok, hash), ...extractionQuestion(p, ok, hash)] : []),
     );
   }
-  return qs.filter((q) => !answered.has(q.id));
+  return qs.filter((q) => !answered.get(q.id));
 }
 
 // One builder per question type; each returns the panel's questions of

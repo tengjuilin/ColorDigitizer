@@ -89,7 +89,7 @@ export function profileEndForLength(panel: Panel, profile: Profile, length: numb
 }
 
 // What a profile's values are divided by to compare profiles by shape:
-// their maximum or mean (mode 'max' | 'mean') inside the plot area, 1 for 'raw'. {divisor} or
+// their maximum or mean (mode 'max' | 'mean') without the samples marked outside, 1 for 'raw'. {divisor} or
 // {error} when it is not positive (dividing would flip or blow up the line).
 export function profileDivisor(
   samples: ProfileSample[],
@@ -141,6 +141,9 @@ const samePoints = (a: Point[], b: Point[]) =>
 // scale-bar units (null without a scale bar).
 // Samples outside the plot area (axes, labels, the page) are kept, so the
 // line keeps its length, but marked outside: plots and CSVs leave them out.
+// So are those in the gap of an axis break when the profile is measured
+// against that axis: they have no place on it. Against pixels or a length
+// they have one, and stay.
 export function sampleProfile(img: PixelImage, panel: Panel, profile: Profile): ProfileSample[] | ErrorResult {
   const bar = colorbarProblem(panel);
   if (bar) return { error: bar };
@@ -161,6 +164,7 @@ export function sampleProfile(img: PixelImage, panel: Panel, profile: Profile): 
   const x = panel.grid.corners ? axisFn(panel, 'x').fn : null;
   const y = panel.grid.corners ? axisFn(panel, 'y').fn : null;
   const perPx = lengthPerPixel(panel.scale);
+  const kind = profileXKind(panel, profile);
   return line.map((s) => {
     const hit = read(s.rgb);
     const p = { x: a.x + s.t * (b.x - a.x), y: a.y + s.t * (b.y - a.y) };
@@ -172,6 +176,7 @@ export function sampleProfile(img: PixelImage, panel: Panel, profile: Profile): 
       if (x) ax = x(u);
       if (y) ay = y(v);
       outside = !(u >= -1e-9 && u <= 1 + 1e-9 && v >= -1e-9 && v <= 1 + 1e-9);
+      if ((kind === 'x' && !Number.isFinite(ax)) || (kind === 'y' && !Number.isFinite(ay))) outside = true;
     }
     return {
       d: s.t * length,

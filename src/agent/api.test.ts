@@ -226,3 +226,80 @@ test('a page or file that could not be shown is an error, not ok', async () => {
   assert.equal(project.activePanelId, 'second');
   assert.equal(await run('open_url', { url }), 'ok');
 });
+
+test('a later answer about a flagged cell replaces the earlier one', async () => {
+  const { api, ws } = setup();
+  const result = heatmapResult([0, 1, 2, 3]);
+  let flags = 1;
+  ws.toast = () => {};
+  ws.resultFor = () => {
+    result.cells.flat().forEach((c, i) => Object.assign(c, { flagged: i < flags, deltaE: 20 }));
+    return { ...result };
+  };
+  type Q = { id: string; type: string; escalated?: { answer: string } };
+  const open = async () =>
+    ((await api.run('get_questions')) as { result: Q[] }).result.filter((q) => q.type.startsWith('classify_'));
+  const excluded = async () => ((await api.run('get_results')) as { result: { excluded: unknown[] } }).result.excluded;
+  const answer = async (questionId: string, a: string, confidence = 1) => {
+    const r = await api.run('answer_question', { questionId, answer: a, confidence });
+    assert.ok(r.ok, r.ok ? '' : r.error);
+  };
+  const cell = { row: 0, col: 0 };
+  const [q] = await open();
+  await answer(q.id, 'exclude');
+  assert.deepEqual(await excluded(), [cell]);
+  assert.deepEqual(await open(), []);
+  await answer(q.id, 'keep');
+  assert.deepEqual(await excluded(), []);
+  await answer(q.id, 'exclude');
+  assert.deepEqual(await excluded(), [cell]);
+  // An unsure answer changes nothing, and opens the question again for a person.
+  await answer(q.id, 'keep', 0.5);
+  assert.deepEqual(await excluded(), [cell]);
+  assert.equal((await open())[0].escalated?.answer, 'keep');
+
+  // The same for all flagged cells at once.
+  flags = 4;
+  const [all] = await open();
+  assert.equal(all.type, 'classify_flagged_cells');
+  await answer(all.id, 'exclude_all');
+  assert.equal((await excluded()).length, 4);
+  await answer(all.id, 'keep_all');
+  assert.deepEqual(await excluded(), []);
+
+  // A person's answer stays until a person changes it.
+  const args = { questionId: all.id, answer: 'exclude_all', confidence: 1 };
+  await api.run('answer_question', { ...args, source: 'human' });
+  const r = await api.run('answer_question', { ...args, answer: 'keep_all' });
+  assert.match(r.ok ? '' : r.error!, /A person has answered/);
+  assert.equal((await excluded()).length, 4);
+  await api.run('answer_question', { ...args, answer: 'keep_all', source: 'human' });
+  assert.deepEqual(await excluded(), []);
+});
+
+test('the logs belong to the open project; the file open_url opens starts its own', async () => {
+  const { api, ws } = setup();
+  const next = { ...createProject('heatmap'), source: { ...ws.app.project.source! } };
+  let opens = false;
+  ws.openFile = async () => {
+    if (opens) ws.app.project = next;
+    return opens;
+  };
+  const actions = () => api.log().actions.map((a) => `${a.action}${a.ok ? '' : ' failed'}`);
+  const url = 'data:image/png;base64,AAAA';
+  await api.run('set_labels', { rows: ['a', 'b'] });
+  await api.run('set_review', { status: 'accepted' });
+  await api.run('open_url', { url });
+  assert.deepEqual(actions(), ['set_labels', 'set_review', 'open_url failed']);
+  assert.equal(api.log().decisions.length, 1);
+
+  opens = true;
+  await api.run('open_url', { url });
+  await api.run('set_labels', { rows: ['c', 'd'] });
+  assert.deepEqual(actions(), ['open_url', 'set_labels']);
+  assert.equal(api.log().decisions.length, 0);
+  // What the project zip gets.
+  const zip = Object.fromEntries(ws.zipExtras[0]().map((f) => [f.path, JSON.parse(f.content as string)]));
+  assert.equal(zip['agent/actions.json'].actions.length, 2);
+  assert.deepEqual(zip['agent/decisions.json'].decisions, []);
+});

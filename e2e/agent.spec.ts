@@ -68,7 +68,9 @@ test('a run ends at Max. steps', async ({ app, page }) => {
   await app.fill('#agent-steps', 5);
   await page.keyboard.press('Escape');
   await page.locator('#agent-run').click();
-  await expect(page.locator('#agent-status')).toContainText('Done');
+  // Cut off, so not "Done".
+  await expect(page.locator('#agent-status')).toContainText('Stopped');
+  await expect(page.locator('#agent-badge')).toHaveText('off');
   await expect(page.locator('#agent-log')).toContainText('Stopped after 5 steps');
   expect(requests).toHaveLength(5);
 });
@@ -119,6 +121,46 @@ test('flipping the page during a run does not send its steps to another panel', 
     return r.result.panels.filter((p) => p.colorbar.start).map((p) => p.page);
   });
   expect(withBar).toEqual([1]);
+});
+
+test('coordinates read before a change of resolution are not used after it', async ({ app, page }) => {
+  const place = (x: number): Call => ['set_colorbar', { start: { x, y: 480 }, end: { x, y: 220 }, snap: false }];
+  const requests = await scriptModel(page, [[['view_page', {}]], [place(550)], [place(300)], [finish]], async (n) => {
+    if (n === 2) await page.locator('#scale-select').selectOption('2');
+  });
+  await openWithProxy(app, examplePdf);
+  await page.locator('#agent-run').click();
+  await expect(page.locator('#agent-status')).toContainText('Done');
+  const answer = (id: string) =>
+    String(requests.at(-1)!.body.messages.find((m) => m.role === 'tool' && m.tool_call_id === id)?.content);
+  expect(answer('call-2-0')).toContain('re-rendered');
+  expect(answer('call-3-0')).toContain('"ok":true');
+  const start = await page.evaluate(async () => {
+    const r = (await window.figextract!.run('get_state')) as unknown as {
+      result: { panels: { colorbar: { start: { x: number } } }[] };
+    };
+    return r.result.panels[0].colorbar.start.x;
+  });
+  expect(start).toBe(300);
+});
+
+test('Read labels with AI can be stopped while the server does not answer', async ({ app, page }) => {
+  const truth = await calibrationTruth('viridis');
+  let asked = 0;
+  await page.route(`${BASE}/**`, (route) => {
+    if (route.request().url().endsWith('/chat/completions')) asked++;
+    // Never answered.
+  });
+  await openWithProxy(app);
+  await app.placeGrid(truth.grid);
+  await page.locator('#sec-grid summary', { hasText: 'Row and column labels' }).click();
+  await page.locator('#grid-read-labels').click();
+  await expect.poll(() => asked).toBe(1);
+  await expect(page.locator('#grid-read-labels')).toBeHidden();
+  await page.locator('#grid-read-labels-stop').click();
+  await expect(page.locator('#grid-read-labels-hint')).toHaveText('Stopped.');
+  await expect(page.locator('#grid-read-labels')).toBeEnabled();
+  await expect(page.locator('#grid-read-labels-stop')).toBeHidden();
 });
 
 test('Stop also ends the tool calls left in the turn', async ({ app, page }) => {

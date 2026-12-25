@@ -35,8 +35,11 @@ export function combAt(wins: Float64Array[], b: Float64Array, P: number, total: 
   const lo = Math.round(0.3 * P);
   const hi = Math.round(0.7 * P);
   let best: CombFit = { P, phase: 0, r, score: -Infinity };
+  // The last start is cut short when P is not whole, and may hold one sample of the
+  // profile (P = 4.0001): a border there is no comb. Its neighbours see it as well.
+  const minN = (0.5 * b.length) / P;
   for (let k = 0; k < B; k++) {
-    if (!n[k]) continue;
+    if (n[k] < minN) continue;
     const m = C[k + hi + 1] - C[k + lo];
     const middle = m ? (F[k + hi + 1] - F[k + lo]) / m : 0;
     let near = 0;

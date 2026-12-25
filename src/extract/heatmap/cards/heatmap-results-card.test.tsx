@@ -38,7 +38,7 @@ function result(): HeatmapResult {
     cols: 2,
     cells: [
       [cell(1), cell(2, { flagged: true })],
-      [cell(3), cell(NaN, { status: 'off-map', reason: 'gray', rgb: [128, 128, 128] })],
+      [cell(3), cell(NaN, { status: 'off-map', reason: 'gray', rgb: [128, 128, 128], flagged: true })],
     ],
     samples: [],
     scale: 'linear',
@@ -99,6 +99,18 @@ test('shows the summary and a table of values with flags and off-map cells', () 
   assert.equal(document.querySelector('#result-table th:nth-child(2)')!.textContent, 'C1');
   assert.equal($('dl-csv').disabled, false);
   assert.equal($('result-problem').textContent, '');
+});
+
+test('a flagged cell past the end of the colorbar counts as flagged, as the table outlines it', () => {
+  const { state } = setup();
+  const res = result();
+  // As extractPanel gives it: valued as the bar's end, over maxDeltaE, and in counts.clamped only.
+  res.cells[0][0] = cell(0, { flagged: true, status: 'clamped', end: 'start', open: 'below', deltaE: 14 });
+  Object.assign(res.counts, { clamped: 1, open: 1 });
+  state.res = res;
+  act(() => notify({ light: true }));
+  assert.equal(document.querySelectorAll('#result-table td.flagged').length, 3);
+  assert.match($('result-summary').textContent!, / · 1 bounds \(≤ \/ ≥\) · 3 flagged \(75\.0%, /);
 });
 
 test('an error empties the table, shows the problem and disables the buttons', () => {

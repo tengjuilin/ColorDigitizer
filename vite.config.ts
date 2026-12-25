@@ -24,5 +24,7 @@ export default defineConfig({
     // Component tests opt into jsdom with `// @vitest-environment jsdom` on their first line.
     include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
     environment: 'node',
+    // The chart tests take about 2 s each, and several times that on a busy machine (the default is 5 s).
+    testTimeout: 30_000,
   },
 });

@@ -32,7 +32,7 @@ function setup() {
   const renderView = async () => ({ dataUrl: 'data:', frame: { x0: 0, y0: 0, scale: 1, width: 1000, height: 800 } });
   const api = { run: async () => ({ ok: true, result: null }) } as unknown as FigExtractApi;
   const tools = createDecisionTools(ws, api, { renderView, decide, usage: newUsage() });
-  return { tools, asked, panel };
+  return { tools, asked, panel, page };
 }
 
 const locate = (description: string) => ({ name: 'locate_heatmap', args: { name: description, description } });
@@ -56,6 +56,17 @@ test('prefetch asks for each locate of a turn once, and drops boxes of locates t
   tools.prefetch([locate('Fig 1a'), { name: 'go_to_page', args: { page: 2 } }, locate('Fig 1b')]);
   await settle();
   assert.equal(asked.length, 0);
+});
+
+test('boxes prefetched before a re-render are asked again', async () => {
+  const { tools, asked, page } = setup();
+  Object.assign(page, { scale: 1 });
+  tools.prefetch([locate('Fig 1a'), locate('Fig 1b')]);
+  await settle();
+  asked.length = 0;
+  Object.assign(page, { scale: 2 });
+  await tools.call('locate_heatmap', locate('Fig 1a').args).catch(() => {});
+  assert.deepEqual(asked.slice(0, 2), ['present,cells', 'cells']);
 });
 
 test('set_ticks with box numbers needs numbered boxes (none before a colorbar is located)', async () => {

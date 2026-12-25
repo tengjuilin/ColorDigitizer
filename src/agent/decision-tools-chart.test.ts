@@ -154,3 +154,69 @@ test('decision tools: a box on the first locate_chart still asks the decision mo
   });
   assert.equal(asked, n);
 });
+
+// The panels move with the page when the user changes the resolution during a run; the numbered ticks must too.
+test('decision tools: numbered ticks still name the same ticks after a re-render', async () => {
+  const { img, truth } = loadChartFixture<TruthPlot>('bar-simple');
+  const { ws, api, project } = fakeWorkspace(img, 'plot');
+  const page = ws.app.pages.get(1)!;
+  page.scale = 1;
+  const frames = new Map<string, RenderedView['frame']>();
+  const tools = createChartDecisionTools('plot', ws, api, {
+    renderView: fakeRenderView(img, frames, []),
+    decide: simulatedJev([truth], { jitter: 0, seed: 1 }, frames),
+    usage: newUsage(),
+    kinds: ['bar'],
+  });
+  await tools.call('locate_chart', { name: 'bar-simple', description: 'the chart "bar-simple"', kind: 'bar' });
+  const calibrate = async () => {
+    const ticks = [
+      { label: 'y1', value: 100 },
+      { label: 'y6', value: 0 },
+    ];
+    const r = await tools.call('set_axis_ticks', { axis: 'value', ticks });
+    assert.ok(r.ok, r.error);
+    return project.panels[0].plot.value.points.map(({ x, y }) => ({ x, y }));
+  };
+  const before = await calibrate();
+  page.scale = 2;
+  assert.deepEqual(
+    await calibrate(),
+    before.map((p) => ({ x: 2 * p.x, y: 2 * p.y })),
+  );
+});
+
+test('decision tools: a pause goes back to the page of the run', async () => {
+  const { img, truth } = loadChartFixture<TruthPlot>('bar-simple');
+  const { ws, api } = fakeWorkspace(img, 'plot');
+  const frames = new Map<string, RenderedView['frame']>();
+  const tools = createChartDecisionTools('plot', ws, api, {
+    renderView: fakeRenderView(img, frames, []),
+    decide: simulatedJev([truth], { jitter: 0, seed: 1 }, frames),
+    usage: newUsage(),
+    stay: async () => {
+      throw new Error('re-rendered');
+    },
+    kinds: ['bar'],
+  });
+  const r = await tools.call('locate_chart', { name: 'a', description: 'the chart "bar-simple"', kind: 'bar' });
+  assert.deepEqual(r, { ok: false, error: 're-rendered' });
+});
+
+test('decision tools: an axis takes more than 16 numbered ticks', async () => {
+  const { img, truth } = loadChartFixture<TruthPlot>('bar-simple');
+  const { ws, api, project } = fakeWorkspace(img, 'plot');
+  const frames = new Map<string, RenderedView['frame']>();
+  const tools = createChartDecisionTools('plot', ws, api, {
+    renderView: fakeRenderView(img, frames, []),
+    decide: simulatedJev([truth], { jitter: 0, seed: 1 }, frames),
+    usage: newUsage(),
+    kinds: ['bar'],
+  });
+  await tools.call('locate_chart', { name: 'a', description: 'the chart "bar-simple"', kind: 'bar' });
+  // The fixture has six: each three times.
+  const ticks = [0, 1, 2].flatMap(() => [100, 80, 60, 40, 20, 0].map((value, i) => ({ label: `y${i + 1}`, value })));
+  const r = await tools.call('set_axis_ticks', { axis: 'value', ticks });
+  assert.ok(r.ok, r.error);
+  assert.equal(project.panels[0].plot.value.points.length, 18);
+});

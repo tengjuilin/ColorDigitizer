@@ -3,6 +3,7 @@
 // on an axis with three ticks or more; two always lie on their line, so the prompt has the agent compare the
 // calibration overlay with the printed ticks.
 
+import { misfitTicks } from '../core/axis.ts';
 import { axesOf, axisProblem, axisValue, categoriesOf, clashesOf, plotAxisMisfit } from '../extract/plot/plot-model.ts';
 import { orderedSlices, polarRadialMisfit } from '../extract/polar/polar-model.ts';
 import { polarProblem, polarResult } from '../extract/polar/polar-result.ts';
@@ -45,7 +46,7 @@ function checkPlot(panel: Panel): ChartCheck {
     const misfit = plotAxisMisfit(plot, key);
     if (misfit && misfit.miss > TICK_NOTE)
       (misfit.miss > MISFIT ? problems : notes).push(
-        `The ${key} axis tick at ${plot[key].points[misfit.index].value} is ${round(100 * misfit.miss, 1)}% of the range off the line through the others: check its value and the scale.`,
+        `The ${key} axis ${misfitTicks(misfit, (i) => `at ${plot[key].points[i].value}`)} ${round(100 * misfit.miss, 1)}% of the range off the line through the others: check its value and the scale.`,
       );
   }
   if (!plot.series.length) problems.push('No series yet (add_series).');

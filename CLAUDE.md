@@ -41,7 +41,7 @@ Static web app (Landry lab, UC Berkeley; live at tengjuilin.github.io/figextract
 ## Conventions
 
 - Match the surrounding code: small functions, comments that explain *why*, existing naming. README and docs use short, plain sentences.
-- Commit only when the user says "commit". Messages have a short title and a body explaining why, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Do not push unless asked.
+- Commit only when the user says "commit". Messages have a short title and a body explaining why, ending with `Co-Authored-By: <model name>`. Do not push unless asked.
 - Formatting-only changes go in their own commit.
 - Add a unit test for pure logic (`x.test.ts` next to `x.ts`, Vitest with `node:assert/strict`); check browser behavior in the preview.
 

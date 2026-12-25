@@ -249,11 +249,16 @@ function readLines(v: unknown, series: ReturnType<typeof idMap>, where: string):
   });
 }
 
-// A plot axis keeps at most two calibration points.
-const readPlotAxis = (v: Raw, where: string): PlotAxis => ({
-  scale: oneOf(v?.scale, CHART_AXIS_SCALES, 'linear'),
-  points: readTicks(v?.points, `${where} points`).slice(0, 2),
-});
+// Two points placed by hand, or every tick the agent read: a misread one shows only against the others. A point
+// without a value yet is kept as one of two; beyond that it calibrates nothing and is left out.
+function readPlotAxis(v: Raw, where: string): PlotAxis {
+  const points = readTicks(v?.points, `${where} points`);
+  const valued = points.filter((k) => num(k.value));
+  return {
+    scale: oneOf(v?.scale, CHART_AXIS_SCALES, 'linear'),
+    points: valued.length >= 2 ? valued : points.slice(0, 2),
+  };
+}
 
 export function readPlot(raw: Raw, where: string): PlotSettings {
   const out = createPlotSettings();

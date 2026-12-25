@@ -27,14 +27,18 @@ export function heatmapSummary(res: HeatmapResult, maxDeltaE: number): string {
   // A loop, not Math.min(...values): spreading a large grid overflows the call stack.
   let lo = Number.POSITIVE_INFINITY;
   let hi = Number.NEGATIVE_INFINITY;
+  // Counted from the cells' own mark, which the table, the overlay and the CSV show: `counts` puts a flagged cell
+  // past the bar's end under clamped only.
+  let flagged = 0;
   for (const row of res.cells)
-    for (const { value } of row)
+    for (const { value, flagged: marked } of row) {
+      if (marked) flagged++;
       if (Number.isFinite(value)) {
         lo = Math.min(lo, value);
         hi = Math.max(hi, value);
       }
+    }
   const n = res.counts;
-  const flagged = n.flagged + n.offMap;
   return joinSummary([
     `${res.rows} × ${res.cols} cells`,
     lo <= hi && `range ${formatNumber(lo)} – ${formatNumber(hi)}`,

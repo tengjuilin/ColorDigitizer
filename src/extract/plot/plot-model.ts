@@ -4,7 +4,7 @@
 // whose two points lie one above the other reads page y, so a bar top gives the same value wherever along it
 // the user clicks. Reads no pixels, so computeResult needs no cache.
 
-import { axisMisfit, axisValueFn } from '../../core/axis.ts';
+import { type AxisMisfit, axisMisfit, axisValueFn, axisProblem as calProblem } from '../../core/axis.ts';
 import type {
   AxisTick,
   ErrorResult,
@@ -81,18 +81,26 @@ export function axisProblem(plot: PlotSettings, key: PlotAxisKey): string | null
   const [a, b] = axis.points;
   if (!Number.isFinite(a.value) || !Number.isFinite(b.value)) return `Type the values of the ${name} axis points.`;
   if (a.value === b.value) return `Give the two ${name} axis points different values.`;
-  if (axis.scale === 'log10' && (a.value <= 0 || b.value <= 0)) return `A log ${name} axis needs positive values.`;
+  // The agent reads more than two ticks: those after the first two must fit as well (a 0 on a log axis does not).
+  if (axis.scale === 'log10' && axis.points.some((k) => k.value <= 0))
+    return `A log ${name} axis needs positive values.`;
   const dir = axisDir(axis)!;
   if (Math.abs(b[dir] - a[dir]) < MIN_APART) return `Place the two ${name} axis points apart.`;
+  if (calProblem(calOf(axis, dir))) return `The ${name} axis points do not fit one line. Check their values.`;
   return null;
 }
+
+const calOf = (axis: PlotAxis, dir: 'x' | 'y') => ({
+  scale: axis.scale,
+  ticks: axis.points.map((k) => ({ pos: k[dir], value: k.value })),
+});
 
 /** Page point → value along `key`'s axis, or null while it has a problem. */
 export function axisValue(plot: PlotSettings, key: PlotAxisKey): ((p: Point) => number) | null {
   if (axisProblem(plot, key)) return null;
   const axis = plot[key];
   const dir = axisDir(axis)!;
-  const fn = axisValueFn({ scale: axis.scale, ticks: axis.points.map((k) => ({ pos: k[dir], value: k.value })) });
+  const fn = axisValueFn(calOf(axis, dir));
   if (!fn) return null;
   // A value within a billionth of the points' values of 0 is 0 (a bar standing on the axis, after rounding).
   // Not on a log axis, which has no 0 and can span more than nine decades.
@@ -104,14 +112,13 @@ export function axisValue(plot: PlotSettings, key: PlotAxisKey): ((p: Point) => 
 }
 
 /**
- * The tick of `key`'s axis furthest off the line through its others (axisMisfit): its index and its miss as a
- * share of the range. Null while the axis has a problem or only two ticks, which always lie on their line.
+ * The tick of `key`'s axis that does not fit the others (axisMisfit), and the ones it may be instead. Null while the axis has a problem or only two ticks, which always lie on their line.
  */
-export function plotAxisMisfit(plot: PlotSettings, key: PlotAxisKey): { index: number; miss: number } | null {
+export function plotAxisMisfit(plot: PlotSettings, key: PlotAxisKey): AxisMisfit | null {
   if (axisProblem(plot, key)) return null;
   const axis = plot[key];
   const dir = axisDir(axis)!;
-  return axisMisfit({ scale: axis.scale, ticks: axis.points.map((k) => ({ pos: k[dir], value: k.value })) });
+  return axisMisfit(calOf(axis, dir));
 }
 
 /** Which way a bar plot's bars stand: vertical when its value axis reads page y; null before it has two points. */

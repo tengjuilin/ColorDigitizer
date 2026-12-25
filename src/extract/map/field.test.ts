@@ -308,6 +308,43 @@ test('a profile length can reach past an axis break', () => {
   close((profileEndForLength(panel, createProfile(at(0.8), at(0.7)), 100) as Point).x, at(0.2).x, 1e-6);
 });
 
+test('a profile measured against a broken axis leaves the gap out of its scale and its CSV', () => {
+  const { img, panel } = scene();
+  // The gap holds the brightest color of the line.
+  for (let y = 0; y < H; y++)
+    for (let x = 0.45 * W; x < 0.55 * W; x++) setPixel(img, X0 + x, Y0 + y, cmap(VIRIDISH, 1));
+  panel.map.x.breaks = [{ id: 'b', t0: 0.4, t1: 0.6 }];
+  panel.map.x.ticks = [
+    [0, 0],
+    [0.4, 4],
+    [0.6, 100],
+    [1, 104],
+  ].map(([t, v]) => createAxisTick({ x: X0 + t * W, y: 0 }, v));
+  const prof = createProfile({ x: X0 + 0.5, y: Y0 + 50 }, { x: X0 + W - 0.5, y: Y0 + 50 });
+  const max = (samples: ProfileSample[]) => (profileDivisor(samples, 'max') as { divisor: number }).divisor;
+  const samples = samplesOf(img, panel, prof);
+  assert.equal(samples.length, 200); // the line keeps its length
+  const inGap = samples.filter((q) => Number.isNaN(q.x));
+  assert.equal(inGap.length, 40);
+  assert.ok(inGap.every((q) => q.outside));
+  close(max(samples), truth(1, 0.5), 0.02);
+  const rows = profileCsv(samples).trim().split('\n').slice(1);
+  assert.equal(rows.length, 160);
+  assert.ok(rows.every((r) => r.split(',')[1] !== ''));
+  // Against pixels the gap is part of the line: drawn, counted and listed.
+  panel.map.units = 'px';
+  const px = samplesOf(img, panel, prof);
+  assert.ok(px.every((q) => !q.outside));
+  close(max(px), 1, 0.02);
+  assert.equal(profileCsv(px).trim().split('\n').length, 1 + 200);
+  // So is it for a profile along the other axis, which has no break.
+  panel.map.units = 'axis';
+  panel.map.y.ticks = [createAxisTick({ x: 0, y: Y0 + H }, 0), createAxisTick({ x: 0, y: Y0 }, 10)];
+  const down = createProfile({ x: X0 + 100, y: Y0 + 0.5 }, { x: X0 + 100, y: Y0 + H - 0.5 });
+  assert.equal(profileXKind(panel, down), 'y');
+  assert.ok(samplesOf(img, panel, down).every((q) => !q.outside));
+});
+
 test('a scale bar measures profiles in real units', () => {
   const { img, panel } = scene();
   // 40 px = 10 µm: 0.25 µm per pixel.

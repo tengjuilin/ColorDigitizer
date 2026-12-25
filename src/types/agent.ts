@@ -348,6 +348,8 @@ export interface RunSettings {
 
 export interface RunOutcome {
   summary: string;
+  /** The model called finish; false when the run was cut off (step limit, failures in a row, no more tool calls). */
+  finished: boolean;
   usage: RunUsage;
 }
 

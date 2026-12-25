@@ -97,8 +97,8 @@ export type PlotKind = 'bar' | 'scatter' | 'line';
 export type Orientation = 'vertical' | 'horizontal';
 
 /**
- * An axis of the Plot tool: two calibration points (page points with the values they mark; NaN until typed)
- * and a scale. Values are read along the page direction the two points lie apart in (x when they are further
+ * An axis of the Plot tool: two calibration points, or every tick the agent read (page points with the values
+ * they mark; NaN until typed), and a scale. Values are read along the page direction the two points lie apart in (x when they are further
  * apart across than down), so a bar's value is its page y on a vertical value axis wherever it is clicked.
  */
 export interface PlotAxis {

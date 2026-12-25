@@ -3,7 +3,7 @@
 // (or there are none), so a slice's share is its sweep alone; the editing helpers return new arrays for the
 // caller to commit. Page angles are radians from +x toward +y (clockwise on screen), as in core/polar/angles.ts.
 
-import { type AxisCal, axisMisfit, axisProblem, axisValueFn } from '../../core/axis.ts';
+import { type AxisCal, axisMisfit, axisProblem, axisValueFn, misfitTicks } from '../../core/axis.ts';
 import { type AngleCal, angleCal, angleDiff, normAngle, sweep, TAU } from '../../core/polar/angles.ts';
 import type { PixelImage, Point, PolarKind, PolarSettings, Rgb, Slice } from '../../types/index.ts';
 import { formatNumber } from '../project/project-files.ts';
@@ -110,8 +110,7 @@ export function polarRadialMisfit(polar: PolarSettings): string | null {
   if (polarRadialProblem(polar)) return null;
   const m = axisMisfit(polarRadialCal(polar));
   if (!m || m.miss <= MISFIT) return null;
-  const k = polar.radial.ticks[m.index];
-  return `Check the radius tick at ${formatNumber(k.value)}: it is ${Math.round(m.miss * 100)}% of the range off the line through the others.`;
+  return `Check the values: the radius ${misfitTicks(m, (i) => `at ${formatNumber(polar.radial.ticks[i].value)}`)} ${Math.round(m.miss * 100)}% of the range off the line through the others.`;
 }
 
 /** The angle and radial value of a page point, or null unless both calibrations work (hover text). */

@@ -61,6 +61,29 @@ test('project serializes and parses back', () => {
   assert.deepEqual(q.colorbar.ticks, [{ x: 150, y: 110, value: 5 }]);
 });
 
+test('labels that are only the defaults read back as none typed', () => {
+  const project = createProject();
+  const { grid } = project.panels[0];
+  Object.assign(grid, { rows: 4, cols: 3 });
+  const reopen = () => parseProject(JSON.parse(JSON.stringify(serializeProject(project)))).panels[0].grid;
+  // The file still names every row and column, for its other readers.
+  assert.deepEqual(serializeProject(project).panels[0].grid.rowLabels, ['R1', 'R2', 'R3', 'R4']);
+  assert.deepEqual([reopen().rowLabels, reopen().colLabels], [[], []]);
+  // Partly typed: the padding goes, a default before a typed label keeps the ones after it in place.
+  grid.rowLabels = ['a', 'b'];
+  grid.colLabels = ['', 'x'];
+  assert.deepEqual(
+    [reopen().rowLabels, reopen().colLabels],
+    [
+      ['a', 'b'],
+      ['C1', 'x'],
+    ],
+  );
+  // Another default is a label: C1 is not what row 1 is called by itself, nor R2.
+  grid.rowLabels = ['R2', 'R1', 'C3'];
+  assert.deepEqual(reopen().rowLabels, ['R2', 'R1', 'C3']);
+});
+
 test('parseProject rejects foreign or future files', () => {
   assert.throws(() => parseProject({ schema: 'other' }), /schema/);
   assert.throws(() => parseProject({ schema: 'figextract-project', version: 99, panels: [{}] }), /version/);

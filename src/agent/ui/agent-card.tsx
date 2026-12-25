@@ -189,7 +189,7 @@ export function AgentCard() {
         ...(decision ? { decide: makeDecisionClient({ key: cfg.key, base: cfg.base }), decisionModel } : {}),
       });
       dispatch({ type: 'usage', usage: out.usage });
-      end('Done · ');
+      end(out.finished ? 'Done · ' : 'Stopped · ');
     } catch (err) {
       if ((err as Error).name === 'AbortError' || controller.signal.aborted) {
         dispatch({ type: 'line', cls: 'error', who: 'App', text: 'Stopped.' });

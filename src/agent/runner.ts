@@ -35,13 +35,16 @@ import {
   nudgeText,
   openingText,
   parseToolCalls,
+  readsOffPage,
+  rerenderText,
   splitImages,
 } from './run-messages.ts';
 import { labelPlace, markBoxes, niceStep, viewNote } from './runner-draw.ts';
 import { drawPlotPanel, drawPolarPanel } from './runner-draw-chart.ts';
-import { validate } from './schema.ts';
+import { dropNulls, isArgs, validate } from './schema.ts';
 
 const MAX_VIEW = 1024; // longest side of images sent to the LLM
+const MAX_THUMBS = 12; // pages in one overview image
 // Prompt caching (openrouter.ai/docs/guides/best-practices/prompt-caching):
 // a top-level cache_control makes Anthropic models cache everything up to
 // the last block and move the breakpoint forward each step, and the other
@@ -264,14 +267,14 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
     }
   }
 
-  async function renderOverview(from: number, to: number): Promise<RenderedView> {
+  // Thumbnails of the given pages, in ascending order; pages past MAX_THUMBS are left out.
+  async function renderOverview(wanted: number[]): Promise<RenderedView> {
     if (!app.pdfDoc) throw new Error('The file has one page; use view_page.');
     const n = app.pdfDoc.numPages;
-    from = Math.max(1, from);
-    to = Math.min(n, to, from + 11);
-    if (to < from) throw new Error(`Pages run from 1 to ${n}.`);
+    const pages = wanted.filter((p) => p >= 1 && p <= n).slice(0, MAX_THUMBS);
+    if (!pages.length) throw new Error(`Pages run from 1 to ${n}.`);
     const thumbs: { p: number; canvas: HTMLCanvasElement }[] = [];
-    for (let p = from; p <= to; p++) {
+    for (const p of pages) {
       const page = await app.pdfDoc.getPage(p);
       const vw = page.getViewport({ scale: 1 }).width;
       thumbs.push({ p, canvas: (await renderPdfPage(app.pdfDoc, p, 320 / vw)).canvas });
@@ -293,7 +296,9 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
       ctx.fillText(`Page ${t.p}`, x, y + 18);
       ctx.drawImage(t.canvas, x, y + 24);
     });
-    return { dataUrl: await canvasDataUrl(out, 'image/jpeg', 0.85), note: `Pages ${from}–${to} of ${n}.` };
+    const [from, to] = [pages[0], pages[pages.length - 1]];
+    const shown = to - from === pages.length - 1 ? `${from}–${to}` : pages.join(', ');
+    return { dataUrl: await canvasDataUrl(out, 'image/jpeg', 0.85), note: `Pages ${shown} of ${n}.` };
   }
 
   // ------------------------------------------------------------ run
@@ -350,13 +355,22 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
       place = active?.page === page ? { tool: active.tool, page, panelId: active.id } : { ...place, page };
     };
     const otherFile = () => app.project.source !== file;
+    // A re-render at another resolution (the user picks one, or opens Plot or Polar for the first time) moves the
+    // panels with the page, but not the coordinates the model or a tool under way has read. `stay` counts them.
+    let scale = file.renderScale;
+    let renders = 0;
+    let toolRender: number | null = null; // `renders` when the tool under way started
+    const rerendered = () => rerenderText(app.project.source!);
     async function stay() {
       signal?.throwIfAborted(); // after Stop the page is the user's again
       if (otherFile()) throw new Error('Another file was opened during the run.');
       const { tool: kind, page, panelId } = place;
-      if (ws.tool().kind !== kind) ws.setTool(kind, { quiet: true });
-      if (ws.currentPage() !== page) await ws.goToPage(page, { keepActive: true });
-      if (otherFile()) throw new Error('Another file was opened during the run.');
+      do {
+        if (ws.tool().kind !== kind) ws.setTool(kind, { quiet: true });
+        // On the run's own page too: this waits for a re-render under way, which would otherwise land in the step.
+        await ws.goToPage(page, { keepActive: true });
+        if (otherFile()) throw new Error('Another file was opened during the run.');
+      } while (ws.tool().kind !== kind);
       if (ws.currentPage() !== page) {
         place = here();
         throw new Error(`Page ${page} could not be shown.`);
@@ -365,6 +379,11 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
         app.project.activePanelId = panelId;
         ws.changed();
       }
+      if (file.renderScale !== scale) {
+        scale = file.renderScale;
+        renders++;
+      }
+      if (toolRender !== null && renders !== toolRender) throw new Error(rerendered());
     }
     const act: FigExtractApi['run'] = async (name, args = {}, opts) => {
       await stay();
@@ -439,6 +458,7 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
         return r;
       }
       if (!runnerTools[name]) return { ok: false, error: `Unknown tool "${name}".` };
+      if (isArgs(args)) args = dropNulls(args); // null for "not given", as normalizeArgs does for the API's actions
       const errs = validate(runnerTools[name].args, args);
       if (errs.length) return { ok: false, error: errs.join('; ') };
       if (name === 'view_page') {
@@ -448,7 +468,9 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
       }
       if (name === 'view_pages_overview') {
         const { from, to } = args as RunnerArgsMap['view_pages_overview'];
-        return { ok: true, image: await renderOverview(from, to) };
+        const first = Math.max(1, from);
+        const count = Math.min(MAX_THUMBS, Math.max(0, to - first + 1));
+        return { ok: true, image: await renderOverview(Array.from({ length: count }, (_, i) => first + i)) };
       }
       if (name === 'finish' && !focus) {
         const why = finishCheck({ pages, viewedPages, panels: runPanels(), ...finishState, thing });
@@ -471,10 +493,7 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
     const target = focus && panelsNow.find((p) => p.id === focus.panelId);
     const focused = profile.focusText(target, focus?.note, decisionMode);
     if (!first.ok) throw new Error(first.error);
-    const opening =
-      pages.length > 1 && app.pdfDoc
-        ? await renderOverview(pages[0], pages[Math.min(pages.length, 12) - 1])
-        : await renderView();
+    const opening = pages.length > 1 && app.pdfDoc ? await renderOverview(pages) : await renderView();
     if (!(pages.length > 1 && app.pdfDoc)) viewedPages.add(place.page);
     const messages: ChatMessage[] = [
       {
@@ -496,10 +515,13 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
     let nudges = 0;
     const guard = createRetryGuard();
     let summary: string | null = null;
+    let finished = false;
+    let told = renders; // the re-renders the model knows of
 
     while (usage.steps < maxSteps && summary === null) {
       if (signal?.aborted) throw new DOMException('Stopped', 'AbortError');
       usage.steps++;
+      const known = told;
       emit('thinking', { step: usage.steps });
       const res = await client.chat.send(
         {
@@ -542,6 +564,8 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
           args === null ? { ok: false, error: 'Arguments are not valid JSON.' } : null;
         // Retries are counted per tool and panel (the one named, else the active one).
         const panelKey = (args?.panelId as string | undefined) || ws.activePanel()?.id;
+        // Failed only because the page was re-rendered: not the model's mistake, so not counted as an attempt.
+        let excused = false;
         if (!result) {
           emit('tool', { name, args });
           // A task boundary before each tool: its pixel work is synchronous,
@@ -549,23 +573,41 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
           await new Promise((resolve) => setTimeout(resolve, 0));
           await stay();
           result = guard.before(name, panelKey);
+          if (!result && renders !== known && readsOffPage(args)) {
+            result = { ok: false, error: rerendered() };
+            excused = true;
+          }
           if (!result) {
+            const at = renders;
+            toolRender = at;
             try {
               result = await callTool(name, args!); // null args already gave a result above
             } catch (err) {
               if (signal?.aborted || otherFile()) throw err;
               result = { ok: false, error: (err as Error).message };
+            } finally {
+              toolRender = null;
             }
+            excused = !result.ok && renders !== at;
           }
         }
-        result = guard.after(name, panelKey, result);
-        if (name === 'finish' && result.ok && result.finished !== false) summary = args!.summary as string;
+        if (!excused) result = guard.after(name, panelKey, result);
+        if (name === 'finish' && result.ok && result.finished !== false) {
+          summary = args!.summary as string;
+          finished = true;
+        }
         // Decision tools report what the decision model and the app found.
         if (result.ok && decision?.handles(name) && typeof result.result === 'string')
           emit('result', { name, text: result.result });
         const split = splitImages(result);
-        images.push(...split.images);
         result = split.result;
+        // Told once, with the first result after the re-render. (First in the text: long results are cut at the end.)
+        if (renders !== told) {
+          told = renders;
+          for (const im of images) im.note = `Drawn before the page was re-rendered. ${im.note ?? ''}`;
+          if (result.error !== rerendered()) result = { note: rerendered(), ...result };
+        }
+        images.push(...split.images);
         if (!result.ok) emit('tool-error', { name, error: result.error });
         messages.push({ role: 'tool', toolCallId: id, content: toolResultText(result) });
       }
@@ -580,6 +622,7 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
       summary:
         summary ??
         (usage.steps >= maxSteps ? `Stopped after ${maxSteps} steps.` : 'The model stopped without a summary.'),
+      finished,
       usage,
     };
     emit('done', out);

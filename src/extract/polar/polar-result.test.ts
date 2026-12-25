@@ -169,8 +169,10 @@ test('polar scatter problems: center, radius ticks, angle ticks; a radius tick o
   assert.match(polarProblem(panel) ?? '', /angle ticks disagree/);
   panel.polar.angleTicks[1].value = 45;
   ticks[1].value = 0.6; // 0.5 typed as 0.6
-  // (With 4 ticks leave-one-out may name an end tick; the warning is what counts.)
-  assert.match(ok(panel).axisProblems[0], /^Check the radius tick at /);
+  assert.match(ok(panel).axisProblems[0], /^Check the values: the radius tick at 0\.6 is /);
+  // Any one of three may be the wrong one.
+  panel.polar.radial.ticks = ticks.slice(0, 3);
+  assert.match(ok(panel).axisProblems[0], /ticks at .*, at 0\.6, at .*: one of them is /);
 });
 
 test('other kinds give no values yet', () => {

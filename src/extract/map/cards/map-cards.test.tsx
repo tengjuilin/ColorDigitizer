@@ -236,7 +236,7 @@ test('axes: side, Fill values from two typed ticks, the misfit notice and breaks
     t.panel.map.x.ticks[3].value = 300;
     notify();
   });
-  assert.match($('axis-x-problem').textContent ?? '', /Check the x tick at 300/);
+  assert.match($('axis-x-problem').textContent ?? '', /the x tick at 300 is/);
   // The top side moves the ticks onto the top edge when drawn; the stored side changes.
   fireEvent.change($('axis-x-side'), { target: { value: 'top' } });
   assert.equal(t.panel.map.x.side, 'top');

@@ -91,7 +91,7 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 - **Pairs**: two related buttons share a row in equal halves (`SplitActions`); a third takes half of the next row (Polygon).
 - **Key caps**: a button with a hotkey passes `hotkey="<action id>"`; the first key is drawn as a cap. `noCap` for zoom, Fit, page flips, Undo and Redo, whose keys are in the tooltip only.
 - **Toggles**: `pressed={…}` sets `.active` and `aria-pressed` together. Two-way modes are a `.segmented` pair (Agent only / Agent decision).
-- **Busy and swap**: a long action shows its state in the label with "…" ("Reading…"). Run and Stop are two buttons switched with `hidden`, not one relabelled button.
+- **Busy and swap**: a long action shows its state in the label with "…". One that waits for a server can be stopped: Run and Stop (*Read labels with AI* and *Stop reading*) are two buttons switched with `hidden`, not one relabelled button.
 
 ## 5. Badges and tags
 

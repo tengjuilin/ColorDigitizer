@@ -233,7 +233,8 @@ export function createDecisionTools(
   // once (prefetch); the rest of each call (panels, grid, colorbar)
   // changes the workspace and runs in order.
   const pendingBoxes = new Map<string, ReturnType<typeof jevBoxes>>();
-  const boxesKey = (description: string) => `${ws.currentPage()}\u0000${description}`;
+  // (with the page's scale: boxes read before a re-render are asked again)
+  const boxesKey = (description: string) => `${ws.currentPage()}@${page().scale}\u0000${description}`;
   function jevBoxes(description: string) {
     const { W, H } = size();
     return (async () => {
@@ -581,7 +582,7 @@ export function createDecisionTools(
     const misfit = tickMisfit(ticks, cb.scale);
     // Box number of the worst tick, when it came from a numbered box.
     const marks = marksByPanel.get(panel) || [];
-    const worst = misfit && ticks[misfit.index];
+    const worst = misfit && !misfit.rivals.length && ticks[misfit.index];
     const mark = worst
       ? marks.findIndex((m) => Math.abs(projectT(cb.start!, cb.end!, m.at) - worst.t) < VIEW.tickMatch) + 1 || null
       : null;

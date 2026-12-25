@@ -183,11 +183,12 @@ export function setupPolarTool(ws: Workspace) {
     reconcile: (panel) => {
       const sel = state.selected;
       const p = panel.polar;
-      if (
-        sel &&
-        !(sel.kind === 'point' ? p.points.some((q) => q.id === sel.id) : p.slices.some((s) => s.id === sel.id))
-      )
-        state.selected = null;
+      // Each kind keeps the other's marks but does not draw them: Delete must not reach one that is not shown.
+      if (sel) {
+        const isPoint = sel.kind === 'point';
+        const marks: { id: string }[] = isPoint ? p.points : p.slices;
+        if (isPoint === (p.kind === 'pie') || !marks.some((m) => m.id === sel.id)) state.selected = null;
+      }
       if (state.seriesId && !p.series.some((s) => s.id === state.seriesId)) state.seriesId = null;
     },
   } satisfies ToolHooks);

@@ -154,4 +154,18 @@ test.describe('polar scatter with hand-placed ticks', () => {
     await page.locator('#polar-kind').selectOption('polar-scatter');
     expectClose([await theta(app)], [45], 1.5);
   });
+
+  test('Delete does not reach a point that the pie does not show', async ({ app, page }) => {
+    await scatter(app, [0, 90], 45);
+    await app.click(on(45, 120)); // select it
+    await page.locator('#polar-kind').selectOption('pie');
+    await page.keyboard.press('Escape'); // leaves the select, which takes the keys
+    await page.keyboard.press('Delete');
+    await page.locator('#polar-kind').selectOption('polar-scatter');
+    expect(await app.csv('#polar-dl-csv')).toHaveLength(2);
+    // Shown and selected, it is removed.
+    await app.click(on(45, 120));
+    await page.keyboard.press('Delete');
+    expect(await app.csv('#polar-dl-csv')).toHaveLength(1);
+  });
 });

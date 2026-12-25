@@ -57,7 +57,7 @@ function setup(opts: { key?: string; base?: string; loaded?: boolean; pageCount?
     zoomToPoints: () => {},
     reviewStatus: (p: Panel) => reviews.get(p) ?? null,
   } as unknown as Workspace;
-  const runs: { s: RunSettings; finish: (v?: Error) => void }[] = [];
+  const runs: { s: RunSettings; finish: (v?: Error, finished?: boolean) => void }[] = [];
   const policy = { minConfidence: 0 };
   setAgentDeps({
     api: {
@@ -73,7 +73,10 @@ function setup(opts: { key?: string; base?: string; loaded?: boolean; pageCount?
           s.signal?.addEventListener('abort', () =>
             reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
           );
-          runs.push({ s, finish: (e) => (e ? reject(e) : resolve({ summary: 'ok', usage: usage(3) })) });
+          runs.push({
+            s,
+            finish: (e, finished = true) => (e ? reject(e) : resolve({ summary: 'ok', finished, usage: usage(3) })),
+          });
         }),
     } as never,
     settingsUi: { save: () => saved.push(1), open: (t) => opened.push(t) },
@@ -182,6 +185,16 @@ test('run: passes cacheless request settings through, shows log, cost and Stop; 
   assert.equal(el('agent-badge').className, 'badge ok');
   assert.equal(el('agent-run').hidden, false);
   assert.match(el('agent-status').textContent!, /^Done · Step 3 · \$0\.03/);
+});
+
+test('a run that was cut off does not read as done', async () => {
+  const { runs } = setup();
+  fireEvent.click(el('agent-run'));
+  await waitFor(() => assert.equal(runs.length, 1));
+  await act(async () => runs[0].finish(undefined, false));
+  assert.equal(el('agent-badge').textContent, 'off');
+  assert.equal(el('agent-badge').className, 'badge');
+  assert.match(el('agent-status').textContent!, /^Stopped · Step 3/);
 });
 
 test('Stop aborts the run and ends with Stopped', async () => {

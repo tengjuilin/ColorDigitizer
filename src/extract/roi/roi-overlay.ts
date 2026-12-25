@@ -17,6 +17,9 @@ export function setupRoiOverlay(rctx: RoiToolContext) {
   const { ws, state } = rctx;
 
   function drawOverlay(ctx: CanvasRenderingContext2D, v: ViewerApi, panel: Panel) {
+    // A mask of another image keeps that image in memory: drop it, also when no new one is drawn. The image itself,
+    // not its page number: another file can have a page 1 of the same size.
+    if (state.mask && state.mask.img !== ws.app.imageData) state.mask = null;
     if (state.showMask) drawMask(ctx, v, panel);
     const result = ws.resultFor(panel) as RoiResult;
     const byInstance = new Map<string, RoiRow>();
@@ -92,8 +95,7 @@ export function setupRoiOverlay(rctx: RoiToolContext) {
     const img = ws.app.imageData!;
     const tint = [ws.color('roiSignal') as string, ws.color('roiFlagged') as string];
     const key = JSON.stringify([panel.colorbar, panel.settings, tint]);
-    // The image itself, not its page number: another file can have a page 1 of the same size.
-    if (state.mask?.key !== key || state.mask.img !== img) {
+    if (state.mask?.key !== key) {
       const classify = panelClassifier(img, panel);
       const at =
         classify.img === img

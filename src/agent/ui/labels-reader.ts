@@ -20,6 +20,8 @@ export interface LabelsReaderState {
 }
 
 let state: LabelsReaderState = { busy: false, hint: '', error: false };
+// The request under way; null once it ended or was stopped.
+let reading: AbortController | null = null;
 let deps: { ws: Workspace; settingsUi: SettingsUi } | null = null;
 
 export const labelsReaderState = () => state;
@@ -68,6 +70,14 @@ function viewImage({ viewer }: Workspace, corners: Corners) {
   return { dataUrl: out.toDataURL('image/jpeg', 0.9), box };
 }
 
+/** End the request at once, whatever it waits for; its answer is dropped. */
+export function stopReadingLabels() {
+  if (!reading) return;
+  reading.abort();
+  reading = null;
+  update({ busy: false, hint: 'Stopped.', error: false });
+}
+
 /** Read the labels of the active panel's grid with the vision model and apply them (one undo step). */
 export async function readLabels() {
   if (!deps || state.busy) return;
@@ -85,28 +95,36 @@ export async function readLabels() {
   const { rows, cols } = panel.grid;
   const model = labels || DEFAULT_LABELS_MODEL;
   const { dataUrl, box } = viewImage(ws, panel.grid.corners);
+  const controller = new AbortController();
+  const { signal } = controller;
+  reading = controller;
   update({ busy: true, hint: `Asking ${model}…`, error: false });
   try {
     const client = makeOpenRouterClient(await loadOpenRouterSdk(), { key, base });
-    const res = await client.chat.send({
-      chatRequest: {
-        model,
-        messages: [
-          { role: 'system', content: agent().labelsPrompt || LABELS_PROMPT },
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: labelsUserText({ rows, cols, box }) },
-              { type: 'image_url', imageUrl: { url: dataUrl } },
-            ],
-          },
-        ],
-        tools: [labelsTool()],
-        toolChoice: { type: 'function', function: { name: 'set_labels' } },
-        maxTokens: 1024,
-        temperature: 0,
+    signal.throwIfAborted(); // stopped while the SDK loaded: nothing is sent
+    const res = await client.chat.send(
+      {
+        chatRequest: {
+          model,
+          messages: [
+            { role: 'system', content: agent().labelsPrompt || LABELS_PROMPT },
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: labelsUserText({ rows, cols, box }) },
+                { type: 'image_url', imageUrl: { url: dataUrl } },
+              ],
+            },
+          ],
+          tools: [labelsTool()],
+          toolChoice: { type: 'function', function: { name: 'set_labels' } },
+          maxTokens: 1024,
+          temperature: 0,
+        },
       },
-    });
+      { signal },
+    );
+    signal.throwIfAborted(); // stopped as the answer came in
     const out = parseLabelsAnswer(res.choices?.[0]?.message, { rows, cols });
     // The user may have switched panels while waiting; never write into another one.
     if (ws.activePanel()?.id !== panelId) {
@@ -129,8 +147,12 @@ export async function readLabels() {
     if (out.note) parts.push(out.note);
     setHint(parts.join(' '), out.warnings.length > 0);
   } catch (err) {
-    setHint(`Could not read labels: ${(err as Error)?.message || err}`, true);
+    // Stop has cleared the state already, and a new request may own it by now.
+    if (!signal.aborted) setHint(`Could not read labels: ${(err as Error)?.message || err}`, true);
   } finally {
-    update({ busy: false });
+    if (reading === controller) {
+      reading = null;
+      update({ busy: false });
+    }
   }
 }

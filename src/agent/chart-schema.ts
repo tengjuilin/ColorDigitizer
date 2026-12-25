@@ -26,6 +26,9 @@ const tick = (what: string): JsonSchema => ({
   properties: { at: point(`Page point of ${what}.`), value: { type: 'number', description: 'The printed value.' } },
   required: ['at', 'value'],
 });
+// Every label of a log axis with labelled minors over ten decades. Only a guard against a runaway list: the fit takes
+// any number of ticks.
+const MAX_AXIS_TICKS = 100;
 const role: JsonSchema = {
   enum: ['bar-end', 'marker', 'error-end', 'line'],
   description:
@@ -52,7 +55,7 @@ export const CHART_ACTIONS = {
       properties: {
         panelId,
         axis: { enum: ['value', 'x', 'y'] },
-        ticks: { type: 'array', items: tick('the tick mark on the axis line'), minItems: 2, maxItems: 16 },
+        ticks: { type: 'array', items: tick('the tick mark on the axis line'), minItems: 2, maxItems: MAX_AXIS_TICKS },
         scale: { enum: ['linear', 'log10'], description: 'Default: unchanged (linear for a new panel).' },
         snap,
       },

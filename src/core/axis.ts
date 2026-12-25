@@ -54,9 +54,23 @@ const usable = (cal: AxisCal, ticks: AxisSegment['ticks']) =>
     .filter((k) => Number.isFinite(k.pos) && Number.isFinite(k.value) && (!isLog(cal) || k.value > 0))
     .map((k) => ({ pos: k.pos, y: isLog(cal) ? Math.log10(k.value) : k.value }));
 
-// Least-squares line y = a + b · pos, or null when the positions or the values do not vary.
+// Below this share of their size, numbers differ only by rounding (doubles hold about 16 digits).
+const DUST = 1e-12;
+
+// Largest minus smallest, or 0 for numbers that are equal but for rounding. Relative to their size: an axis in
+// attomoles (1e-18) or below is as good as one from 0 to 100.
+function spread(v: number[]) {
+  const range = Math.max(...v) - Math.min(...v);
+  return range > DUST * Math.max(...v.map(Math.abs)) ? range : 0;
+}
+
+// Least-squares line y = a + b · pos, or null when the positions or the values do not vary (or the line is
+// flat: values that rise and fall back alike).
 function leastSquares(pts: { pos: number; y: number }[]) {
   if (pts.length < 2) return null;
+  const width = spread(pts.map((p) => p.pos));
+  const rise = spread(pts.map((p) => p.y));
+  if (!width || !rise) return null;
   const mp = pts.reduce((s, p) => s + p.pos, 0) / pts.length;
   const my = pts.reduce((s, p) => s + p.y, 0) / pts.length;
   let spp = 0;
@@ -65,8 +79,8 @@ function leastSquares(pts: { pos: number; y: number }[]) {
     spp += (p.pos - mp) ** 2;
     spy += (p.pos - mp) * (p.y - my);
   }
-  if (!(spp > 1e-18) || !(Math.abs(spy) > 1e-18)) return null;
   const b = spy / spp;
+  if (!(Math.abs(b) * width > DUST * rise)) return null;
   return { a: my - b * mp, b };
 }
 
@@ -132,33 +146,66 @@ export function axisPosFn(cal: AxisCal): ((value: number) => number) | null {
   };
 }
 
+/** The tick that fits its axis worst (axisMisfit). */
+export interface AxisMisfit {
+  /** Its index in `cal.ticks`. */
+  index: number;
+  /** How far it is off the line through the others, as a share of the value range (log10 on a log axis). */
+  miss: number;
+  /** Other ticks that explain the misfit about as well: when there are any, the wrong one cannot be told. */
+  rivals: number[];
+}
+
+// Leaving out a tick explains the misfit about as well as the best one when what is left of it is within this
+// share of the whole. One misread label among four even ticks leaves about half for every other tick.
+const RIVAL = 0.2;
+
 /**
- * The tick furthest off the line through the other ticks of its segment: its index in `cal.ticks` and its miss
- * as a share of that segment's value range (log10 space on a log axis). Leave-one-out, because a badly misread
- * label pulls a fit through every tick towards itself, and the largest residual then falls on a correct tick.
+ * The tick to check: the one without which the others lie best on a line, in its segment of the axis. Not the
+ * one furthest off the line through the others: an end tick is far off a line that a misread neighbour tilts
+ * (0, 40, 160, 120: 120 is further off than 160, but only without 160 are the others even). Three ticks fit
+ * without any one of them, so there the others are `rivals` and `index` is the one with the largest miss.
  * Null when no segment has 3 usable ticks: two always lie on their line. A misread label ("25" for "2.5") or a
  * tick placed on the wrong mark shows up here.
  */
-export function axisMisfit(cal: AxisCal): { index: number; miss: number } | null {
-  let worst: { index: number; miss: number } | null = null;
+export function axisMisfit(cal: AxisCal): AxisMisfit | null {
+  let worst: AxisMisfit | null = null;
   for (const s of axisSegments(cal)) {
     const ticks = s.ticks.filter((k) => usable(cal, [k]).length);
     const pts = usable(cal, ticks);
     if (pts.length < 3) continue;
-    const ys = pts.map((p) => p.y);
-    const range = Math.max(...ys) - Math.min(...ys) || 1;
-    pts.forEach((p, i) => {
-      const fit = leastSquares(pts.filter((_, j) => j !== i));
-      if (!fit) return;
-      const miss = Math.abs(p.y - (fit.a + fit.b * p.pos)) / range;
-      if (!worst || miss > worst.miss) worst = { index: cal.ticks.indexOf(ticks[i]), miss };
+    const range = spread(pts.map((p) => p.y)) || 1;
+    // What a line leaves of the points, as a share of the range.
+    const off = (p: { pos: number; y: number }, fit: { a: number; b: number }) =>
+      Math.abs(p.y - (fit.a + fit.b * p.pos)) / range;
+    const left = (of: typeof pts, fit: { a: number; b: number }) => Math.hypot(...of.map((p) => off(p, fit)));
+    const without = pts.flatMap((p, i) => {
+      const rest = pts.filter((_, j) => j !== i);
+      const fit = leastSquares(rest);
+      return fit ? [{ index: cal.ticks.indexOf(ticks[i]), miss: off(p, fit), left: left(rest, fit) }] : [];
     });
+    if (!without.length) continue;
+    const all = leastSquares(pts);
+    // (a flat line through every tick is no fit: then the ticks are off by their whole range)
+    const slack = RIVAL * (all ? left(pts, all) : 1);
+    const least = Math.min(...without.map((t) => t.left));
+    const suspects = without.filter((t) => t.left <= least + slack).sort((p, q) => q.miss - p.miss);
+    const [{ index, miss }, ...others] = suspects;
+    if (!worst || miss > worst.miss) worst = { index, miss, rivals: others.map((t) => t.index) };
   }
   return worst;
 }
 
-// Drops floating-point dust (0.30000000000000004 → 0.3) from a filled value.
-const clean = (v: number) => Number.parseFloat(v.toPrecision(12));
+/** How a message names the tick of a misfit, or all it may be: "tick at 160 is", "ticks at 0, at 10, at 200: one of them is". */
+export function misfitTicks({ index, rivals }: AxisMisfit, name: (index: number) => string): string {
+  if (!rivals.length) return `tick ${name(index)} is`;
+  const all = [index, ...rivals].sort((a, b) => a - b).map(name);
+  return `ticks ${all.join(', ')}: one of them is`;
+}
+
+// Drops floating-point dust from a filled value: 0.30000000000000004 → 0.3, and −5.55e-17 → 0 when the steps
+// are far larger (`step`; not on an axis whose own values are that small).
+const clean = (v: number, step = 0) => (Math.abs(v) < 1e-9 * step ? 0 : Number.parseFloat(v.toPrecision(12)));
 
 /**
  * Values for evenly spaced tick marks at positions `pos` from two or more typed ones (`known`: index into
@@ -197,6 +244,6 @@ export function fillTickValues(
     const v = byIndex.get(i);
     if (v !== undefined) return v;
     const y = fit.a + fit.b * r;
-    return clean(log ? 10 ** y : y);
+    return log ? clean(10 ** y) : clean(y, Math.abs(fit.b));
   });
 }

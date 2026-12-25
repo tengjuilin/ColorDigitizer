@@ -351,6 +351,14 @@ function readInt(v: unknown, def: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n));
 }
 
+// Files hold the labels padded with the defaults to the grid size (serializeProject). The defaults at the end are
+// dropped again, so untouched labels read as none typed. One before a typed label stays: it holds its place.
+function readLabels(v: unknown, prefix: string): string[] {
+  const labels = Array.isArray(v) ? v.map(String) : [];
+  const isDefault = (l: string, i: number) => ['', `${prefix}${i + 1}`].includes(l.trim());
+  return labels.slice(0, labels.findLastIndex((l, i) => !isDefault(l, i)) + 1);
+}
+
 export function parseProject(json: Raw): Project {
   if (!json || typeof json !== 'object') fail('not a JSON object');
   if (json.schema !== SCHEMA) fail(`expected schema "${SCHEMA}"`);
@@ -383,8 +391,8 @@ export function parseProject(json: Raw): Project {
     p.grid.rows = readInt(g.rows, 4, 1, 1000);
     p.grid.cols = readInt(g.cols, 4, 1, 1000);
     if (Number.isFinite(g.sampleFraction)) p.grid.sampleFraction = Math.min(1, Math.max(0.05, g.sampleFraction));
-    p.grid.rowLabels = Array.isArray(g.rowLabels) ? g.rowLabels.map(String) : [];
-    p.grid.colLabels = Array.isArray(g.colLabels) ? g.colLabels.map(String) : [];
+    p.grid.rowLabels = readLabels(g.rowLabels, 'R');
+    p.grid.colLabels = readLabels(g.colLabels, 'C');
     p.grid.boxLabels = Array.isArray(g.boxLabels) ? g.boxLabels.map(String) : [];
     const cb = raw.colorbar || {};
     p.colorbar.start = readPoint(cb.start, `panel ${i + 1} colorbar`);

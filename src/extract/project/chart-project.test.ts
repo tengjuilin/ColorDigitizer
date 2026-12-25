@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import type { PlotResult } from '../../types/index.ts';
+import { plotAxisMisfit, plotResult } from '../plot/plot-model.ts';
 import { plotHasWork, polarHasWork } from './chart-project.ts';
 import { createPanel, createProject, parseProject, rescalePanel, serializeProject } from './project.ts';
 
@@ -50,6 +52,33 @@ test('points of a missing series are dropped, not an error; an axis keeps two po
   const plot = parseProject(json).panels[0].plot;
   assert.equal(plot.points.length, 1);
   assert.equal(plot.value.points.length, 2);
+});
+
+// A bar plot calibrated by the agent from `values`, ticks 75 px apart, after its project.json is read back.
+function reopened(values: (number | null)[], scale = 'linear') {
+  const json = JSON.parse(JSON.stringify(serializeProject(plotProject())));
+  json.panels[0].plot.value = { scale, points: values.map((value, i) => ({ x: 50, y: 400 - 75 * i, value })) };
+  const panel = parseProject(json).panels[0];
+  return { panel, values: panel.plot.value.points.map((k) => k.value) };
+}
+
+test('an axis calibrated from more than two ticks keeps them all, a misread one included', () => {
+  const project = plotProject();
+  const p = project.panels[0];
+  p.plot.value.scale = 'linear';
+  p.plot.value.points = [0, 20, 80, 60, 80].map((value, i) => ({ id: `k${i}`, x: 50, y: 400 - 75 * i, value }));
+  const back = parseProject(JSON.parse(JSON.stringify(serializeProject(project)))).panels[0];
+  assert.equal(plotAxisMisfit(back.plot, 'value')?.index, 2);
+  const read = (q: typeof p) => (plotResult(q) as PlotResult).points.map((k) => k.value);
+  assert.deepEqual(read(back), read(p));
+});
+
+test('axis points of a hand-edited file: no value, text, or no line through them', () => {
+  assert.deepEqual(reopened([0, 10, null, 'x' as unknown as number, 40]).values, [0, 10, 40]);
+  assert.deepEqual(reopened([null, null, 20]).values, [Number.NaN, Number.NaN]);
+  // A log axis has no 0, and no line rises and falls: the panel says so.
+  assert.match(plotResult(reopened([1, 10, 0], 'log10').panel).error!, /needs positive values/);
+  assert.match(plotResult(reopened([0, 10, 0]).panel).error!, /do not fit one line/);
 });
 
 test('a polar panel round-trips slices and rings', () => {

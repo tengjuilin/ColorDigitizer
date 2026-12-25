@@ -90,7 +90,7 @@ export interface MapToolState {
   showRecon: boolean;
   showFlags: boolean;
   /** Panel id → cached field values (without coordinates: those are cheap and follow the axes). */
-  field: Map<string, { key: string; image: ImageData | PixelImage; values: FieldValues | ErrorResult }>;
+  field: WeakMap<ImageData | PixelImage, Map<string, { key: string; values: FieldValues | ErrorResult }>>;
   /** Field values array → {recon, flags} canvases. */
   layers: WeakMap<Float64Array, FieldLayers>;
 }
@@ -135,7 +135,7 @@ export function setupMapTool(ws: Workspace) {
     sweepRunOff: false,
     showRecon: false,
     showFlags: false,
-    field: new Map(), // panel id → {key, image, result}
+    field: new WeakMap(), // page image → panel id → {key, values}; weak, or closed files would stay in memory
     layers: new WeakMap(), // field values array → {recon, flags} canvases
   };
   const selectedProfile = () => ws.activePanel().map.profiles.find((l) => l.id === state.selectedId) || null;
@@ -203,10 +203,12 @@ export function setupMapTool(ws: Workspace) {
   // the drop reads the field once more.
   function computeResult(panel: Panel, image: ImageData | PixelImage) {
     const key = JSON.stringify([panel.grid.corners, panel.colorbar, panel.settings, panel.map.bin]);
-    let hit = state.field.get(panel.id);
-    if (!hit || hit.image !== image || (hit.key !== key && !app.drag)) {
-      hit = { key, image, values: extractFieldValues(image, panel) };
-      state.field.set(panel.id, hit);
+    let ofImage = state.field.get(image);
+    if (!ofImage) state.field.set(image, (ofImage = new Map()));
+    let hit = ofImage.get(panel.id);
+    if (!hit || (hit.key !== key && !app.drag)) {
+      hit = { key, values: extractFieldValues(image, panel) };
+      ofImage.set(panel.id, hit);
     }
     const v = hit.values;
     return { ...(v.error ? v : withCoords(v as FieldValues, panel)), profiles: sampleProfiles(image, panel) };

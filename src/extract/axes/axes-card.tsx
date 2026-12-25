@@ -4,7 +4,7 @@
 // a row keeps its input and focus while ticks come and go; handlers look the tick up in the live project by id.
 // Read in render, write in handlers (docs/react.md, "The card pattern").
 import { useLayoutEffect, useRef } from 'react';
-import { axisMisfit, fillTickValues } from '../../core/axis.ts';
+import { axisMisfit, fillTickValues, misfitTicks } from '../../core/axis.ts';
 import type { AxisSide, AxisTick, ChartAxis, Panel, WorkspaceContext } from '../../types/index.ts';
 import {
   BoundInput,
@@ -165,8 +165,7 @@ function axisNotice(panel: Panel, ed: AxisEditor, key: AxisKey) {
   if (fns.problem) return fns.problem;
   const misfit = axisMisfit(chartAxisCal(corners, axis));
   if (!misfit || misfit.miss <= MISFIT) return '';
-  const k = axis.ticks[misfit.index];
-  return `Check the ${key} tick at ${formatNumber(k.value)}: it is ${Math.round(misfit.miss * 100)}% of the range off the line through the others.`;
+  return `Check the values: the ${key} ${misfitTicks(misfit, (i) => `at ${formatNumber(axis.ticks[i].value)}`)} ${Math.round(misfit.miss * 100)}% of the range off the line through the others.`;
 }
 
 function AxisBlock({ w, ed, panel, axis: key }: { w: WorkspaceContext; ed: AxisEditor; panel: Panel; axis: AxisKey }) {

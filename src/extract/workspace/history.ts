@@ -24,6 +24,20 @@ export function setupWorkspaceHistory(w: WorkspaceContext): HistoryMembers {
     app.future = [];
   }
 
+  // The page flip of the latest undo or redo, until it is done (a PDF page may have to be rendered first).
+  let flip: object | null = null;
+
+  async function flipTo(target: Panel) {
+    const mine = {};
+    flip = mine;
+    await w.goToPage(target.page, { keepActive: true });
+    if (flip !== mine) return; // a later undo flips on
+    flip = null;
+    // A flip queued before this one, or a click while the page rendered, may have selected another panel.
+    if (target.page === w.currentPage() && app.project.panels.includes(target)) app.project.activePanelId = target.id;
+    w.changed();
+  }
+
   function restore(snap: AppState['history'][number]) {
     app.drag = null; // a drag's handle refers to the panels being replaced
     app.project.panels = snap.panels;
@@ -32,14 +46,12 @@ export function setupWorkspaceHistory(w: WorkspaceContext): HistoryMembers {
     const target = app.project.panels.find((p) => p.id === snap.activePanelId);
     if (target && target.tool !== w.tool().kind) {
       w.setTool(target.tool, { quiet: true });
-      if (target.page !== w.currentPage()) {
-        w.goToPage(target.page, { keepActive: true });
-        return;
-      }
+      // setTool selects a panel on the page still shown; keepActive below needs the target.
       app.project.activePanelId = target.id;
     }
-    if (target && target.page !== w.currentPage()) {
-      w.goToPage(target.page, { keepActive: true });
+    // While an earlier undo's flip is under way, the page shown now is not the one it ends on.
+    if (target && (flip || target.page !== w.currentPage())) {
+      void flipTo(target);
       return;
     }
     w.ensurePagePanel(w.currentPage());

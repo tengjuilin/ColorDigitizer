@@ -104,6 +104,31 @@ test('axisProblem names missing, non-positive log and one-sided break ticks', ()
   );
 });
 
+test('an axis of very small values works; equal values are still refused', () => {
+  const cal = (values: number[]): AxisCal => ({
+    scale: 'linear',
+    ticks: values.map((value, i) => ({ pos: 0.1 + 0.4 * i, value })),
+  });
+  for (const unit of [1e-15, 1e-18, 1e-25, 1e-200]) {
+    assert.equal(axisProblem(cal([0, unit])), null, String(unit));
+    near(axisValueFn(cal([0, unit, 2 * unit]))!(0.3) / unit, 0.5);
+    near(axisPosFn(cal([0, unit, 2 * unit]))!(0.5 * unit), 0.3);
+  }
+  // Equal, or equal but for rounding (0.1 + 0.2), at any size; and values that rise and fall back alike.
+  const third = 0.1 + 0.2;
+  for (const v of [
+    [0, 0],
+    [1e-20, 1e-20],
+    [0.3, third],
+    [3e9, third * 1e10],
+    [0, 1, 0],
+    [0.1, 0.7, 0.1],
+  ])
+    assert.equal(axisProblem(cal(v)), 'Ticks must have different values.', String(v));
+  // A small difference of large values is a real one.
+  assert.equal(axisProblem(cal([1e6, 1e6 + 0.001])), null);
+});
+
 test('axisValueFn: two ticks give the exact line, extrapolated both ways', () => {
   const f = axisValueFn({
     scale: 'linear',
@@ -210,6 +235,37 @@ test('axisMisfit is null with fewer than 3 ticks in every segment', () => {
   );
 });
 
+test('axisMisfit names the tick without which the others are even, on a short axis too', () => {
+  const at = (values: number[]) =>
+    axisMisfit({ scale: 'linear', ticks: values.map((value, i) => ({ pos: 100 - 20 * i, value })) })!;
+  // 160 for 80 tilts the line, so 120 is further off it than 160.
+  const m = at([0, 40, 160, 120]);
+  assert.deepEqual([m.index, m.rivals], [2, []]);
+  near(m.miss, 0.5);
+  // Each tick misread in turn, high and low, among 4 to 7 ticks placed up to half a pixel off.
+  const wobble = [0.4, -0.5, 0.2, 0.5, -0.3, -0.4, 0.1];
+  for (let n = 4; n <= 7; n++)
+    for (let bad = 0; bad < n; bad++)
+      for (const by of [-95, 20, 75, 400]) {
+        const ticks = Array.from({ length: n }, (_, i) => ({ pos: 60 * i + wobble[i], value: 40 * i }));
+        ticks[bad].value += by;
+        const { index, rivals } = axisMisfit({ scale: 'linear', ticks })!;
+        assert.deepEqual([index, rivals], [bad, []], `${n} ticks, tick ${bad} off by ${by}`);
+      }
+});
+
+test('axisMisfit gives the rivals when the wrong tick cannot be told', () => {
+  const at = (values: number[], pos = [0, 1, 2, 3]) =>
+    axisMisfit({ scale: 'linear', ticks: values.map((value, i) => ({ pos: pos[i], value })) })!;
+  // Any two of three ticks lie on a line.
+  const three = at([0, 10, 200]);
+  assert.deepEqual([three.index, ...three.rivals].sort(), [0, 1, 2]);
+  assert.ok(three.miss > 0.5);
+  // 0, 10, 10, 20: the second or the third.
+  const twin = at([0, 10, 10, 20]);
+  assert.deepEqual([twin.index, ...twin.rivals].sort(), [1, 2]);
+});
+
 test('axisMisfit finds a misread label on a log axis (in log space)', () => {
   const cal: AxisCal = {
     scale: 'log10',
@@ -250,6 +306,29 @@ test('fillTickValues: linear steps from two typed values, a missed mark leaves a
     ),
     [0, 10, 20, 30],
   );
+});
+
+test('fillTickValues: zero is 0, not dust, and very small steps keep their values', () => {
+  const fill = (n: number, known: { i: number; value: number }[]) =>
+    fillTickValues(
+      Array.from({ length: n }, (_, i) => 40 * i),
+      known,
+      'linear',
+    );
+  // The zero mark came out as -5.55e-17.
+  const typed = [
+    { i: 0, value: -0.3 },
+    { i: 1, value: -0.2 },
+  ];
+  assert.deepEqual(fill(5, typed), [-0.3, -0.2, -0.1, 0, 0.1]);
+  for (const unit of [1e-12, 1e-20])
+    assert.deepEqual(
+      fill(4, [
+        { i: 0, value: -unit },
+        { i: 2, value: unit },
+      ])!.map((v) => v / unit),
+      [-1, 0, 1, 2],
+    );
 });
 
 test('fillTickValues: geometric steps on a log axis', () => {

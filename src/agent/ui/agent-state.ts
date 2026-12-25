@@ -60,11 +60,13 @@ export function eventLine(type: RunEventType, data: RunEventData, decided: boole
     ];
   if (type === 'result') return ['result', data.text as string, decided ? 'Decision' : 'App'];
   if (type === 'tool-error') return ['error', `${data.name}: ${data.error}`, 'App'];
-  if (type === 'done') return ['done', data.summary as string, 'Agent'];
+  // Cut off: the summary is the app's own line, not the agent's.
+  if (type === 'done')
+    return data.finished ? ['done', data.summary as string, 'Agent'] : ['error', data.summary as string, 'App'];
   return null;
 }
 
-/** The badge of the card: plain while off or running, green once a run finished ("Done · "). */
+/** The badge of the card: plain while off or running, green once the agent finished ("Done · "), off again when a run was cut off. */
 export function runBadge(s: RunState): { text: string; ok?: boolean } {
   if (s.running) return { text: 'running' };
   if (s.prefix.startsWith('Done')) return { text: 'done', ok: true };

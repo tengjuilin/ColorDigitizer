@@ -1,7 +1,13 @@
 // The Grid card's label editors: row and column labels with Read labels with AI (heatmap), and the box names
 // (ROI). A pasted list that does not match the grid size offers to resize the grid, as it always has.
 import { DEFAULT_LABELS_MODEL } from '../../../agent/labels.ts';
-import { labelsModelFocused, labelsReaderState, readLabels, setLabelsModel } from '../../../agent/ui/labels-reader.ts';
+import {
+  labelsModelFocused,
+  labelsReaderState,
+  readLabels,
+  setLabelsModel,
+  stopReadingLabels,
+} from '../../../agent/ui/labels-reader.ts';
 import { BoundInput, Field, Hint, MainStep, Notice, Options, useSettings } from '../../../ui/index.ts';
 import { parseLabelText } from '../../project/project.ts';
 import { useBoundText } from '../../react/use-bound.ts';
@@ -36,6 +42,7 @@ export function LabelOptions({ hidden }: { hidden: boolean }) {
     ) {
       w.commit((pn) => {
         pn.grid[key] = labels.length;
+        pn.grid.autoSize = false; // else the next corner drag counts again
       });
     }
   }
@@ -51,10 +58,14 @@ export function LabelOptions({ hidden }: { hidden: boolean }) {
         variant="primary"
         icon="ai"
         title={READ_TITLE}
-        disabled={!g.corners || busy}
+        hidden={busy}
+        disabled={!g.corners}
         onClick={() => void readLabels()}
       >
-        {busy ? 'Reading…' : 'Read labels with AI'}
+        Read labels with AI
+      </MainStep>
+      <MainStep id="grid-read-labels-stop" variant="danger" icon="stop" hidden={!busy} onClick={stopReadingLabels}>
+        Stop reading
       </MainStep>
       <Field
         label="Label model"
