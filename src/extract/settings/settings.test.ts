@@ -125,13 +125,15 @@ test('settings files leave out the key unless asked', () => {
   const withKey = parseSettings(JSON.parse(JSON.stringify(serializeSettings(s, { includeKey: true }))));
   assert.equal(withKey.hasKey, true);
   assert.deepEqual(withKey.settings, s);
-  assert.throws(() => parseSettings({ schema: 'figextract-project' }), /Not a FigExtract Agents settings file/);
-  assert.throws(() => parseSettings({ schema: 'figextract-settings', version: 99 }), /newer/);
+  assert.throws(() => parseSettings({ schema: 'colordigitizer-project' }), /Not a ColorDigitizer settings file/);
+  assert.throws(() => parseSettings({ schema: 'colordigitizer-settings', version: 99 }), /newer/);
+  // Saved before the rename from FigExtract Agents.
+  assert.equal(parseSettings({ schema: 'figextract-settings', version: 1 }).hasKey, false);
 });
 
 test('an import without a key keeps the key and the URL it is sent to', () => {
   const cur = { ...defaultSettings().agent, key: 'mine', rememberKey: true, base: 'http://localhost:8787/api/v1' };
-  const file = (agent: object) => parseSettings({ schema: 'figextract-settings', version: 1, agent });
+  const file = (agent: object) => parseSettings({ schema: 'colordigitizer-settings', version: 1, agent });
   const theirs = mergeImport(cur, file({ base: 'https://example.com/v1', maxSteps: 12 }));
   assert.equal(theirs.next.agent.key, 'mine');
   assert.equal(theirs.next.agent.rememberKey, true);

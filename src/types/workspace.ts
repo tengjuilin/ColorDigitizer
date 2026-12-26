@@ -252,7 +252,7 @@ export interface ToolHooks {
   onKey?: (e: KeyboardEvent) => boolean | undefined;
   /** Mode texts for placing the grid. */
   gridTexts?: string[];
-  /** Opening a figure starts placing the grid, and a placed grid the colorbar ends (heatmap tool). */
+  /** Opening a figure starts placing the grid, and a placed grid the colorbar ends (heatmap, ROI and map tools). */
   guided?: boolean;
   /** The grid is one plot area (map tool): no size detection, inner lines or cell highlight. */
   plotArea?: boolean;

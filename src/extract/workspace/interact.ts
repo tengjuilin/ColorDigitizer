@@ -74,7 +74,7 @@ export function setupWorkspaceInteract(w: WorkspaceContext): InteractMembers {
     }
   }
 
-  // Heatmap (ToolHooks.guided): start placing what the panel still misses, first the grid, then the colorbar. A
+  // Guided tools (ToolHooks.guided): start placing what the panel still misses, first the grid, then the colorbar. A
   // known colormap needs no bar on the page.
   function startNextStep() {
     if (!w.tool().guided) return;

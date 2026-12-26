@@ -82,23 +82,26 @@ test('dragging a grid corner re-reads the cells, and undo puts it back', async (
   expect((await app.download('#dl-csv')).text).not.toBe(before);
 });
 
-test('opening a figure starts the grid, and the grid starts the colorbar ends', async ({ app, page }) => {
-  const { grid: g } = await calibrationTruth('viridis');
-  const pressed = (id: string, on: boolean) => expect(page.locator(id)).toHaveAttribute('aria-pressed', String(on));
-  await app.goto('heatmap');
-  await app.open(calibrationFile('viridis'));
-  await pressed('#grid-place', true);
-  await app.click({ x: g.x0, y: g.y0 });
-  await app.click({ x: g.x1, y: g.y1 });
-  await expect(page.locator('#grid-state')).toHaveText(`${g.rows} × ${g.cols}`);
-  await pressed('#grid-place', false);
-  await pressed('#bar-place', true);
-  // A known colormap needs no bar: the step ends, and a grid placed again does not bring it back.
-  await page.locator('#bar-source').selectOption('colormap');
-  await pressed('#bar-place', false);
-  await app.placeGrid(g);
-  await pressed('#bar-place', false);
-});
+for (const tool of ['heatmap', 'roi', 'map'] as const) {
+  test(`${tool}: opening a figure starts the grid, and the grid starts the colorbar ends`, async ({ app, page }) => {
+    const { grid: g } = await calibrationTruth('viridis');
+    const pressed = (id: string, on: boolean) => expect(page.locator(id)).toHaveAttribute('aria-pressed', String(on));
+    await app.goto(tool);
+    await app.open(calibrationFile('viridis'));
+    await pressed('#grid-place', true);
+    await app.click({ x: g.x0, y: g.y0 });
+    await app.click({ x: g.x1, y: g.y1 });
+    // The map's plot area has no rows and columns to count.
+    if (tool !== 'map') await expect(page.locator('#grid-state')).toHaveText(`${g.rows} × ${g.cols}`);
+    await pressed('#grid-place', false);
+    await pressed('#bar-place', true);
+    // A known colormap needs no bar: the step ends, and a grid placed again does not bring it back.
+    await page.locator('#bar-source').selectOption('colormap');
+    await pressed('#bar-place', false);
+    await app.placeGrid(g);
+    await pressed('#bar-place', false);
+  });
+}
 
 test('PDF: the grid step follows a page flip until it is cancelled', async ({ app, page }) => {
   await app.goto('heatmap');
@@ -114,8 +117,8 @@ test('PDF: the grid step follows a page flip until it is cancelled', async ({ ap
   await expect(place).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('the other tools wait for the user', async ({ app, page }) => {
-  await app.goto('map');
+test('the chart tools wait for the user', async ({ app, page }) => {
+  await app.goto('plot');
   await app.open(calibrationFile('viridis'));
   await expect(page.locator('#modebar')).toBeHidden();
 });

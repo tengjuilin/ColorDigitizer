@@ -56,7 +56,7 @@ The user calibrates and places every point. There is no detection, no plot area 
 
 ## Agent (done for bars, pies and donuts; user, 2026-11-11)
 
-Both chart tools are typed API actions (`window.figextract`, docs/agent.md) and have their own Agent card with *Agent only* and *Agent decision* modes, like the heatmap agent.
+Both chart tools are typed API actions (`window.colordigitizer`, docs/agent.md) and have their own Agent card with *Agent only* and *Agent decision* modes, like the heatmap agent.
 
 - **Decisions** (user, 2026-11-11): one Agent card per tool (the shared `sec-agent` section; its contents follow the active tool; a run belongs to the tool it started in). The Plot card has chips *Bar or box*, *Scatter*, *Line* (all on by default). A local point snapper in both modes, toggled by *Snap points* (`agent.snap`; API `snap: false` per call). Plot extracts centers and error ends: a bar's value end per legend group, upper and lower error ends as their own series, box plots as five series (whisker low, q1, median, q3, whisker high), one point per marker on scatter and line plots, at most 60 points per series. Polar extracts pies, donuts and polar scatter plots. In decision mode Jev boxes each element and code snaps. Custom prompts are per tool (Settings → Agent has a tool selector; the old heatmap prompts migrated). Heatmap prompts and behaviour are unchanged.
 - **Edit modules**: `plot-edit.ts` and `polar-edit.ts` hold every change the tools make, used by the clicks, the cards and the API, so they cannot drift.
@@ -70,7 +70,7 @@ Both chart tools are typed API actions (`window.figextract`, docs/agent.md) and 
 
 ## Testing and delivery
 - **Unit**: every pure module, tested on painted images and the chart fixtures. Project round trip; `npm run docs` up to date.
-- **Browser** (`figextract` preview): each tool on the fixtures and `example.pdf` panels (log-scale bars p3 m, p; line + error bars p5 d, e; volcano scatter p5 k; bars with dots p7 c–e, g–i; line plots p7 f, j), in light and dark, at the narrowest sidebar and with the keyboard (docs/ui.md checklist). Map regression: the example-jet.png axes and profiles. Last check done: Plot on `scatter-3series.png` (a hand-placed point reads x 3.594, truth 3.593) and bars on `bar-grouped.png`.
+- **Browser** (`colordigitizer` preview): each tool on the fixtures and `example.pdf` panels (log-scale bars p3 m, p; line + error bars p5 d, e; volcano scatter p5 k; bars with dots p7 c–e, g–i; line plots p7 f, j), in light and dark, at the narrowest sidebar and with the keyboard (docs/ui.md checklist). Map regression: the example-jet.png axes and profiles. Last check done: Plot on `scatter-3series.png` (a hand-placed point reads x 3.594, truth 3.593) and bars on `bar-grouped.png`.
 - **Performance**: `npm run perf` within the docs/react.md budget; measure memory of the high-scale render.
 - **Agent real runs** (budget $25, raised from $10 by the user on 2026-11-11): results in the Agent section above and in docs/status.md.
 - **Delivery**: phases on the `charts` branch, each passing `npm run check` and checked in the preview, committed step by step (user, 2026-11-11). Before every commit: `npm run check` and the secret grep from CLAUDE.md.

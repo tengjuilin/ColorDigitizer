@@ -1,4 +1,4 @@
-# FigExtract Agents
+# ColorDigitizer
 
 Static web app (Landry lab, UC Berkeley; live at tengjuilin.github.io/figextract-agents) that turns scientific figures back into numbers. `extract.html` has five tools: heatmap, ROI, map, plot and polar. Heatmap, plot and polar also have an LLM agent, with two modes: *Agent only* and *Agent decision* (a decision model, Jev, locates things; the app snaps and counts). Split from Colormeris on 2026-11-10; the shared color code is the `colormeris` npm package.
 
@@ -17,7 +17,7 @@ Static web app (Landry lab, UC Berkeley; live at tengjuilin.github.io/figextract
 
 - `npm run check` (lint, types, tests) must pass before every commit.
 - After changing an agent action, prompt or limit, run `npm run docs`; `docs/agent.md` is generated, never edit it by hand.
-- Start servers with preview_start, not Bash. Configs: `figextract` (8010), `figextract-alt` (8012, when 8010 is taken), `figextract-build` (production build, 8014), `openrouter-proxy` (8787).
+- Start servers with preview_start, not Bash. Configs: `colordigitizer` (8010), `colordigitizer-alt` (8012, when 8010 is taken), `colordigitizer-build` (production build, 8014), `openrouter-proxy` (8787).
 
 ## Secrets
 
@@ -36,7 +36,8 @@ Static web app (Landry lab, UC Berkeley; live at tengjuilin.github.io/figextract
 - Overlays read colors at draw time with `ws.color(id)`.
 - Big modules are barrels at their old paths (`core/grid.ts` → `core/grid/`): import from the barrel.
 - After updating `colormeris`, check `src/testing/colormeris-golden.test.ts`.
-- `window.figextract` (agent API) exists in every build; `globalThis.FigExtract` (pure modules, for the console) only in dev.
+- The app was called FigExtract Agents until 2026-12-25; the GitHub repository and the live URL keep `figextract-agents`. Project and settings files with the old `figextract-*` schemas still open, and `readStored` (`src/extract/settings/storage.ts`) moves the old `figextract.*` localStorage keys.
+- `window.colordigitizer` (agent API) exists in every build; `globalThis.ColorDigitizer` (pure modules, for the console) only in dev.
 
 ## Conventions
 

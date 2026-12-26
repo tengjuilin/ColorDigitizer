@@ -1,5 +1,5 @@
 {
-  "name": "figextract-agents",
+  "name": "colordigitizer",
   "version": "0.1.0",
   "private": true,
   "description": "Static web app that turns colors in scientific figures back into numbers (heatmap, ROI and map tools), with an LLM agent for heatmaps.",

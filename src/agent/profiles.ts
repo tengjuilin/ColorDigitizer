@@ -4,9 +4,9 @@
 
 import type {
   ActionSpec,
+  ColorDigitizerApi,
   DecideFn,
   DecisionTools,
-  FigExtractApi,
   LlmTool,
   Panel,
   PanelSnapshot,
@@ -63,7 +63,7 @@ export interface AgentProfile {
     actions: readonly string[];
     prompt: (kinds: readonly PlotKind[]) => string;
     llmTools: () => LlmTool[];
-    create: (ws: Workspace, api: FigExtractApi, deps: DecisionDeps) => DecisionTools;
+    create: (ws: Workspace, api: ColorDigitizerApi, deps: DecisionDeps) => DecisionTools;
   } | null;
   /** Whether a panel has been worked on (finishCheck counts started panels). */
   started: (p: Panel) => boolean;

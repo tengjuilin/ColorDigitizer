@@ -100,7 +100,7 @@ test('PDF: panels stay on their page, and a new resolution moves them along', as
 
   const corners = () =>
     page.evaluate(async () => {
-      const r = (await window.figextract!.run('get_state')) as unknown as {
+      const r = (await window.colordigitizer!.run('get_state')) as unknown as {
         result: { panels: { grid: { corners: { x: number; y: number }[] | null } }[] };
       };
       return r.result.panels.find((p) => p.grid.corners)!.grid.corners!;
@@ -133,7 +133,7 @@ const pageSize = async (app: App) => {
 /** The bottom-right corner of the grid on a page. */
 const gridCorner = (app: App, page: number) =>
   app.page.evaluate(async (n) => {
-    const r = (await window.figextract!.run('get_state')) as unknown as {
+    const r = (await window.colordigitizer!.run('get_state')) as unknown as {
       result: { panels: { page: number; grid: { corners: { x: number; y: number }[] | null } }[] };
     };
     return r.result.panels.find((p) => p.page === n && p.grid.corners)!.grid.corners![2];
@@ -187,7 +187,7 @@ test('a resolution change between two clicks moves the first one along', async (
   await app.click({ x: 400, y: 400 });
   expectClose(
     await page.evaluate(async () => {
-      const r = (await window.figextract!.run('get_state')) as unknown as {
+      const r = (await window.colordigitizer!.run('get_state')) as unknown as {
         result: { panels: { grid: { corners: { x: number }[] } }[] };
       };
       return r.result.panels[0].grid.corners.slice(0, 2).map((c) => c.x);
@@ -319,7 +319,7 @@ test.describe('open_url of the agent API', () => {
     await app.open(calibrationFile('viridis'));
     const openUrl = (url: string) =>
       page.evaluate(async (u) => {
-        const r = (await window.figextract!.run('open_url', { url: u })) as { ok: boolean; error?: string };
+        const r = (await window.colordigitizer!.run('open_url', { url: u })) as { ok: boolean; error?: string };
         return r.ok ? 'ok' : r.error;
       }, url);
     expect(await openUrl('data:image/png;base64,AAAA')).toContain('Could not open download.png');

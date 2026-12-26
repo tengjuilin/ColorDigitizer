@@ -3,7 +3,7 @@
 // libraries come from npm imports.
 
 import type JSZipType from 'jszip';
-import type { ChatClient, FigExtractApi } from './agent.ts';
+import type { ChatClient, ColorDigitizerApi } from './agent.ts';
 
 /** The OpenRouter SDK module (npm @openrouter/sdk), loaded lazily by agent/openrouter-client.ts; tests and mocks may set globalThis.OpenRouterSDK. */
 export interface OpenRouterSdk {
@@ -26,14 +26,14 @@ export interface PdfjsSource {
 declare global {
   interface Window {
     /** The typed agent API (extract/main.ts). */
-    figextract?: FigExtractApi;
+    colordigitizer?: ColorDigitizerApi;
     /** Vendored JSZip, loaded by a script tag in extract.html. */
     JSZip?: typeof JSZipType;
   }
   // `var` is how a global property is declared for globalThis.
   /** Dev only (pages/extract.ts): the exports of the pure modules, for console debugging. */
-  var FigExtract: Readonly<Record<string, unknown>> | undefined;
+  var ColorDigitizer: Readonly<Record<string, unknown>> | undefined;
   var OpenRouterSDK: OpenRouterSdk | undefined;
-  var FigExtractPdfjsSource: PdfjsSource | undefined;
+  var ColorDigitizerPdfjsSource: PdfjsSource | undefined;
   var pdfjsWorker: unknown;
 }

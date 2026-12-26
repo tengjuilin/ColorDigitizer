@@ -12,6 +12,7 @@ import {
 } from './settings.ts';
 import { createDialogUi, type SettingsCtl } from './settings-ctl.ts';
 import { mountSettingsDialog } from './settings-ui.tsx';
+import { readStored } from './storage.ts';
 
 // Settings dialog: agent connection, matching defaults, hotkeys, overlay colors, apps, and settings zips. This file
 // owns the settings object (ws.settings, see settings.ts for its shape), its storage and change listeners,
@@ -19,15 +20,15 @@ import { mountSettingsDialog } from './settings-ui.tsx';
 // saved in localStorage at once. The API key is only stored when "Remember" is ticked, otherwise it lasts for
 // this visit.
 
-const OLD_AGENT_STORE = 'figextract.agent'; // before the dialog, the Agent card saved here
+const OLD_AGENT_STORE = 'colordigitizer.agent'; // before the dialog, the Agent card saved here
 
 const isMac = isMacPlatform(navigator);
 
 function loadStored(): Settings {
   try {
-    const raw = JSON.parse(localStorage.getItem(SETTINGS_STORE) as string);
+    const raw = JSON.parse(readStored(SETTINGS_STORE) as string);
     if (raw) return normalizeSettings(raw);
-    const old = JSON.parse(localStorage.getItem(OLD_AGENT_STORE) as string);
+    const old = JSON.parse(readStored(OLD_AGENT_STORE) as string);
     if (old) return normalizeSettings({ agent: { ...old, rememberKey: !!old.key } });
   } catch {
     // Unreadable or unavailable storage: start from the defaults.

@@ -21,11 +21,13 @@ type Raw = any;
 // saved to or read from a settings zip (settings.json inside). Unlike
 // project.json these belong to the user, not to a figure.
 
-export const SETTINGS_SCHEMA = 'figextract-settings';
+export const SETTINGS_SCHEMA = 'colordigitizer-settings';
+// Files saved before the app was renamed from FigExtract Agents (2026-12-25).
+const OLD_SETTINGS_SCHEMA = 'figextract-settings';
 export const SETTINGS_VERSION = 1;
 export const SETTINGS_FILE = 'settings.json';
-/** localStorage key; the landing page reads it too (pages/landing.ts). */
-export const SETTINGS_STORE = 'figextract.settings';
+/** localStorage key, read with readStored (storage.ts); the landing page reads it too (pages/landing.ts). */
+export const SETTINGS_STORE = 'colordigitizer.settings';
 
 // Hotkeys. A combo is a string such as "G", "Mod+Shift+Z" or "ArrowLeft";
 // Mod is Ctrl, or ⌘ on a Mac. An action can have several combos.
@@ -417,8 +419,8 @@ export function serializeSettings(settings: Settings, { includeKey = false }: { 
 // Settings from a settings file's JSON. `hasKey` tells whether the file
 // carried an API key; without one mergeImport keeps the current key.
 export function parseSettings(json: Raw) {
-  if (!json || typeof json !== 'object' || json.schema !== SETTINGS_SCHEMA)
-    throw new Error('Not a FigExtract Agents settings file.');
+  if (!json || typeof json !== 'object' || (json.schema !== SETTINGS_SCHEMA && json.schema !== OLD_SETTINGS_SCHEMA))
+    throw new Error('Not a ColorDigitizer settings file.');
   if (json.version > SETTINGS_VERSION)
     throw new Error(`Settings version ${json.version} is newer than this app understands (${SETTINGS_VERSION}).`);
   return {

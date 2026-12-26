@@ -38,14 +38,14 @@ function showStartupError(err: unknown) {
   // Tokens from base.css, with fallbacks in case the stylesheet is what failed to load.
   el.style.cssText =
     'position:fixed;top:0;left:0;right:0;z-index:var(--z-alert,99);padding:10px 14px;background:var(--danger,#b3261e);color:var(--danger-contrast,#fff);font:var(--fs-base,14px) var(--font,system-ui,sans-serif)';
-  el.textContent = `FigExtract Agents could not start (${(err as Error)?.message || err}). Try a hard refresh (Ctrl+Shift+R). If it persists, report the first error in the browser console.`;
+  el.textContent = `ColorDigitizer could not start (${(err as Error)?.message || err}). Try a hard refresh (Ctrl+Shift+R). If it persists, report the first error in the browser console.`;
   document.body.prepend(el);
 }
 
-// Browser debugging: `FigExtract.someFn` in the console reaches the pure
-// modules, as it did when every script registered on globalThis.FigExtract.
+// Browser debugging: `ColorDigitizer.someFn` in the console reaches the pure
+// modules, as it did when every script registered on globalThis.ColorDigitizer.
 if (import.meta.env.DEV) {
-  globalThis.FigExtract = Object.freeze(
+  globalThis.ColorDigitizer = Object.freeze(
     Object.assign(
       {},
       m_colormeris,
@@ -87,13 +87,13 @@ try {
   window.addEventListener('hashchange', () => ws.setTool(toolFromHash()));
 
   // Typed API for software agents (agent/api.ts).
-  window.figextract = createAgentApi(ws);
+  window.colordigitizer = createAgentApi(ws);
   // Dev builds: the workspace for harnesses that drive the agent runner with a scripted client.
-  if (import.meta.env.DEV) (globalThis as { FigExtractDev?: object }).FigExtractDev = { ws };
+  if (import.meta.env.DEV) (globalThis as { ColorDigitizerDev?: object }).ColorDigitizerDev = { ws };
   // The Panels card and the Agent card show review verdicts through ws.
-  ws.reviewStatus = window.figextract.reviewStatus;
+  ws.reviewStatus = window.colordigitizer.reviewStatus;
   // LLM agent for heatmaps (agent/ui/agent-card.ts, agent/runner.ts).
-  setupAgentPanel(ws, window.figextract, settings);
+  setupAgentPanel(ws, window.colordigitizer, settings);
   // Grid card: read row and column labels with a vision LLM (agent/ui/labels-reader.ts).
   setupLabelReader(ws, settings);
   // pdf.js and its worker, ready before the first PDF is opened.

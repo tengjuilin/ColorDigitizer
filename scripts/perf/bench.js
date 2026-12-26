@@ -72,7 +72,7 @@ globalThis.perfBench = (() => {
 
   async function extract() {
     window.confirm = () => true;
-    const api = window.figextract;
+    const api = window.colordigitizer;
     const out = { load: load() };
     await api.run('open_url', { url: figure() });
     await api.batch([

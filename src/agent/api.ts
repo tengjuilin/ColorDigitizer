@@ -1,8 +1,8 @@
 // Agent API: binds the typed actions of agent/schema.ts to a live workspace
-// and exposes them as window.figextract, so an LLM or a script can
+// and exposes them as window.colordigitizer, so an LLM or a script can
 // drive the page without clicking pixels:
 //
-//   await figextract.run('set_grid', {topLeft: {x: 40, y: 60}, bottomRight: {x: 520, y: 400}})
+//   await colordigitizer.run('set_grid', {topLeft: {x: 40, y: 60}, bottomRight: {x: 520, y: 400}})
 //   → {ok: true, result, state}   or   {ok: false, error}
 //
 // Answers to typed questions carry a confidence. Below `policy.minConfidence`
@@ -31,8 +31,8 @@ import type {
   ActionLogEntry,
   ActionResult,
   BatchAction,
+  ColorDigitizerApi,
   Decision,
-  FigExtractApi,
   GoToPageOptions,
   HeatmapResult,
   MapResult,
@@ -74,9 +74,9 @@ import {
 // One handler per action, taking its arguments as run() validated them against ACTIONS' JSON Schema.
 type Handlers = { [K in keyof ActionArgsMap]: (args: ActionArgsMap[K]) => unknown };
 
-export function createAgentApi(ws: Workspace): FigExtractApi {
+export function createAgentApi(ws: Workspace): ColorDigitizerApi {
   const { app } = ws;
-  const policy: FigExtractApi['policy'] = { minConfidence: 0.9, humanSources: ['human'] };
+  const policy: ColorDigitizerApi['policy'] = { minConfidence: 0.9, humanSources: ['human'] };
   // The logs belong to the project: the next file starts with empty ones.
   const logs = new WeakMap<Project, { actions: ActionLogEntry[]; decisions: Decision[] }>();
   function logOf(project = app.project) {

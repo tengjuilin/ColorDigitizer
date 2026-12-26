@@ -103,7 +103,7 @@ test('Map: the bright end of a colorbar placed from the top is clipped high', as
   await app.goto('map');
   await app.open(calibrationFile('viridis'));
   await app.placeGrid(g);
-  await page.locator('#bar-place').click();
+  await app.startPlacing('#bar-place');
   await app.click({ x: 875, y: truth.colorbar.y0 });
   await app.click({ x: 875, y: truth.colorbar.y1 - 1 });
   for (const k of truth.ticks) {

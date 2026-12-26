@@ -217,8 +217,9 @@ export function setupMapTool(ws: Workspace) {
   ws.addTool({
     kind: 'map',
     label: 'Map',
-    title: 'FigExtract Agents · Map',
+    title: 'ColorDigitizer · Map',
     plotArea: true,
+    guided: true,
     computeResult,
     resultKey: (panel) => [panel.grid.corners, panel.colorbar, panel.settings, panel.map, panel.scale, !!app.drag],
     panelProblem: mapProblem,

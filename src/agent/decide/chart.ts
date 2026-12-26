@@ -9,7 +9,7 @@ import { COORDS_TEXT, chartRunnerTools, kindsText } from '../prompts/chart.ts';
 import { AGENT_ACTIONS, validate } from '../schema.ts';
 
 export function plotDecisionPrompt(kinds: readonly PlotKind[]): string {
-  return `You are the chart extraction agent of FigExtract Agents, working with a decision model that locates things on the page. Your job: find every ${kindsText(kinds)} on the pages you are given and extract each into its own Plot panel. You describe and read; the decision model and the app place. You act only through tools.
+  return `You are the chart extraction agent of ColorDigitizer, working with a decision model that locates things on the page. Your job: find every ${kindsText(kinds)} on the pages you are given and extract each into its own Plot panel. You describe and read; the decision model and the app place. You act only through tools.
 
 ${COORDS_TEXT}
 
@@ -30,7 +30,7 @@ Errors: when a tool returns ok: false, change the arguments before calling again
 When every selected chart on every page is done, call finish with one line per panel and every chart you skipped and why. Keep your messages short.`;
 }
 
-export const POLAR_DECISION_PROMPT = `You are the chart extraction agent of FigExtract Agents, working with a decision model that locates things on the page. Your job: find every pie chart, donut chart and polar scatter plot on the pages you are given and extract each into its own Polar panel. You describe and read; the decision model and the app place. You act only through tools.
+export const POLAR_DECISION_PROMPT = `You are the chart extraction agent of ColorDigitizer, working with a decision model that locates things on the page. Your job: find every pie chart, donut chart and polar scatter plot on the pages you are given and extract each into its own Polar panel. You describe and read; the decision model and the app place. You act only through tools.
 
 ${COORDS_TEXT}
 

@@ -150,7 +150,7 @@ export function setupPolarTool(ws: Workspace) {
   ws.addTool({
     kind: 'polar',
     label: 'Polar',
-    title: 'FigExtract Agents · Polar',
+    title: 'ColorDigitizer · Polar',
     hiddenSections: ['sec-grid', 'sec-colorbar'],
     minRenderScale: CHART_RENDER_SCALE,
     computeResult: (panel) => polarResult(panel),

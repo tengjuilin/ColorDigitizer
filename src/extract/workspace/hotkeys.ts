@@ -1,5 +1,6 @@
 import type { HotkeyOptions, HotkeysMembers, ToolKind, WorkspaceContext } from '../../types/index.ts';
 import { comboFromEvent, findHotkey, isMacPlatform } from '../settings/settings.ts';
+import { readStored } from '../settings/storage.ts';
 import { isTextEntry } from '../typing.ts';
 
 const isMac = isMacPlatform(globalThis.navigator);
@@ -20,12 +21,12 @@ export function setupWorkspaceHotkeys(w: WorkspaceContext): HotkeysMembers {
     w.viewer.crosshair = on;
     w.setPressed($('toggle-crosshair'), on);
     try {
-      localStorage.setItem('figextract.crosshair', on ? '1' : '0');
+      localStorage.setItem('colordigitizer.crosshair', on ? '1' : '0');
     } catch {}
     w.viewer.requestDraw();
   }
   try {
-    if (localStorage.getItem('figextract.crosshair') === '1') setCrosshair(true);
+    if (readStored('colordigitizer.crosshair') === '1') setCrosshair(true);
   } catch {}
   $('toggle-crosshair').addEventListener('click', () => setCrosshair(!w.viewer.crosshair));
   $('toggle-overlay').addEventListener('click', () => {

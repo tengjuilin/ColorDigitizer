@@ -46,7 +46,7 @@ function setup() {
   return { ws, ui, toasts, applied, changes, downloads };
 }
 const el = (id: string) => document.getElementById(id) as HTMLInputElement & HTMLSelectElement;
-const stored = () => JSON.parse(localStorage.getItem('figextract.settings') ?? 'null');
+const stored = () => JSON.parse(localStorage.getItem('colordigitizer.settings') ?? 'null');
 
 test('nothing renders until the first open; open shows the dialog on the requested tab', () => {
   const { ui } = setup();
@@ -262,7 +262,7 @@ test('Reset keeps the key; import and export are wired', async () => {
   fireEvent.click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Import settings (.zip)')!);
   assert.equal(picked.mock.calls.length, 1);
   fireEvent.click(el('settings-export'));
-  await waitFor(() => assert.deepEqual(downloads, ['figextract-settings.zip']));
+  await waitFor(() => assert.deepEqual(downloads, ['colordigitizer-settings.zip']));
   vi.unstubAllGlobals();
 });
 

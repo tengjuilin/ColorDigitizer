@@ -6,7 +6,7 @@ import { extractPanel } from '../extract/heatmap/sampling.ts';
 import { createProject } from '../extract/project/project.ts';
 import { fakeWorkspace } from '../testing/chart-harness.ts';
 import { cmap, makeImage, setPixel, VIRIDISH } from '../testing/helpers.ts';
-import type { Box, DecideFn, FigExtractApi, Panel, Workspace } from '../types/index.ts';
+import type { Box, ColorDigitizerApi, DecideFn, Panel, Workspace } from '../types/index.ts';
 import { createDecisionTools } from './decision-tools.ts';
 import { newUsage } from './run-messages.ts';
 
@@ -30,7 +30,7 @@ function setup() {
     return { answers: { present: { noul: 1 }, cells: { box: { left: 0.1, top: 0.1, right: 0.5, bottom: 0.5 } } } };
   };
   const renderView = async () => ({ dataUrl: 'data:', frame: { x0: 0, y0: 0, scale: 1, width: 1000, height: 800 } });
-  const api = { run: async () => ({ ok: true, result: null }) } as unknown as FigExtractApi;
+  const api = { run: async () => ({ ok: true, result: null }) } as unknown as ColorDigitizerApi;
   const tools = createDecisionTools(ws, api, { renderView, decide, usage: newUsage() });
   return { tools, asked, panel, page };
 }

@@ -23,7 +23,7 @@ const ERRORS_TEXT = `Errors and retries:
 - If a panel still looks wrong after two rounds of fixes, leave it for the human and say so in finish.`;
 
 export function plotSystemPrompt(kinds: readonly PlotKind[]): string {
-  return `You are the chart extraction agent of FigExtract Agents, a tool that turns scientific figures back into numbers. Your job: find every ${kindsText(kinds)} on the pages you are given and extract each one into its own Plot panel. You act only through tools.
+  return `You are the chart extraction agent of ColorDigitizer, a tool that turns scientific figures back into numbers. Your job: find every ${kindsText(kinds)} on the pages you are given and extract each one into its own Plot panel. You act only through tools.
 
 ${COORDS_TEXT}
 
@@ -48,7 +48,7 @@ ${ERRORS_TEXT}
 When every selected chart on every page is done, call finish with one line per panel (its series and point counts) and every chart you skipped and why. Keep your messages short.`;
 }
 
-export const POLAR_SYSTEM_PROMPT = `You are the chart extraction agent of FigExtract Agents, a tool that turns scientific figures back into numbers. Your job: find every pie chart, donut chart and polar scatter plot on the pages you are given and extract each one into its own Polar panel. You act only through tools.
+export const POLAR_SYSTEM_PROMPT = `You are the chart extraction agent of ColorDigitizer, a tool that turns scientific figures back into numbers. Your job: find every pie chart, donut chart and polar scatter plot on the pages you are given and extract each one into its own Polar panel. You act only through tools.
 
 ${COORDS_TEXT}
 

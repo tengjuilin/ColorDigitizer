@@ -24,11 +24,11 @@ import type {
   AxisSide,
   Box,
   ChartPointRole,
+  ColorDigitizerApi,
   DecisionBox,
   DecisionImagePart,
   DecisionQuestion,
   DecisionTools,
-  FigExtractApi,
   Panel,
   PixelImage,
   Point,
@@ -76,7 +76,7 @@ interface ChartFind {
 export function createChartDecisionTools(
   tool: 'plot' | 'polar',
   ws: Workspace,
-  api: FigExtractApi,
+  api: ColorDigitizerApi,
   { renderView, decide, model, usage, signal, stay = async () => {} }: DecisionDeps,
 ): DecisionTools {
   const { app } = ws;

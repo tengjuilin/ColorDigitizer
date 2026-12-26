@@ -42,7 +42,9 @@ export type Raw = any;
 // Project model and its JSON (de)serialization. All coordinates are in the
 // pixel space of the rendered source image (source.width × source.height).
 
-export const SCHEMA = 'figextract-project';
+export const SCHEMA = 'colordigitizer-project';
+// Files saved before the app was renamed from FigExtract Agents (2026-12-25).
+const OLD_SCHEMA = 'figextract-project';
 // Version 3: plot and polar panels (panel.plot, panel.polar). Version 2: each panel names its tool; version 1
 // had one tool per project (`kind`).
 export const SCHEMA_VERSION = 3;
@@ -361,7 +363,7 @@ function readLabels(v: unknown, prefix: string): string[] {
 
 export function parseProject(json: Raw): Project {
   if (!json || typeof json !== 'object') fail('not a JSON object');
-  if (json.schema !== SCHEMA) fail(`expected schema "${SCHEMA}"`);
+  if (json.schema !== SCHEMA && json.schema !== OLD_SCHEMA) fail(`expected schema "${SCHEMA}"`);
   if (!Number.isInteger(json.version) || json.version > SCHEMA_VERSION) {
     fail(`unsupported version ${json.version}; this app reads up to ${SCHEMA_VERSION}`);
   }

@@ -1,11 +1,12 @@
 // The landing page: shows the apps that are on in Settings → Apps (set on the extract page, kept in localStorage).
 import { updateAppLinks } from '../extract/settings/app-links.ts';
 import { normalizeSettings, SETTINGS_STORE } from '../extract/settings/settings.ts';
+import { readStored } from '../extract/settings/storage.ts';
 
 function update() {
   let raw: unknown = null;
   try {
-    raw = JSON.parse(localStorage.getItem(SETTINGS_STORE) as string);
+    raw = JSON.parse(readStored(SETTINGS_STORE) as string);
   } catch {
     // Unreadable or unavailable storage: the default apps.
   }

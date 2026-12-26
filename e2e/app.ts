@@ -161,7 +161,7 @@ export class App {
 
   // ---- calibration steps shared by the heatmap, ROI and map tools
 
-  /** Press a placing button, unless the app started that step by itself (Heatmap): pressed again, it cancels. */
+  /** Press a placing button, unless the app started that step by itself (Heatmap, ROI, Map): pressed again, it cancels. */
   async startPlacing(button: '#grid-place' | '#bar-place') {
     const place = this.page.locator(button);
     if ((await place.getAttribute('aria-pressed')) !== 'true') await place.click();

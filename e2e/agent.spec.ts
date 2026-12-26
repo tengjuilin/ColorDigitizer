@@ -115,7 +115,7 @@ test('flipping the page during a run does not send its steps to another panel', 
   await expect(page.locator('#agent-status')).toContainText('Done');
   expect(requests.length).toBeGreaterThan(2);
   const withBar = await page.evaluate(async () => {
-    const r = (await window.figextract!.run('get_state')) as unknown as {
+    const r = (await window.colordigitizer!.run('get_state')) as unknown as {
       result: { panels: { page: number; colorbar: { start: unknown } }[] };
     };
     return r.result.panels.filter((p) => p.colorbar.start).map((p) => p.page);
@@ -136,7 +136,7 @@ test('coordinates read before a change of resolution are not used after it', asy
   expect(answer('call-2-0')).toContain('re-rendered');
   expect(answer('call-3-0')).toContain('"ok":true');
   const start = await page.evaluate(async () => {
-    const r = (await window.figextract!.run('get_state')) as unknown as {
+    const r = (await window.colordigitizer!.run('get_state')) as unknown as {
       result: { panels: { colorbar: { start: { x: number } } }[] };
     };
     return r.result.panels[0].colorbar.start.x;
@@ -194,7 +194,7 @@ test('Redo runs the agent of the rejected panel, whatever tool is shown', async 
   await openWithProxy(app);
   await app.placeGrid(truth.grid);
   await app.placeColorbar(truth);
-  await page.evaluate(() => window.figextract!.run('set_review', { status: 'rejected', source: 'human' }));
+  await page.evaluate(() => window.colordigitizer!.run('set_review', { status: 'rejected', source: 'human' }));
   // Another panel is the active one: the redo must start on the rejected one.
   await page.locator('#panel-add').click();
   await app.tool('plot');

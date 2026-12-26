@@ -13,7 +13,7 @@ import type {
   Box,
   ChatMessage,
   ChatRequest,
-  FigExtractApi,
+  ColorDigitizerApi,
   HeatmapResult,
   Point,
   RenderedView,
@@ -85,7 +85,7 @@ export type RenderViewFn = (opts?: RenderViewOptions) => Promise<RenderedView>;
 
 type ToView = (p: Point) => Point;
 
-export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
+export function createAgentRunner(ws: Workspace, api: ColorDigitizerApi) {
   const { app } = ws;
 
   // ------------------------------------------------------------ images
@@ -330,7 +330,7 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
     const runnerTools = profile.runnerTools;
     // One id for the whole run keeps the requests on the provider that
     // holds the cache (sticky routing).
-    const sessionId = `figextract-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const sessionId = `colordigitizer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const usage = newUsage();
     const emit = (type: RunEventType, data: object) => onEvent(type, { ...data, usage: { ...usage } } as RunEventData);
 
@@ -385,7 +385,7 @@ export function createAgentRunner(ws: Workspace, api: FigExtractApi) {
       }
       if (toolRender !== null && renders !== toolRender) throw new Error(rerendered());
     }
-    const act: FigExtractApi['run'] = async (name, args = {}, opts) => {
+    const act: ColorDigitizerApi['run'] = async (name, args = {}, opts) => {
       await stay();
       const r = await api.run(name, args, opts);
       if (r.ok) follow(name, args);

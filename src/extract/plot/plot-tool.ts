@@ -121,7 +121,7 @@ export function setupPlotTool(ws: Workspace) {
   ws.addTool({
     kind: 'plot',
     label: 'Plot',
-    title: 'FigExtract Agents · Plot',
+    title: 'ColorDigitizer · Plot',
     hiddenSections: ['sec-grid', 'sec-colorbar'],
     minRenderScale: CHART_RENDER_SCALE,
     computeResult: (panel) => plotResult(panel),

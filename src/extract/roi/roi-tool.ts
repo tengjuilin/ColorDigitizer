@@ -141,7 +141,7 @@ export function setupRoiTool(ws: Workspace) {
   ws.addTool({
     kind: 'roi',
     label: 'ROI',
-    title: 'FigExtract Agents · ROI',
+    title: 'ColorDigitizer · ROI',
     computeResult,
     resultKey: (panel) => [
       gridGeometry(panel.grid),
@@ -160,6 +160,7 @@ export function setupRoiTool(ws: Workspace) {
       ),
     hasCalibration: (p) => p.rois.length > 0 || !!p.scale,
     sections: ['sec-rois', 'sec-scale', 'sec-roi-results'],
+    guided: true,
     gridTexts: [
       'Click the outer top-left corner of the grid of boxes.',
       'Click the outer bottom-right corner of the grid.',

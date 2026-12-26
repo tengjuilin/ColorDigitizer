@@ -10,7 +10,7 @@ import { useSectionVisible, useWorkspace } from '../../extract/react/use-workspa
 import { store } from '../../extract/workspace/store.ts';
 import type {
   AgentSettings,
-  FigExtractApi,
+  ColorDigitizerApi,
   Panel,
   PlotKind,
   Question,
@@ -427,7 +427,7 @@ export function AgentCard() {
 }
 
 /** Give the card what it needs besides the workspace; called once at startup, after the cards are mounted. */
-export function setupAgentPanel(ws: Workspace, api: FigExtractApi, settingsUi: SettingsUi) {
+export function setupAgentPanel(ws: Workspace, api: ColorDigitizerApi, settingsUi: SettingsUi) {
   const runner = createAgentRunner(ws, api);
   setAgentDeps({ api, runner, settingsUi });
   return { runner };

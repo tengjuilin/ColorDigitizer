@@ -1,5 +1,5 @@
 // The installed colormeris package gives the same results as the color code
-// FigExtract Agents had before the split (Colormeris main 81a9af9). A change
+// ColorDigitizer had before the split (Colormeris main 81a9af9). A change
 // here after a package update is a change in behaviour: check it before
 // accepting the new hashes.
 import assert from 'node:assert/strict';

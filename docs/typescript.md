@@ -1,6 +1,6 @@
 # TypeScript conventions
 
-FigExtract Agents is strict TypeScript in ES modules, bundled by Vite (see CLAUDE.md for the architecture rules). The code was converted 1:1 from classic scripts in October 2026 (commits `a39363c`..`c278af4`; `git log --follow` reaches the old JS). These are the rules that conversion set, and they apply to new code. Check every change with `npm run check` (Biome lint, `tsc`, Vitest).
+ColorDigitizer is strict TypeScript in ES modules, bundled by Vite (see CLAUDE.md for the architecture rules). The code was converted 1:1 from classic scripts in October 2026 (commits `a39363c`..`c278af4`; `git log --follow` reaches the old JS). These are the rules that conversion set, and they apply to new code. Check every change with `npm run check` (Biome lint, `tsc`, Vitest).
 
 ## Ground rules
 
@@ -13,7 +13,7 @@ FigExtract Agents is strict TypeScript in ES modules, bundled by Vite (see CLAUD
 
 ## Types to use
 
-From `src/types/`: `Point`, `Box`, `Rgb`, `Lab`, `PixelImage` (ImageData-like; pure code takes this, not `ImageData`), `Project`, `Panel`, `Grid`, `Colorbar`, `Tick`, `TickWithT`, `Roi`, `ScaleBar`, `MapSettings`, `Profile`, `AxisTick`, `Review`, `SourceInfo`; results `HeatmapResult`, `RoiResult`, `MapResult`, `ColorbarSample`, `LabelledBin`, `PanelResult`, `ErrorResult`; `Settings`, `HotkeyAction`, `ColorItem`, `SettingsUi`; `Workspace`, `WorkspaceContext`, `ToolHooks`, `Mode`, `Handle`, `ViewerApi`, `DomEl`; agent `JsonSchema`, `ActionSpec`, `ActionResult`, `FigExtractApi`, `Question`, `Decision`, `ChatMessage`, `ChatClient`, `RunSettings`, `ToolCallResult`, `DecisionRequest`, `DecideFn`; `ColormapData`. Globals (`window.JSZip`, `window.figextract`, `globalThis.OpenRouterSDK`, `FigExtractPdfjsSource`, `pdfjsWorker`) are declared in `src/types/globals.ts`.
+From `src/types/`: `Point`, `Box`, `Rgb`, `Lab`, `PixelImage` (ImageData-like; pure code takes this, not `ImageData`), `Project`, `Panel`, `Grid`, `Colorbar`, `Tick`, `TickWithT`, `Roi`, `ScaleBar`, `MapSettings`, `Profile`, `AxisTick`, `Review`, `SourceInfo`; results `HeatmapResult`, `RoiResult`, `MapResult`, `ColorbarSample`, `LabelledBin`, `PanelResult`, `ErrorResult`; `Settings`, `HotkeyAction`, `ColorItem`, `SettingsUi`; `Workspace`, `WorkspaceContext`, `ToolHooks`, `Mode`, `Handle`, `ViewerApi`, `DomEl`; agent `JsonSchema`, `ActionSpec`, `ActionResult`, `ColorDigitizerApi`, `Question`, `Decision`, `ChatMessage`, `ChatClient`, `RunSettings`, `ToolCallResult`, `DecisionRequest`, `DecideFn`; `ColormapData`. Globals (`window.JSZip`, `window.colordigitizer`, `globalThis.OpenRouterSDK`, `ColorDigitizerPdfjsSource`, `pdfjsWorker`) are declared in `src/types/globals.ts`.
 
 Types of one module only (a locate.js candidate, a decide.js plan, `fitCellCounts`' result) are declared in that module and exported if another module needs them. Let return types of pure functions be inferred unless a type above fits.
 
@@ -37,7 +37,7 @@ Types of one module only (a locate.js candidate, a decide.js plan, `fitCellCount
 - **Viewer**: `export class Viewer implements ViewerApi`, with typed fields; the callbacks are `ViewerCallbacks`.
 - **Libraries come from npm** (`package.json` pins the vendored versions; `assets/vendor/` is deleted):
   - JSZip: `import JSZip from 'jszip'` where `window.JSZip` was read; pure files keep taking `JSZip` as a parameter.
-  - pdf.js: keep the lazy load, `const pdfjsLib = await import('pdfjs-dist')`, worker from `import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'` → `GlobalWorkerOptions.workerSrc = workerUrl`. Remove the `file://` path (`pdf.embed.js`, `FigExtractPdfjsSource`, `pdfjsWorker`): the app is served by Vite now. Keep `FROM_DISK` exported only if other code reads it.
+  - pdf.js: keep the lazy load, `const pdfjsLib = await import('pdfjs-dist')`, worker from `import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'` → `GlobalWorkerOptions.workerSrc = workerUrl`. Remove the `file://` path (`pdf.embed.js`, `ColorDigitizerPdfjsSource`, `pdfjsWorker`): the app is served by Vite now. Keep `FROM_DISK` exported only if other code reads it.
   - OpenRouter SDK: `loadOpenRouterSdk` keeps returning `globalThis.OpenRouterSDK` when a test or mock set it, else `await import('@openrouter/sdk')` (lazy chunk) and returns that module (it exports `OpenRouter`).
   - Example files moved to `public/examples/` and are served at `examples/…` (relative to the page): `assets/examples/x` → `examples/x`.
 - **JSON Schemas** (schema.js `ACTIONS`, llm.js `RUNNER_TOOLS`, decide.js `DECISION_TOOLS`): `const ACTIONS: Record<string, ActionSpec> = {…}`. Schema pieces declared apart (`const point = { type: 'object', … }`) widen `'object'` to `string`: annotate them `const point: JsonSchema = …`.

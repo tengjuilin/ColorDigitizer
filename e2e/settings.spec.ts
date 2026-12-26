@@ -64,7 +64,7 @@ test('importing settings without a key does not send the own key to the URL in t
     mimeType: 'application/json',
     buffer: Buffer.from(
       JSON.stringify({
-        schema: 'figextract-settings',
+        schema: 'colordigitizer-settings',
         version: 1,
         agent: { base: 'https://example.com/api/v1', maxSteps: 12 },
       }),

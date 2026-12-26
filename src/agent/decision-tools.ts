@@ -13,12 +13,12 @@ import { createPanel, ticksWithT } from '../extract/project/project.ts';
 import type {
   ActionArgs,
   Box,
+  ColorDigitizerApi,
   DecideFn,
   DecisionArgsMap,
   DecisionImagePart,
   DecisionQuestion,
   DecisionTools,
-  FigExtractApi,
   HeatmapResult,
   Panel,
   Point,
@@ -99,7 +99,7 @@ const imagePart = (url: string): DecisionImagePart => ({ type: 'image_url', imag
 
 export function createDecisionTools(
   ws: Workspace,
-  api: FigExtractApi,
+  api: ColorDigitizerApi,
   {
     renderView,
     decide,

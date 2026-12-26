@@ -31,7 +31,7 @@ test('a project zip reopens with every tool and gives the same numbers', async (
   const mapCsv = (await app.download('#map-dl-csv')).text;
 
   const { name, data } = await app.download('#btn-export-zip');
-  expect(name).toBe('figextract-viridis.zip');
+  expect(name).toBe('colordigitizer-viridis.zip');
   const zip = await JSZip.loadAsync(data);
   const files = Object.keys(zip.files);
   expect(files).toEqual(expect.arrayContaining(['project.json', 'source/viridis.png', 'source/page-1.png']));

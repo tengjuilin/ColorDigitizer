@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "figextract",
+      "name": "colordigitizer",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
         "run",
@@ -11,7 +11,7 @@
       "port": 8010
     },
     {
-      "name": "figextract-alt",
+      "name": "colordigitizer-alt",
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
@@ -29,7 +29,7 @@
       "port": 8787
     },
     {
-      "name": "figextract-build",
+      "name": "colordigitizer-build",
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
