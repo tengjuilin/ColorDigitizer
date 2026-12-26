@@ -5,7 +5,7 @@ ColorDigitizer is a set of static web pages that turn scientific figures back in
 - `index.html`: landing page.
 - `extract.html`: five tools sharing the file, viewer and project zip: **Heatmap** (one value per grid cell), **ROI** (signal in regions, e.g. IVIS images), **Map** (near-continuous fields, value matrix and line profiles), **Plot** (bar, box, scatter and line plots) and **Polar** (pies, donuts, polar scatter plots). Switch with `#heatmap` / `#roi` / `#map` / `#plot` / `#polar`.
 
-Live at [tengjuilin.github.io/figextract-agents](https://tengjuilin.github.io/figextract-agents/). The app was called FigExtract Agents until 2026-12-25, and the repository keeps that address. The project was split from Colormeris on 2026-11-10 (history before that is shared); the colormap viewer stayed there.
+Live at [tengjuilin.github.io/ColorDigitizer](https://tengjuilin.github.io/ColorDigitizer/).
 
 ## Agents
 

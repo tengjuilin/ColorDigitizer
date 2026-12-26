@@ -1,6 +1,6 @@
 # ColorDigitizer
 
-Static web app (Landry lab, UC Berkeley; live at tengjuilin.github.io/figextract-agents) that turns scientific figures back into numbers. `extract.html` has five tools: heatmap, ROI, map, plot and polar. Heatmap, plot and polar also have an LLM agent, with two modes: *Agent only* and *Agent decision* (a decision model, Jev, locates things; the app snaps and counts). Split from Colormeris on 2026-11-10; the shared color code is the `colormeris` npm package.
+Static web app (tengjuilin.github.io/ColorDigitizer) that turns scientific figures back into numbers. `extract.html` has five tools: heatmap, ROI, map, plot and polar. Heatmap, plot and polar also have an LLM agent, with two modes: *Agent only* and *Agent decision* (a decision model, Jev, locates things; the app snaps and counts). The shared color code is the `colormeris` npm package.
 
 ## Read before you work on
 
@@ -8,7 +8,6 @@ Static web app (Landry lab, UC Berkeley; live at tengjuilin.github.io/figextract
 | --- | --- |
 | Any UI change | [docs/ui.md](docs/ui.md) (rules, wording, checklist) and [docs/react.md](docs/react.md) (store bridge, card pattern) |
 | Agents, or the pixel finders in `src/core/` they use | [src/agent/CLAUDE.md](src/agent/CLAUDE.md) (design decisions, mock runs) |
-| Plot and Polar tools | [FEATURE.md](FEATURE.md) (design, decisions, results; keep it current) |
 | Types | [docs/typescript.md](docs/typescript.md) |
 | Checking in the browser | [docs/testing.md](docs/testing.md) (hidden-pane and resize pitfalls) |
 | What is done or open | [docs/status.md](docs/status.md); research plan in [docs/research.md](docs/research.md) |
@@ -36,7 +35,6 @@ Static web app (Landry lab, UC Berkeley; live at tengjuilin.github.io/figextract
 - Overlays read colors at draw time with `ws.color(id)`.
 - Big modules are barrels at their old paths (`core/grid.ts` → `core/grid/`): import from the barrel.
 - After updating `colormeris`, check `src/testing/colormeris-golden.test.ts`.
-- The app was called FigExtract Agents until 2026-12-25; the GitHub repository and the live URL keep `figextract-agents`. Project and settings files with the old `figextract-*` schemas still open, and `readStored` (`src/extract/settings/storage.ts`) moves the old `figextract.*` localStorage keys.
 - `window.colordigitizer` (agent API) exists in every build; `globalThis.ColorDigitizer` (pure modules, for the console) only in dev.
 
 ## Conventions
