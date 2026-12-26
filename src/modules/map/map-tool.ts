@@ -25,6 +25,7 @@ import { formatNumber } from '@/shared/utils/tables.ts';
 import { isTextEntry } from '@/shared/utils/typing.ts';
 import { AXIS_MODE_TEXTS, createAxisEditor } from './axes/axis-edit.ts';
 import { setMapToolContext } from './cards/map-context.ts';
+import type { PlotLimits } from './cards/plot-limits.ts';
 import { createProfilePlot, type ProfilePlot } from './cards/profile-plot.ts';
 import { createSweep, type Sweep } from './cards/sweep.ts';
 import {
@@ -82,6 +83,8 @@ export interface MapToolState {
   overlay: Set<string>;
   /** Profile plot and CSV: 'raw', or divided by each 'max' or 'mean'. */
   profileNorm: string;
+  /** Panel id → typed limits of the profile plot's value axis (none: they follow the data). */
+  plotLimits: Map<string, PlotLimits>;
   /** Traced sample of a profile. */
   trace: { id: string; i: number } | null;
   sweep: MapSweep | null;
@@ -130,6 +133,7 @@ export function setupMapTool(ws: Workspace) {
     selectedId: null, // selected profile, edited in the card
     overlay: new Set(), // more selected profiles, plotted with it
     profileNorm: 'raw', // profile plot and CSV: 'raw', or divided by each 'max' or 'mean'
+    plotLimits: new Map(),
     trace: null, // {id, i}: traced sample of a profile (cards/profile-plot.ts)
     sweep: null, // the edited profile moving across the plot (cards/sweep.ts)
     sweepSpeed: 20,

@@ -29,7 +29,10 @@ test('a profile across an axis break is drawn on both sides of the gap', () => {
     y: null,
     value: i,
   })) as unknown as ProfileSample[];
-  const plot = createProfilePlot({ ws: { viewer: {} }, state: { trace: null } } as unknown as MapToolCore);
+  const plot = createProfilePlot({
+    ws: { viewer: {} },
+    state: { trace: null, plotLimits: new Map() },
+  } as unknown as MapToolCore);
   plot.attach(canvas);
   plot.drawProfiles(panel, [{ profile, samples, divisor: 1, color: '#000' }]);
   assert.deepEqual(

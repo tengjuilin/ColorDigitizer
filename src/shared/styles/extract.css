@@ -735,19 +735,18 @@ kbd {
   display: block;
   width: 100%;
   height: 140px;
-  margin-top: var(--space-2);
   cursor: crosshair;
   touch-action: none;
 }
-#profile-view .card-actions {
-  margin-top: var(--space-3);
-}
-#profile-edit .fields {
-  margin-top: var(--space-2);
+/* The fields and the plot are wrapped, so one `hidden` covers them; inside, rows keep the card's own gap. */
+#profile-view {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
 }
 /* Where the edited profile lies across the plot, above the profile plot. */
 .profile-at {
-  margin: var(--space-2) 0 0;
+  margin: 0;
   font-size: var(--fs-sm);
   color: var(--muted);
   font-variant-numeric: tabular-nums;

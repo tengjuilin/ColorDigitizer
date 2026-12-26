@@ -70,6 +70,7 @@ Known exceptions, which are the standard for their cards:
 - **Polar's Chart**: *Chart type* (Pie or donut, Polar scatter) comes first, then *Place center*. A pie then has its *Radius* and *Hole* (px). A polar scatter plot then has *Place radius ticks* + *Place angle ticks*, Radius scale and the two ticks' values per pair; *Angle unit* is in Options. The Hint says where angle 0 is and which way angles grow.
 - **Polar's Slices** (pie) and **Series** (polar scatter): one section that changes with the chart type. Slices: *Detect slices* (main step), *Add boundaries* + *Delete boundary*, the slices in row order (number with swatch, name, %), *Ring total*. Series: as Plot's Datasets without axes groups.
 - **Grid**: *Detect rows and columns* is a second block button right after Rows and Columns, since it fills them. *Read labels with AI* lives in the *Row and column labels* disclosure.
+- **Map's Profiles**: three disclosures at the end, named because there is more than one: *Profile options* (Width, Coordinates, Normalize), *Y axis options* (Minimum, Maximum; empty is `auto`) and *Sweep options* (user, 2026-12-25).
 - **Results** (all tools, one layout): head with toggles → `Notice` → summary `Hint` → fields (the measurement shown) → table → *Download CSV* (`MainStep`, primary) → `SplitActions` *Long CSV* + *Copy table* → `Options` (rarely changed settings such as Map's bin size). Results cards have no badge.
 
 ## 4. Buttons

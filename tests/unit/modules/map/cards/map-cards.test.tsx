@@ -13,6 +13,7 @@ import { AxesCard } from '@/modules/map/axes/axes-card.tsx';
 import { createAxisEditor, setAxisEditor } from '@/modules/map/axes/axis-edit.ts';
 import { setMapToolContext } from '@/modules/map/cards/map-context.ts';
 import { MapResultsCard } from '@/modules/map/cards/map-results-card.tsx';
+import type { PlotLimits } from '@/modules/map/cards/plot-limits.ts';
 import { ProfilesCard } from '@/modules/map/cards/profiles-card.tsx';
 import type { MapToolContext } from '@/modules/map/map-tool.ts';
 import { defaultSettings } from '@/shared/settings/settings.ts';
@@ -68,6 +69,7 @@ function setup(
     selectedId: null as string | null,
     overlay: new Set<string>(),
     profileNorm: 'raw',
+    plotLimits: new Map<string, PlotLimits>(),
     sweep: null as unknown,
     sweepSpeed: 20,
     sweepRunOff: false,
@@ -289,6 +291,30 @@ test('profiles: the sweep button toggles through the state, and the line-at text
   assert.equal(btn.textContent, 'Sweep');
   fireEvent.input($('profile-sweep-speed'), { target: { value: '40' } });
   assert.equal(t.state.sweepSpeed, 40);
+});
+
+test('profiles: the y axis limits are typed per panel, a reversed pair is reported, and Normalize clears them', () => {
+  const t = setup(ProfilesCard, { placed: true, profiles: 1 });
+  act(() => {
+    t.state.selectedId = t.panel.map.profiles[0].id;
+    notify();
+  });
+  const note = () => document.querySelector('#profile-y-options .summary-note')!.textContent;
+  assert.equal(note(), 'auto');
+  fireEvent.input($('profile-y-min'), { target: { value: '5' } });
+  assert.deepEqual(t.state.plotLimits.get(t.panel.id), { min: 5, max: null });
+  assert.equal(note(), '5 – auto');
+  fireEvent.input($('profile-y-max'), { target: { value: '2' } });
+  assert.equal($('profile-y-problem').textContent, 'Type a minimum below the maximum.');
+  fireEvent.input($('profile-y-max'), { target: { value: '20' } });
+  assert.equal(note(), '5 – 20');
+  assert.equal($('profile-y-problem').textContent, '');
+  // Width, Coordinates and Normalize are folded together.
+  for (const id of ['profile-width', 'profile-x', 'profile-norm'])
+    assert.equal($(id).closest('details')?.id, 'profile-options');
+  fireEvent.change($('profile-norm'), { target: { value: 'max' } });
+  assert.equal(t.state.plotLimits.size, 0);
+  assert.equal(note(), 'auto');
 });
 
 test('results: bin size and units commit to the panel, the toggles only redraw, downloads are enabled', () => {

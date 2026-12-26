@@ -23,6 +23,7 @@ import {
   MainStep,
   Notice,
   Options,
+  parseNumber,
 } from '@/shared/ui/index.ts';
 import { downloadCsv } from '@/shared/utils/results-actions.ts';
 import { safeFileName } from '@/shared/utils/tables.ts';
@@ -30,6 +31,7 @@ import { lengthPerPixel, profileAxisKey, profileDivisor, profileEndForLength, pr
 import { profileCsv, profilesCsv } from '../map-files.ts';
 import type { MapToolContext } from '../map-tool.ts';
 import { useMapTool } from './map-context.ts';
+import { AUTO_LIMITS, limitsNote, limitsReversed } from './plot-limits.ts';
 import { profileView, sweepAtText } from './profile-view.ts';
 import { UnitsSelect } from './units-select.tsx';
 
@@ -93,6 +95,7 @@ export function ProfilesCard() {
   const isMap = panel.tool === 'map';
   const sel: Profile | null = isMap ? mctx.selectedProfile() : null;
   const sweeping = !!state.sweep;
+  const limits = state.plotLimits.get(panel.id) ?? AUTO_LIMITS;
 
   const name = useBoundText((_p, v) => {
     const l = mctx.selectedProfile();
@@ -129,8 +132,16 @@ export function ProfilesCard() {
     w.changed();
   }
 
+  function changeLimit(end: 'min' | 'max', text: string) {
+    const id = w.activePanel().id;
+    state.plotLimits.set(id, { ...(state.plotLimits.get(id) ?? AUTO_LIMITS), [end]: parseNumber(text) });
+    notify({ light: true });
+  }
+
   function changeNorm(norm: string) {
     state.profileNorm = norm;
+    // Limits typed for the old scale would push the lines out of the plot.
+    state.plotLimits.clear();
     // The fixed value axis was measured in the old scale.
     if (state.sweep) {
       const p = w.activePanel();
@@ -177,7 +188,7 @@ export function ProfilesCard() {
       >
         Draw profile
       </MainStep>
-      <Actions>
+      <Actions hidden={n < 2 || shown.length === n}>
         <Btn
           id="profile-all"
           variant="subtle"
@@ -234,57 +245,10 @@ export function ProfilesCard() {
               {...length}
             />
           </Field>
-          <Field label="Width (± px)" title="Values are averaged over this many pixels on each side of the line">
-            <BoundInput
-              key={sel?.id}
-              id="profile-width"
-              kind="number"
-              min={0}
-              max={50}
-              step={1}
-              className="num"
-              value={sel?.halfWidth ?? ''}
-              {...width}
-            />
-          </Field>
         </Fields>
       </div>
       <div id="profile-view" hidden={!sel}>
         <Notice id="profile-problem">{view?.problem ?? ''}</Notice>
-        <Fields>
-          <Field
-            label="Coordinates"
-            title="How positions are given, shared with the Results card: axis values (needs axis ticks), pixels or scale-bar units. The plot's horizontal axis follows it."
-          >
-            {/* Shows what is plotted, which may be a fallback from the setting. */}
-            <UnitsSelect
-              id="profile-x"
-              panel={panel}
-              hasAxis={shown.some((l) => profileAxisKey(panel, l))}
-              value={len ? (len.kind === 'x' || len.kind === 'y' ? 'axis' : len.kind) : panel.map.units}
-              onChange={(units) =>
-                w.commit((p) => {
-                  p.map.units = units;
-                })
-              }
-            />
-          </Field>
-          <Field
-            label="Normalize"
-            title="Divide each profile by its own maximum or mean to compare shapes rather than signal levels"
-          >
-            <BoundSelect
-              id="profile-norm"
-              value={state.profileNorm}
-              options={[
-                { value: 'raw', label: 'Values' },
-                { value: 'max', label: 'Divide by max' },
-                { value: 'mean', label: 'Divide by mean' },
-              ]}
-              onChange={changeNorm}
-            />
-          </Field>
-        </Fields>
         <MainStep
           id="profile-sweep"
           variant="primary"
@@ -318,6 +282,78 @@ export function ProfilesCard() {
         >
           {csvLabel}
         </MainStep>
+        <Options summary="Profile options" id="profile-options" note={sel ? `± ${sel.halfWidth} px` : undefined}>
+          <Fields>
+            <Field label="Width (± px)" title="Values are averaged over this many pixels on each side of the line">
+              <BoundInput
+                key={sel?.id}
+                id="profile-width"
+                kind="number"
+                min={0}
+                max={50}
+                step={1}
+                className="num"
+                value={sel?.halfWidth ?? ''}
+                {...width}
+              />
+            </Field>
+            <Field
+              label="Coordinates"
+              title="How positions are given, shared with the Results card: axis values (needs axis ticks), pixels or scale-bar units. The plot's horizontal axis follows it."
+            >
+              {/* Shows what is plotted, which may be a fallback from the setting. */}
+              <UnitsSelect
+                id="profile-x"
+                panel={panel}
+                hasAxis={shown.some((l) => profileAxisKey(panel, l))}
+                value={len ? (len.kind === 'x' || len.kind === 'y' ? 'axis' : len.kind) : panel.map.units}
+                onChange={(units) =>
+                  w.commit((p) => {
+                    p.map.units = units;
+                  })
+                }
+              />
+            </Field>
+            <Field
+              label="Normalize"
+              title="Divide each profile by its own maximum or mean to compare shapes rather than signal levels"
+            >
+              <BoundSelect
+                id="profile-norm"
+                value={state.profileNorm}
+                options={[
+                  { value: 'raw', label: 'Values' },
+                  { value: 'max', label: 'Divide by max' },
+                  { value: 'mean', label: 'Divide by mean' },
+                ]}
+                onChange={changeNorm}
+              />
+            </Field>
+          </Fields>
+        </Options>
+        <Options summary="Y axis options" id="profile-y-options" note={limitsNote(limits)}>
+          <Notice id="profile-y-problem">{limitsReversed(limits) ? 'Type a minimum below the maximum.' : ''}</Notice>
+          <Fields>
+            {(['min', 'max'] as const).map((end) => (
+              <Field
+                key={end}
+                label={end === 'min' ? 'Minimum' : 'Maximum'}
+                title={`${end === 'min' ? 'Lowest' : 'Highest'} value on the plot's vertical axis, in the units plotted; empty: from the data. The CSV keeps every value.`}
+              >
+                <BoundInput
+                  key={panel.id}
+                  id={`profile-y-${end}`}
+                  kind="number"
+                  step="any"
+                  className="num"
+                  placeholder="auto"
+                  value={limits[end] ?? ''}
+                  onInput={(text) => changeLimit(end, text)}
+                />
+              </Field>
+            ))}
+          </Fields>
+        </Options>
         <Options summary="Sweep options">
           <Fields>
             <Field label="Speed (px/s)" title="How fast the profile moves when swept, in page pixels per second">

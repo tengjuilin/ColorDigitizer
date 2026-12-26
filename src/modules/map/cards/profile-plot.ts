@@ -5,6 +5,7 @@
 import type { Panel, Profile, ProfileSample } from '@/shared/types/index.ts';
 import { lengthPerPixel, profileXKind } from '../field.ts';
 import type { MapToolCore } from '../map-tool.ts';
+import { AUTO_LIMITS, plotRange } from './plot-limits.ts';
 
 /** A profile to plot: its samples, the divisor of the normalization and its color. */
 export interface Series {
@@ -128,7 +129,7 @@ export function createProfilePlot(mctx: MapToolCore) {
       [y0, y1] = fixed;
     }
     if (!Number.isFinite(y0)) return;
-    if (y1 - y0 < 1e-12) [y0, y1] = [y0 - 0.5, y1 + 0.5];
+    [y0, y1] = plotRange([y0, y1], state.plotLimits.get(panel.id) ?? AUTO_LIMITS);
     const pad = { l: 44, r: 8, t: 8, b: 30 };
     const W = cssW - pad.l - pad.r;
     const H = cssH - pad.t - pad.b;
@@ -137,6 +138,11 @@ export function createProfilePlot(mctx: MapToolCore) {
     ctx.strokeStyle = border;
     ctx.lineWidth = 1;
     ctx.strokeRect(pad.l + 0.5, pad.t + 0.5, W, H);
+    // Typed limits can leave values outside the axis: the lines are cut at the frame.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(pad.l, pad.t, W, H);
+    ctx.clip();
     for (const s of lines) {
       ctx.beginPath();
       // A gap where the line is outside the plot area or crosses an axis break.
@@ -156,6 +162,7 @@ export function createProfilePlot(mctx: MapToolCore) {
         if (shows(s, i) && (q.flagged || q.clipped)) ctx.fillRect(sx(s.xs[i]) - 1.5, sy(s.ys[i]) - 1.5, 3, 3);
       });
     }
+    ctx.restore();
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     ctx.fillStyle = muted;
     ctx.textBaseline = 'middle';
@@ -237,13 +244,16 @@ export function createProfilePlot(mctx: MapToolCore) {
     ctx.lineTo(Math.round(x) + 0.5, pad.t + H);
     ctx.stroke();
     ctx.restore();
-    ctx.beginPath();
-    ctx.arc(x, y, 4, 0, 2 * Math.PI);
-    ctx.fillStyle = line.color;
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = surface;
-    ctx.stroke();
+    // No dot for a value beyond the typed limits; the readout still gives it.
+    if (y >= pad.t && y <= pad.t + H) {
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, 2 * Math.PI);
+      ctx.fillStyle = line.color;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = surface;
+      ctx.stroke();
+    }
     const name = many ? `${line.profile.name} · ` : '';
     // Normalized values are followed by the value they come from.
     const value = line.divisor === 1 ? shortLabel(s.value) : `${shortLabel(line.ys[i])} (${shortLabel(s.value)})`;
