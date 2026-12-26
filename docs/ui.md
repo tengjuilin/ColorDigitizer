@@ -14,7 +14,7 @@ When a case is not covered here, ask the user before inventing a new pattern, th
 
 ## 2. Tokens
 
-All tokens are on `:root` in `src/styles/base.css`. Never hard-code a color, size, radius or z-index in a component or a page sheet. The only inline styles allowed are **data colors**: an overlay color from Settings → Colors, a region's or profile's swatch.
+All tokens are on `:root` in `src/shared/styles/base.css`. Never hard-code a color, size, radius or z-index in a component or a page sheet. The only inline styles allowed are **data colors**: an overlay color from Settings → Colors, a region's or profile's swatch.
 
 Shared components and tokens go in `base.css` (its "UI standard" block); rules for one page go in that page's sheet (`extract.css`, `landing.css`).
 
@@ -51,7 +51,7 @@ Code that draws on a canvas resolves a token through an element's computed `colo
 
 ## 3. Card anatomy
 
-A sidebar card is a `<section class="card" id="sec-…">` shell in `extract.html`, filled by a React component from `src/ui/`. From top to bottom:
+A sidebar card is a `<section class="card" id="sec-…">` shell in `extract.html`, filled by a React component from `src/shared/ui/`. From top to bottom:
 
 1. **Head** (`CardHead`): title (`h2`), optional `tag` (`optional`), status badge right after the title, then on the right either head actions (`IconBtn`s) or toggles (`Check`s, Results cards).
 2. **Status**: `Notice` (a problem) and `Hint` (live status, a results summary).
@@ -74,7 +74,7 @@ Known exceptions, which are the standard for their cards:
 
 ## 4. Buttons
 
-Always `Btn`, `MainStep` or `IconBtn` from `src/ui/`; never a raw `<button class="btn">` in a card.
+Always `Btn`, `MainStep` or `IconBtn` from `src/shared/ui/`; never a raw `<button class="btn">` in a card.
 
 | Variant | When |
 | --- | --- |
@@ -147,7 +147,7 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 - **No how-to text** in the sidebar or the Settings dialog: no gray sentences, no "No X yet. Click …", no explanation paragraphs. Guidance goes in `title` tooltips or *How it works*.
 - `Hint` is only live status (a results summary, agent status, a measured scale). `Notice` is only a problem. Both collapse when empty.
 - **Problems** (`Notice`, `panelProblem`) are one imperative sentence with the button's words, ending with a period: "Place the grid corners.", "Place the colorbar ends.", "Place the plot area.", "Add at least two ticks."
-- **Results summaries**: one line, segments joined by " · ", no final period. Size first (`9 × 12 cells`, `120 × 80 values`, `3 regions × 12 boxes`), then `range a – b` (en dash with spaces, `formatNumber`), then extras such as `4 flagged (ΔE > 10)`. Percentages use `pct()` (`src/extract/results-summary.ts`): one decimal, `<0.1%` for tiny shares.
+- **Results summaries**: one line, segments joined by " · ", no final period. Size first (`9 × 12 cells`, `120 × 80 values`, `3 regions × 12 boxes`), then `range a – b` (en dash with spaces, `formatNumber`), then extras such as `4 flagged (ΔE > 10)`. Percentages use `pct()` (`src/shared/utils/results-summary.ts`): one decimal, `<0.1%` for tiny shares.
 - **Tooltips**: one sentence without a final period; two or more sentences with periods. With a hotkey: "Description. Shortcut: {key}" (`hotkeyTitle` fills `{key}`; a tooltip that is only the shortcut is "Shortcut: {key}"). Fixed keys are written "(Delete or Backspace; ⌫ on a Mac)". Download tooltips describe the file's shape ("One row per grid row, as in the table"); Copy table's is "Copy the table to paste into a spreadsheet".
 - **Icon-only labels** read "Verb the object": "Add a panel", "Remove the scale bar", "Delete the region".
 - **Confirms** quote the name: `Delete panel "Fig 2f"?`. **Toasts** are full sentences: `Region deleted. Undo brings it back.`; errors pass `true` and are announced as alerts.
@@ -175,8 +175,8 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 
 ## 10. Checklist for a new or changed card
 
-1. Copy the pattern of `src/extract/workspace/cards/panels-card.tsx`; read [react.md](react.md).
-2. Build only from `src/ui/` (no raw `.btn`, `.field`, `.hint`, `.card-head` markup).
+1. Copy the pattern of `src/modules/sidebar/panels-card.tsx`; read [react.md](react.md).
+2. Build only from `src/shared/ui/` (no raw `.btn`, `.field`, `.hint`, `.card-head` markup).
 3. Follow the anatomy (section 3) and the variants (section 4); every button has an icon.
 4. Badge per section 5; words from the table in section 6; no how-to text.
 5. Ids `{card}-{object}-{action}` (`roi-dl-csv`, `axis-x-add`); keep existing ids, `data-hotkey` and `data-icon`, since hotkeys, the agent and tests find elements by them.

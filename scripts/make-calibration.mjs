@@ -1,11 +1,11 @@
-// Writes synthetic calibration heatmaps (known truth) to src/testing/fixtures/calibration/.
+// Writes synthetic calibration heatmaps (known truth) to tests/fixtures/calibration/.
 // One sequential, one diverging and one rainbow colormap. Each PNG has a 12 x 9 grid,
 // a vertical colorbar with three ticks, and a .json file with the true cell values and geometry, plus a .csv with the values in grid form (rows x cols).
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
-const OUT = new URL('../src/testing/fixtures/calibration/', import.meta.url);
+const OUT = new URL('../tests/fixtures/calibration/', import.meta.url);
 const W = 960,
   H = 660;
 const ROWS = 9,

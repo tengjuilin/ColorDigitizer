@@ -6,8 +6,9 @@ Static web app (tengjuilin.github.io/ColorDigitizer) that turns scientific figur
 
 | Area | Read |
 | --- | --- |
+| Where code goes, imports between folders | [docs/architecture.md](docs/architecture.md) |
 | Any UI change | [docs/ui.md](docs/ui.md) (rules, wording, checklist) and [docs/react.md](docs/react.md) (store bridge, card pattern) |
-| Agents, or the pixel finders in `src/core/` they use | [src/agent/CLAUDE.md](src/agent/CLAUDE.md) (design decisions, mock runs) |
+| Agents, or the pixel finders in `src/core/imaging/` they use | [src/modules/agent/CLAUDE.md](src/modules/agent/CLAUDE.md) (design decisions, mock runs) |
 | Types | [docs/typescript.md](docs/typescript.md) |
 | Checking in the browser | [docs/testing.md](docs/testing.md) (hidden-pane and resize pitfalls) |
 | What is done or open | [docs/status.md](docs/status.md); research plan in [docs/research.md](docs/research.md) |
@@ -28,13 +29,15 @@ Static web app (tengjuilin.github.io/ColorDigitizer) that turns scientific figur
 
 ## Architecture rules
 
-- Files are grouped by feature. **Pure** files have no DOM and have unit tests next to them. Each file or barrel starts with a comment saying what it holds: read that to find code.
+- `src/` has three layers: `core/` (pixel code, project, workspace), `modules/` (the five tools, agent, settings, sidebar cards) and `shared/` (ui, types, settings model, utils). Imports go downwards only, and tools do not import each other; `tests/unit/architecture.test.ts` checks this.
+- Imports are relative within a unit (`src/modules/plot`) and start with `@/` across units.
+- **Pure** files have no DOM and have unit tests in `tests/unit/`, at the same path as in `src/`. Each file or barrel starts with a comment saying what it holds: read that to find code.
 - The cards, Agent card and Settings are React; the viewer, overlays, results tables, plots and strips stay imperative behind refs.
-- `workspace/*.ts` modules share the private context `w` (`WorkspaceContext`) and call each other through it at call time.
+- `core/workspace/*.ts` files share the private context `w` (`WorkspaceContext`) and call each other through it at call time.
 - Every Plot and Polar edit goes through `plot-edit.ts` / `polar-edit.ts`, shared by clicks, cards and the agent API, so they cannot drift.
 - Overlays read colors at draw time with `ws.color(id)`.
-- Big modules are barrels at their old paths (`core/grid.ts` → `core/grid/`): import from the barrel.
-- After updating `colormeris`, check `src/testing/colormeris-golden.test.ts`.
+- Big modules are barrels (`core/imaging/grid.ts` → `core/imaging/grid/`): import from the barrel.
+- After updating `colormeris`, check `tests/integration/colormeris-golden.test.ts`.
 - `window.colordigitizer` (agent API) exists in every build; `globalThis.ColorDigitizer` (pure modules, for the console) only in dev.
 
 ## Conventions
@@ -42,13 +45,13 @@ Static web app (tengjuilin.github.io/ColorDigitizer) that turns scientific figur
 - Match the surrounding code: small functions, comments that explain *why*, existing naming. README and docs use short, plain sentences.
 - Commit only when the user says "commit". Messages have a short title and a body explaining why, ending with `Co-Authored-By: <model name>`. Do not push unless asked.
 - Formatting-only changes go in their own commit.
-- Add a unit test for pure logic (`x.test.ts` next to `x.ts`, Vitest with `node:assert/strict`); check browser behavior in the preview.
+- Add a unit test for pure logic (`src/a/x.ts` → `tests/unit/a/x.test.ts`, Vitest with `node:assert/strict`); check browser behavior in the preview.
 
 ### UI standard
 
 The full rules are in [docs/ui.md](docs/ui.md). The ones most often missed:
 
-- Build cards only from `src/ui/` components, and use the `:root` tokens in `base.css`, never hard-coded colors or sizes.
+- Build cards only from `src/shared/ui/` components, and use the `:root` tokens in `base.css`, never hard-coded colors or sizes.
 - No how-to text in the sidebar or Settings; guidance goes in tooltips or *How it works*.
 - A change asked for in one tool applies to every tool that shares the card.
 - When a case is not covered, ask the user, then add the answer to docs/ui.md.

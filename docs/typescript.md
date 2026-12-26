@@ -4,16 +4,16 @@ ColorDigitizer is strict TypeScript in ES modules, bundled by Vite (see CLAUDE.m
 
 ## Ground rules
 
-- `strict: true`. Pure modules (no DOM: `src/core`, `project/`, `settings/settings.ts`, `heatmap/sampling.ts`, `roi/geometry.ts`, `roi/quantify.ts`, `map/field.ts`, agent `schema`/`llm`/`decide`/`labels`) are fully typed: no `any`. Prefer `unknown` plus a check, `Record<string, unknown>` for open objects. Untrusted JSON read field by field uses the one `Raw` alias in project.ts / settings.ts.
+- `strict: true`. Pure modules (no DOM: `core/imaging`, `core/project`, `shared/settings`, `heatmap/sampling.ts`, `roi/geometry.ts`, `roi/quantify.ts`, `map/field.ts`, agent `schema`/`llm`/`decide`/`labels`) are fully typed: no `any`. Prefer `unknown` plus a check, `Record<string, unknown>` for open objects. Untrusted JSON read field by field uses the one `Raw` alias in project.ts / settings.ts.
 - No `any` anywhere: Biome's `noExplicitAny` is an error. A seam that really needs it carries a `biome-ignore` with the reason; casts that the types can't express yet are marked `// TODO(types)`.
-- `import type { … }` for types (`verbatimModuleSyntax`), always with the `.ts` extension: `import { colorStatus } from '../core/colorbar.ts'` (the shared color code comes from the `colormeris` package: `import { rgbToLab } from 'colormeris'`).
+- `import type { … }` for types (`verbatimModuleSyntax`), always with the `.ts` extension: `import { colorStatus } from '@/core/imaging/colorbar.ts'` (the shared color code comes from the `colormeris` package: `import { rgbToLab } from 'colormeris'`).
 - Every file starts with a comment saying what it does; comments explain why. Keep exported names stable: the agent API, docs/agent.md and tests use them.
 - Libraries come from npm (pinned in `package.json`): `import JSZip from 'jszip'`; pdf.js is loaded lazily in `pdf-loader.ts`; the OpenRouter SDK is a lazy `import('@openrouter/sdk')` in `openrouter-client.ts`, which returns a pre-set `globalThis.OpenRouterSDK` first (mocks). Static files are in `public/` and are fetched relative to the page (`examples/example.pdf`).
 - Formatting is Biome's; formatting-only changes go in their own commit.
 
 ## Types to use
 
-From `src/types/`: `Point`, `Box`, `Rgb`, `Lab`, `PixelImage` (ImageData-like; pure code takes this, not `ImageData`), `Project`, `Panel`, `Grid`, `Colorbar`, `Tick`, `TickWithT`, `Roi`, `ScaleBar`, `MapSettings`, `Profile`, `AxisTick`, `Review`, `SourceInfo`; results `HeatmapResult`, `RoiResult`, `MapResult`, `ColorbarSample`, `LabelledBin`, `PanelResult`, `ErrorResult`; `Settings`, `HotkeyAction`, `ColorItem`, `SettingsUi`; `Workspace`, `WorkspaceContext`, `ToolHooks`, `Mode`, `Handle`, `ViewerApi`, `DomEl`; agent `JsonSchema`, `ActionSpec`, `ActionResult`, `ColorDigitizerApi`, `Question`, `Decision`, `ChatMessage`, `ChatClient`, `RunSettings`, `ToolCallResult`, `DecisionRequest`, `DecideFn`; `ColormapData`. Globals (`window.JSZip`, `window.colordigitizer`, `globalThis.OpenRouterSDK`, `ColorDigitizerPdfjsSource`, `pdfjsWorker`) are declared in `src/types/globals.ts`.
+From `src/shared/types/`: `Point`, `Box`, `Rgb`, `Lab`, `PixelImage` (ImageData-like; pure code takes this, not `ImageData`), `Project`, `Panel`, `Grid`, `Colorbar`, `Tick`, `TickWithT`, `Roi`, `ScaleBar`, `MapSettings`, `Profile`, `AxisTick`, `Review`, `SourceInfo`; results `HeatmapResult`, `RoiResult`, `MapResult`, `ColorbarSample`, `LabelledBin`, `PanelResult`, `ErrorResult`; `Settings`, `HotkeyAction`, `ColorItem`, `SettingsUi`; `Workspace`, `WorkspaceContext`, `ToolHooks`, `Mode`, `Handle`, `ViewerApi`, `DomEl`; agent `JsonSchema`, `ActionSpec`, `ActionResult`, `ColorDigitizerApi`, `Question`, `Decision`, `ChatMessage`, `ChatClient`, `RunSettings`, `ToolCallResult`, `DecisionRequest`, `DecideFn`; `ColormapData`. Globals (`window.JSZip`, `window.colordigitizer`, `globalThis.OpenRouterSDK`, `ColorDigitizerPdfjsSource`, `pdfjsWorker`) are declared in `src/shared/types/globals.ts`.
 
 Types of one module only (a locate.js candidate, a decide.js plan, `fitCellCounts`' result) are declared in that module and exported if another module needs them. Let return types of pure functions be inferred unless a type above fits.
 
@@ -27,11 +27,11 @@ Types of one module only (a locate.js candidate, a decide.js plan, `fitCellCount
 - **Workspace modules** take the private context and return their members:
 
   ```ts
-  import type { HistoryMembers, WorkspaceContext } from '../../types/index.ts';
+  import type { HistoryMembers, WorkspaceContext } from '@/shared/types/index.ts';
   export function setupWorkspaceHistory(w: WorkspaceContext): HistoryMembers { … return { pushHistory, clearHistory, undo, redo, commit }; }
   ```
 
-  `HistoryMembers` is `Pick<WorkspaceContext, 'pushHistory' | …>`; likewise `OverlayMembers`, `InteractMembers`, `GridCardMembers`, `ColorbarCardMembers`, `PanelsMembers`, `SourceMembers`, `ExportMembers`, `HotkeysMembers`. In `workspace.ts` build the core object as `WorkspaceCore`, then `const w = core as WorkspaceContext;` before the setup loop, and `const ws: Workspace = {…}`. If a module's real signature differs from `WorkspaceContext`, fix the type in `src/types/workspace.ts` (the code wins) and say so in the report.
+  `HistoryMembers` is `Pick<WorkspaceContext, 'pushHistory' | …>`; likewise `OverlayMembers`, `InteractMembers`, `GridCardMembers`, `ColorbarCardMembers`, `PanelsMembers`, `SourceMembers`, `ExportMembers`, `HotkeysMembers`. In `workspace.ts` build the core object as `WorkspaceCore`, then `const w = core as WorkspaceContext;` before the setup loop, and `const ws: Workspace = {…}`. If a module's real signature differs from `WorkspaceContext`, fix the type in `src/shared/types/workspace.ts` (the code wins) and say so in the report.
 - **Tool hooks**: `ws.addTool({…} satisfies ToolHooks)`. `computeResult` returns the tool's result type (assignable to `PanelResult`).
 - **Tool contexts** `rctx` (roi-tool.js) and `mctx` (map-tool.js): declare `export interface RoiToolContext` / `MapToolContext` in roi-tool.ts / map-tool.ts; roi-overlay.ts, the cards in roi/cards/ and the cards in map/cards/ `import type` it (a type-only cycle is fine).
 - **Viewer**: `export class Viewer implements ViewerApi`, with typed fields; the callbacks are `ViewerCallbacks`.
@@ -54,10 +54,10 @@ The UI is React 19 (`.tsx`); [react.md](react.md) has the design. The typing rul
 
 ## Tests
 
-- Tests sit next to the module (`grid.ts` → `grid.test.ts`, `panels-card.tsx` → `panels-card.test.tsx`): `import { describe, test } from 'vitest'` and `import assert from 'node:assert/strict'`; helpers from `src/testing/helpers.ts`.
+- Unit tests mirror `src/` in `tests/unit/` (`src/core/imaging/grid.ts` → `tests/unit/core/imaging/grid.test.ts`); tests of several units together go in `tests/integration/`: `import { describe, test } from 'vitest'` and `import assert from 'node:assert/strict'`; helpers from `tests/helpers/images.ts`.
 - Fake timers: `vi.useFakeTimers({ toFake: ['setTimeout'] })`, `vi.advanceTimersByTime(ms)`, `vi.useRealTimers()`; stub globals with `vi.stubGlobal` before a dynamic `await import(...)` (see openrouter-client.test.ts).
 - Component tests start with `// @vitest-environment jsdom`, use `@testing-library/react` and call `afterEach(cleanup)` (Vitest has no globals).
-- `scripts/agent-docs.test.ts` fails when docs/agent.md is stale (`npm run docs`).
+- `tests/unit/scripts/agent-docs.test.ts` fails when docs/agent.md is stale (`npm run docs`).
 - Test values may need casts (`as Panel`); never weaken what a test checks.
 
 ## Watch for

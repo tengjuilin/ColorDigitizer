@@ -8,7 +8,7 @@ const CI = !!process.env.CI;
 const launch = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' };
 
 export default defineConfig({
-  testDir: 'e2e',
+  testDir: 'tests/e2e',
   // Failure screenshots and traces (git-ignored).
   outputDir: 'test-results',
   fullyParallel: true,

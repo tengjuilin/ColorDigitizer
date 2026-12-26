@@ -1,4 +1,4 @@
-// Writes synthetic chart figures with known truth to src/testing/fixtures/charts/ (npm run fixtures).
+// Writes synthetic chart figures with known truth to tests/fixtures/charts/ (npm run fixtures).
 // Each chart is drawn with real text on a canvas in headless Chrome (the installed one; CHROME_PATH to
 // override), in the style of matplotlib and GraphPad Prism figures in biology papers. The data are
 // generated first (seeded per chart, so a chart has the same values alone and on a composite page) and
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
 
-const OUT = new URL('../src/testing/fixtures/charts/', import.meta.url);
+const OUT = new URL('../tests/fixtures/charts/', import.meta.url);
 const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 const SINGLE = [
@@ -196,7 +196,7 @@ function browserLib() {
     }
     return rbox({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
   }
-  // Marker outlines as in src/testing/chart-paint.ts: size is the full width; triangles have their centroid on c.
+  // Marker outlines as in tests/helpers/chart-paint.ts: size is the full width; triangles have their centroid on c.
   function markerPath(ctx, x, y, shape, size) {
     const r = size / 2;
     const poly = (degs) =>

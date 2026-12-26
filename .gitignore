@@ -9,8 +9,11 @@ __pycache__
 
 # temporary excel file
 ~$*
-src/testing/real/*
-!src/testing/real/README.md
+tests/fixtures/real/*
+!tests/fixtures/real/README.md
+
+# Scratch probes and harnesses for real runs
+tests/tmp/
 
 .env
 .env.*

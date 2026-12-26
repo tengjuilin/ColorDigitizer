@@ -1,0 +1,887 @@
+/* Shared by every page: tokens, base, top bar, buttons and fields, the UI
+   standard components, notices, link buttons and the tool switcher. Each page
+   adds its own sheet: landing.css or extract.css. */
+
+/* Tokens (docs/ui.md, section 2). Each color is light-dark(light, dark): dark follows the system, and
+   data-theme="light" or "dark" on <html> forces one through color-scheme. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f5f7, #15171b);
+  --surface: light-dark(#ffffff, #1e2126);
+  --surface-2: light-dark(#f0f1f4, #262a30);
+  --border: light-dark(#dcdfe5, #353a42);
+  --text: light-dark(#1c1f24, #e6e8eb);
+  --muted: light-dark(#646b76, #9aa1ac);
+  --accent: light-dark(#3b47e0, #7f89ff);
+  --accent-contrast: light-dark(#ffffff, #0e1030);
+  --accent-soft: light-dark(#e7e9fd, #272c52);
+  --danger: light-dark(#c62a2a, #ff6b6b);
+  --danger-contrast: light-dark(#ffffff, #2a0606);
+  --warn-bg: light-dark(#fff4e0, #3a2c12);
+  --warn-text: light-dark(#7a4b00, #ffd58a);
+  --good-bg: light-dark(#e3f4e8, #17331f);
+  --good-text: light-dark(#14602d, #8fe0a8);
+  --good-dot: light-dark(#2aa15a, #4cc47a);
+  --decision-bg: light-dark(#efe3fa, #33244a);
+  --decision-text: light-dark(#6b3aa0, #d4b8f5);
+  --stage: light-dark(#d9dce2, #0f1114);
+  /* The logo's four squares, clockwise from the top left (brand mark; the favicon repeats them). */
+  --brand-1: #dfe3ff;
+  --brand-2: #5560f0;
+  --brand-3: #a3a9ff;
+  --brand-4: #2530e0;
+  /* Overlay colors; extract.html sets these from Settings → Colors (--region-color: the first region color). */
+  --grid-color: #e22bd0;
+  --bar-color: #f29900;
+  --flag-color: #ff3b30;
+  --highlight-color: #ffd400;
+  --region-color: #00e5ff;
+  /* Two control heights, one spacing scale, five text sizes. */
+  --control-h: 32px;
+  --control-h-sm: 28px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-base: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+  /* Stacking: sticky table heads, popovers (colormap picker), toasts, the start-up error banner. */
+  --z-sticky: 2;
+  --z-popover: 20;
+  --z-toast: 30;
+  --z-alert: 99;
+  /* The arrow of a select: the stroke of the button icons in --muted. An SVG image cannot read a token, so its
+     color is repeated here and in the two dark rules below. */
+  --select-arrow: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23646b76' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 9l7 7 7-7'/></svg>");
+  --shadow: 0 1px 2px rgba(20, 24, 32, 0.06), 0 2px 8px rgba(20, 24, 32, 0.06);
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --select-arrow: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa1ac' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 9l7 7 7-7'/></svg>");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --select-arrow: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa1ac' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 9l7 7 7-7'/></svg>");
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: var(--fs-base) / 1.45 var(--font);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+h2 {
+  font-size: var(--fs-md);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: var(--fs-sm);
+}
+.spacer {
+  flex: 1;
+}
+
+/* Top bar */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: var(--fs-lg);
+  margin-right: 8px;
+}
+.brand-mark {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  background: conic-gradient(
+    from -90deg,
+    var(--brand-1) 0 25%,
+    var(--brand-2) 0 50%,
+    var(--brand-3) 0 75%,
+    var(--brand-4) 0
+  );
+}
+.source-label {
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Takes the free space of the top bar, so a message never moves or wraps the buttons. */
+.status-msg {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* Buttons & fields */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-h);
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+.btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  background: var(--accent);
+}
+/* Utility actions (Overlay all, the × of a table row, the top bar's Undo, Redo and Settings): no border, but a
+   hover background so they still read as buttons. */
+.btn.subtle {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.btn.subtle:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.btn.danger {
+  color: var(--danger);
+}
+.btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+}
+/* Toggles and modes: .active and aria-pressed are set together (ws.setPressed). A pressed toggle keeps its
+   fill on hover, so it never looks released under the pointer. */
+.btn.active,
+.btn[aria-pressed="true"],
+.btn.active:hover:not(:disabled),
+.btn[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+input[type="text"],
+input[type="search"],
+input[type="number"],
+input[type="url"],
+input[type="password"],
+select,
+textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 5px 8px;
+  min-height: var(--control-h);
+  width: 100%;
+}
+/* Our own arrow instead of the browser's: as large as a button icon, as far from the edge as the text. */
+select {
+  appearance: none;
+  padding-right: 26px;
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 14px;
+  text-overflow: ellipsis;
+}
+textarea {
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+}
+input.num {
+  width: 84px;
+}
+/* One focus ring for everything focusable: buttons (chips, the Settings nav), fields, links (the tool switch),
+   disclosures and role="button" areas such as the drop zone. */
+:is(button, input, select, textarea, a, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+input[type="range"] {
+  width: 110px;
+  accent-color: var(--accent);
+}
+input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.field > input,
+.field > select,
+.field > textarea {
+  color: var(--text);
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-md);
+  cursor: pointer;
+  user-select: none;
+}
+
+/* ---- UI standard components. The sidebar rules apply to extract.html. See "UI standard" in CLAUDE.md. ---- */
+/* Every button, input and select in the sidebar has one height, so mixed rows line up. */
+.extract .sidebar .btn,
+.extract .sidebar input:not([type="checkbox"]):not([type="range"]),
+.extract .sidebar select {
+  height: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: var(--fs-md);
+}
+.extract .sidebar .btn {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+/* One row of actions per card; a danger action goes last, pushed to the right. */
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.card-actions > .btn.danger:last-of-type {
+  margin-left: auto;
+}
+
+/* Fields side by side on a grid, inputs aligned at the bottom. */
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--space-2) 10px;
+  align-items: end;
+}
+.fields > .field input,
+.fields > .field select {
+  width: 100%;
+}
+
+/* Sidebar and Settings dialog fields: one per row, label on the left, control on the right.
+   Numbers are short and right-aligned; selects and text fill the column.
+   .field.stack puts the label above (textareas). */
+:is(.extract .sidebar, .settings-pane) .fields {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+:is(.extract .sidebar, .settings-pane) .field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 62%);
+  align-items: center;
+  column-gap: var(--space-2);
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+:is(.extract .sidebar, .settings-pane) .field > :is(input, select, textarea, div, .range-row, .input-pair) {
+  grid-column: 2;
+  min-width: 0;
+}
+:is(.extract .sidebar, .settings-pane) .field > input[type="number"] {
+  justify-self: end;
+  width: 100%;
+  max-width: 8.5em;
+}
+:is(.extract .sidebar, .settings-pane) .field.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+:is(.extract .sidebar, .settings-pane) .field .range-row {
+  justify-self: end;
+}
+/* A number with its unit on one row: Length [1][cm]. */
+:is(.extract .sidebar, .settings-pane) .input-pair {
+  display: flex;
+  gap: 6px;
+}
+:is(.extract .sidebar, .settings-pane) .input-pair > input {
+  flex: 1;
+  min-width: 0;
+}
+:is(.extract .sidebar, .settings-pane) .input-pair > select {
+  width: auto;
+  flex: none;
+}
+
+/* A card's main step spans the card. */
+.btn.block {
+  display: flex;
+  width: 100%;
+}
+/* Paired actions (Add ticks + Type a tick, Add x + y ticks, shapes) share the
+   card's width in equal halves; an odd one out takes half. */
+.card-actions.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.card-actions.split > .btn {
+  width: 100%;
+  min-width: 0;
+}
+/* Icon-only buttons (with title and aria-label), e.g. in a card head. */
+.head-actions {
+  display: flex;
+  gap: 6px;
+}
+/* Segmented toggle (one choice of a few, e.g. the Agent card's mode): joined
+   buttons, the chosen one pressed. */
+.segmented {
+  display: flex;
+  gap: 0;
+}
+.segmented > .btn {
+  font-size: var(--fs-xs);
+  padding: 0 var(--space-2);
+  border-radius: 0;
+}
+.segmented > .btn:first-child {
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+}
+.segmented > .btn:last-child {
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  margin-left: -1px;
+}
+.segmented > .btn[aria-pressed="true"] {
+  position: relative;
+  z-index: 1;
+}
+/* Square, wherever it sits: card heads, the view bar, the Settings dialog's close button. The sidebar line
+   outweighs the sidebar's button padding above. */
+.btn.icon-only,
+.extract .sidebar .btn.icon-only {
+  width: var(--control-h-sm);
+  min-width: var(--control-h-sm);
+  padding: 0;
+  gap: 0;
+}
+
+/* Button icons: data-icon names one of the masks below; the icon takes the text color. */
+.btn[data-icon]::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+/* Hotkey cap: data-key is set from the current hotkeys (settings-dialog.js). */
+.btn[data-key]:not([data-key=""]):not([data-no-cap])::after {
+  content: attr(data-key);
+  margin-left: 2px;
+  padding: 0 4px;
+  min-width: 16px;
+  line-height: 15px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  opacity: 0.75;
+}
+.btn[data-icon="place"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='7'/><path d='M12 2v5M12 17v5M2 12h5M17 12h5'/></svg>");
+}
+.btn[data-icon="plus"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 5v14M5 12h14'/></svg>");
+}
+.btn[data-icon="zoom"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='7'/><path d='M21 21l-5-5M8 11h6M11 8v6'/></svg>");
+}
+.btn[data-icon="trash"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7'/></svg>");
+}
+.btn[data-icon="download"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3v12M7 10l5 5 5-5M4 21h16'/></svg>");
+}
+.btn[data-icon="copy"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect x='9' y='9' width='12' height='12' rx='2'/><path d='M5 15H3V3h12v2'/></svg>");
+}
+.btn[data-icon="detect"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='18' height='18' rx='1'/><path d='M3 9h18M3 15h18M9 3v18M15 3v18'/></svg>");
+}
+.btn[data-icon="type"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h4L19 9l-4-4L4 16zM13 7l4 4'/></svg>");
+}
+.btn[data-icon="ai"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 3v4M17 5h4'/></svg>");
+}
+.btn[data-icon="ruler"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2'/></svg>");
+}
+.btn[data-icon="line"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 18L18 6'/><circle cx='5' cy='19' r='2'/><circle cx='19' cy='5' r='2'/></svg>");
+}
+.btn[data-icon="layers"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3l9 5-9 5-9-5zM3 13l9 5 9-5'/></svg>");
+}
+.btn[data-icon="play"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M7 4l13 8-13 8z'/></svg>");
+}
+.btn[data-icon="pause"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M8 5v14M16 5v14'/></svg>");
+}
+.btn[data-icon="stop"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect x='6' y='6' width='12' height='12' rx='1'/></svg>");
+}
+.btn[data-icon="reset"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 12a9 9 0 1 0 3-6.7M3 4v5h5'/></svg>");
+}
+.btn[data-icon="settings"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M9.7 5.2L9.8 1.8L14.2 1.8L14.3 5.2L16.7 6.6L19.7 5.0L21.9 8.8L19.1 10.6L19.1 13.4L21.9 15.2L19.7 19.0L16.7 17.4L14.3 18.8L14.2 22.2L9.8 22.2L9.7 18.8L7.3 17.4L4.3 19.0L2.1 15.2L4.9 13.4L4.9 10.6L2.1 8.8L4.3 5.0L7.3 6.6z'/><circle cx='12' cy='12' r='3'/></svg>");
+}
+
+.btn[data-icon="check"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 12l5 5L20 6'/></svg>");
+}
+.btn[data-icon="minus"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12h14'/></svg>");
+}
+.btn[data-icon="close"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 6l12 12M18 6L6 18'/></svg>");
+}
+.btn[data-icon="undo"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 14L4 9l5-5'/><path d='M4 9h10a6 6 0 0 1 0 12h-3'/></svg>");
+}
+.btn[data-icon="redo"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M15 14l5-5-5-5'/><path d='M20 9H10a6 6 0 0 0 0 12h3'/></svg>");
+}
+.btn[data-icon="prev"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M15 5l-7 7 7 7'/></svg>");
+}
+.btn[data-icon="next"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 5l7 7-7 7'/></svg>");
+}
+.btn[data-icon="upload"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 21V9M7 14l5-5 5 5M4 3h16'/></svg>");
+}
+.btn[data-icon="ellipse"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><ellipse cx='12' cy='12' rx='9' ry='6'/></svg>");
+}
+.btn[data-icon="rect"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect x='4' y='6' width='16' height='12' rx='1'/></svg>");
+}
+.btn[data-icon="polygon"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3l9 7-4 10H7L3 10z'/></svg>");
+}
+.btn[data-icon="agent"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect x='4' y='7' width='16' height='12' rx='3'/><path d='M12 3v4M9 12v2M15 12v2'/></svg>");
+}
+.btn[data-icon="decision"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3v6M12 9l-6 6M12 9l6 6'/><circle cx='6' cy='18' r='2'/><circle cx='18' cy='18' r='2'/></svg>");
+}
+/* GitHub's own mark: solid, unlike the stroke icons. */
+.btn[data-icon="github"] {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8'/></svg>");
+}
+/* The last two icons of the top bar are larger, and the GitHub mark has the full text color. */
+.topbar .btn.icon-only:is([data-icon="settings"], [data-icon="github"])::before {
+  width: 20px;
+  height: 20px;
+}
+.topbar .btn.subtle[data-icon="github"] {
+  color: var(--text);
+}
+
+/* Selectable items (panels, regions, other pages). Pills, so they never look like actions. */
+.chip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip-list:empty {
+  display: none;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  height: var(--control-h-sm);
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.chip:hover {
+  border-color: var(--muted);
+}
+.chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip-meta {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+.chip .status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+.chip .status-dot.done {
+  background: var(--good-dot);
+}
+.chip .status-dot.rejected {
+  background: var(--danger);
+}
+
+/* Help text: one muted size; empty hints take no space. */
+.hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.hint:empty {
+  display: none;
+}
+.tag {
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.head-note {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+
+/* Disclosures: rarely changed settings fold away under a summary line. */
+details.options {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-2);
+}
+details.options > summary,
+.help > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+  user-select: none;
+}
+details.options > summary {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+details.options > summary:hover {
+  color: var(--text);
+}
+details.options > summary::-webkit-details-marker,
+.help > summary::-webkit-details-marker {
+  display: none;
+}
+details.options > summary::before,
+.help > summary::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border-left: 5px solid currentColor;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform 0.15s;
+  flex: none;
+}
+details.options[open] > summary::before,
+.help[open] > summary::before {
+  transform: rotate(90deg);
+}
+.summary-note {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.options-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: var(--space-2);
+}
+.range-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+}
+.range-row input[type="range"] {
+  flex: 1;
+  width: auto;
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: var(--fs-md);
+}
+.notice:empty {
+  display: none;
+}
+
+/* Colormap picker (modules/sidebar/map-picker.tsx): a search field with a list of
+   maps and their strips. Used by the colorbar card. */
+.cmap-paint {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.cmap-paint.qual {
+  image-rendering: pixelated;
+}
+.cmap-mini {
+  display: inline-block;
+  width: 64px;
+  height: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  vertical-align: middle;
+  flex: none;
+}
+.cmap-rc-pick {
+  position: relative;
+}
+/* Border, radius, colors and font come from the shared input rule above. */
+.cmap-rc-pick input {
+  height: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  width: 180px;
+  padding: 0 8px;
+}
+.cmap-rc-maps {
+  position: absolute;
+  z-index: var(--z-popover);
+  top: calc(100% + 4px);
+  left: 0;
+  width: max(100%, 260px);
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+.cmap-rc-maps [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.cmap-rc-maps [role="option"]:hover,
+.cmap-rc-maps [role="option"].active {
+  background: var(--accent-soft);
+}
+.cmap-rc-maps [aria-selected="true"] .cmap-rc-opt-name {
+  font-weight: 650;
+}
+.cmap-rc-opt-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+}
+.cmap-rc-opt-group {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.cmap-rc-group {
+  padding: 6px 10px 2px;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.cmap-rc-none {
+  padding: 6px 10px;
+  color: var(--muted);
+}
+/* In the sidebar the picker's control column is narrow: the list drops under
+   the whole field row instead, so it never sticks out of the card. */
+.extract .sidebar .field:has(.cmap-rc-pick) {
+  position: relative;
+}
+.extract .sidebar .cmap-rc-pick {
+  position: static;
+}
+.extract .sidebar .cmap-rc-pick input {
+  width: 100%;
+}
+.extract .sidebar .cmap-rc-maps {
+  left: 0;
+  right: 0;
+  width: auto;
+}
+
+.btn.link,
+button.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Narrow screens: the document scrolls instead of the panes. */
+@media (max-width: 820px) {
+  body {
+    overflow: auto;
+    height: auto;
+  }
+  .source-label {
+    max-width: 100%;
+    order: 10;
+    flex-basis: 100%;
+  }
+}
+
+/* Tool switcher in the top bar */
+a.brand {
+  color: inherit;
+  text-decoration: none;
+}
+.tool-switch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.tool-switch a {
+  padding: 4px 12px;
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  text-decoration: none;
+  font-size: var(--fs-md);
+  font-weight: 550;
+}
+.tool-switch a:hover {
+  color: var(--text);
+}
+.tool-switch a[aria-current="page"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}

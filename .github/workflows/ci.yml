@@ -26,7 +26,7 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # The build in a real browser (e2e/): the Chrome that ubuntu-latest ships, so nothing is downloaded.
+  # The build in a real browser (tests/e2e/): the Chrome that ubuntu-latest ships, so nothing is downloaded.
   e2e:
     runs-on: ubuntu-latest
     steps:
