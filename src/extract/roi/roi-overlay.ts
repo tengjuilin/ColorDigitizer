@@ -10,7 +10,7 @@ import type { RoiToolContext } from './roi-tool.ts';
 
 // ROI tool, DOM: what the tool draws over the image (regions with their
 // labels, edit handles, the scale bar, the signal mask, previews while
-// drawing) and the status-bar hover text. Set up by roi-tool.ts.
+// drawing) and the readout hover text. Set up by roi-tool.ts.
 //
 // rctx: { ws, state, selectedRoi, roiColor, regionAt, instances } (see roi-tool.ts).
 export function setupRoiOverlay(rctx: RoiToolContext) {

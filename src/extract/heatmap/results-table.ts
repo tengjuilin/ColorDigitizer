@@ -6,7 +6,7 @@ import { joinSummary, pct } from '../results-summary.ts';
 
 // The heatmap Results card's table, built with the DOM (up to 1000 × 1000 cells, with a hover highlight
 // that adds a class to one td), so the React card hosts it through a ref instead of rendering it. Also the
-// cell texts the table and the status bar share.
+// cell texts the table and the readout share.
 
 /** Why an off-map cell has no value. */
 export const OFF_MAP: Record<string, string> = {

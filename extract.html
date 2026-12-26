@@ -23,13 +23,13 @@
       <a href="#plot" data-tool-link="plot" hidden>Plot</a>
       <a href="#polar" data-tool-link="polar" hidden>Polar</a>
     </nav>
-    <button id="btn-open" type="button" class="btn primary" data-icon="upload" title="Open a PDF, an image or a saved project (.zip)">Open file…</button>
+    <button id="btn-open" type="button" class="btn primary" data-icon="upload" title="Open a PDF, an image or a saved project (.zip)">Open</button>
     <input id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.bmp,.webp,.svg,.zip,image/*,application/pdf,application/zip" hidden>
     <span id="source-label" class="source-label muted">No file loaded</span>
-    <span class="spacer"></span>
+    <span id="status-msg" class="status-msg"></span>
     <button id="btn-undo" type="button" data-no-cap class="btn icon-only subtle" data-icon="undo" title="Undo (Ctrl+Z, ⌘Z on a Mac)" data-hotkey="undo" data-title="Undo" disabled aria-label="Undo"></button>
     <button id="btn-redo" type="button" data-no-cap class="btn icon-only subtle" data-icon="redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y, ⇧⌘Z on a Mac)" data-hotkey="redo" data-title="Redo" disabled aria-label="Redo"></button>
-    <button id="btn-export-zip" type="button" class="btn icon-only" data-icon="download" title="Export project (.zip): save the file, every panel and the results in one zip, to reopen later" disabled aria-label="Export project (.zip)"></button>
+    <button id="btn-export-zip" type="button" class="btn" data-icon="download" title="Save the project (.zip): the file, every panel and the results in one zip, to reopen later" disabled>Save</button>
     <button id="btn-settings" type="button" class="btn icon-only subtle" data-icon="settings" title="Settings: agent, matching, hotkeys and colors" aria-haspopup="dialog" aria-label="Settings"></button>
   </header>
 
@@ -42,14 +42,14 @@
           <li>Add one panel per heatmap.</li>
           <li><b>Grid</b>: click the outer top-left and bottom-right corners of the heatmap, then set rows, columns and labels.</li>
           <li><b>Colorbar</b>: click the two ends of the colorbar along its middle, then click at least two tick marks and type their values.</li>
-          <li>Check the results (toggle <i>Show reconstruction</i> to compare colors), then download CSV or export the project zip to reload later.</li>
+          <li>Check the results (toggle <i>Show reconstruction</i> to compare colors), then download CSV or save the project to reload later.</li>
         </ol>
         <ol data-tool="roi" hidden>
           <li>Open a PDF, PNG or JPG of the figure, for example an IVIS luminescence image (or drop / paste it). For PDFs pick the page and resolution.</li>
           <li><b>Grid</b> (optional): if the animals are arranged in boxes, click the outer top-left and bottom-right corners of the grid, then check rows, columns and box names.</li>
           <li><b>Colorbar</b>: click the two ends of the colorbar, then click at least two ticks and type their values (e.g. <code>0.4e8</code> for 0.4 × 10⁸).</li>
           <li><b>Regions</b>: draw ellipses (Shift = circle), rectangles (Shift = square) or polygons. A region drawn in one box is copied into every box; drag a copy to nudge it in that box only.</li>
-          <li>Grayscale pixels (the photo) count as no signal. Read the results table, download the CSV, or export the project zip.</li>
+          <li>Grayscale pixels (the photo) count as no signal. Read the results table, download the CSV, or save the project.</li>
         </ol>
         <ol data-tool="map" hidden>
           <li>Open a figure with a near-continuous map: a spectroscopy map, a fluorescence image with a calibration bar (or drop / paste it).</li>
@@ -57,20 +57,20 @@
           <li><b>Colorbar</b>: click the two ends of the colorbar, then click at least two ticks and type their values.</li>
           <li><b>Scale</b> (optional): for images without axes, click both ends of a scale bar and type its length. Profiles can then be plotted in µm, mm, …</li>
           <li><b>Axes</b> (optional): click two or more labelled ticks on each axis and type their values. Without them, coordinates are pixels.</li>
-          <li><b>Results</b>: bin size 1 gives one value per pixel; larger bins take the median and smooth out JPEG noise. <b>Profiles</b> give values along a line. Download CSVs or export the project zip.</li>
+          <li><b>Results</b>: bin size 1 gives one value per pixel; larger bins take the median and smooth out JPEG noise. <b>Profiles</b> give values along a line. Download CSVs or save the project.</li>
         </ol>
         <p class="muted" data-tool="map" hidden>Published images are usually compressed and contrast-adjusted: values are in the units of the colorbar as displayed, the colorbar limits how many levels can be told apart, and colors at its ends may be clipped (<i>Show flags</i>).</p>
         <ol data-tool="plot" hidden>
           <li>Open a PDF, PNG or JPG with a bar, box, scatter or line plot (or drop / paste it). PDFs render at 432 dpi in this tool. Add one panel per plot.</li>
           <li><b>Axes</b>: pick the plot type. A bar or box plot needs two points on its value axis, a scatter or line plot two on each axis: click a labelled tick (points snap to tick marks; Alt places them where you click), then type its value.</li>
           <li><b>Datasets</b>: add a legend group per legend entry (<i>Pick color</i> takes its color from a click), then <i>Add points</i>. In a bar or box plot, click each legend group's center value once per axes group: a bar top, a mean or a median. Clicking an axes group again moves its point. Error bar ends go in a legend group of their own. Drag a point to move it; Delete removes the selected one.</li>
-          <li>Bar and box plots: there are as many axes groups as the legend group with the most points. Name them in the Datasets card. Download the CSV or export the project zip.</li>
+          <li>Bar and box plots: there are as many axes groups as the legend group with the most points. Name them in the Datasets card. Download the CSV or save the project.</li>
         </ol>
         <ol data-tool="polar" hidden>
           <li>Open a PDF, PNG or JPG with a pie, donut or polar scatter plot (or drop / paste it). PDFs render at 432 dpi in this tool. Add one panel per chart.</li>
           <li><b>Chart</b>: pick the chart type and <i>Place center</i>. On a pie or donut the click snaps onto the circle when it finds one clearly; otherwise a second click on the edge finds the circle through it (with Alt, or when none is found there, your clicks set the center and radius). Drag the circles, or type Radius and Hole, to adjust them. A polar scatter plot needs two radius ticks (labelled rings) and two angle ticks (labelled angles); click each and type its value. Without angle ticks, 0° is at 3 o'clock and angles grow counter-clockwise.</li>
           <li><b>Slices</b> (pie): <i>Detect slices</i>, then fix them: <i>Add boundaries</i> splits a slice, a boundary's handle drags, Delete removes the selected boundary. Name the slices; a <i>Ring total</i> turns shares into values. Rows start at 12 o'clock and go clockwise.</li>
-          <li><b>Series</b> (polar scatter): add a series per legend entry, then <i>Add points</i>. Download the CSV or export the project zip.</li>
+          <li><b>Series</b> (polar scatter): add a series per legend entry, then <i>Add points</i>. Download the CSV or save the project.</li>
         </ol>
         <p class="muted">Switch tools at the top at any time: the file and every tool's work stay, and one project zip holds everything. Scroll to zoom, drag to pan, ← → to flip PDF pages, drag handles to adjust. Esc cancels, Ctrl+Z (⌘Z on a Mac) undoes; change the hotkeys in <i>Settings</i>. Everything runs in your browser; files are never uploaded, except page images sent to OpenRouter when you run the agent.</p>
       </details>
@@ -138,6 +138,12 @@
       </div>
       <div class="viewbar" id="view-tools" hidden>
         <span id="source-info" class="source-info"></span>
+        <span id="readout" class="readout">
+          <span id="status-pos"></span>
+          <span id="status-swatch" class="swatch" hidden></span>
+          <span id="status-color"></span>
+          <span id="status-cell"></span>
+        </span>
         <span id="pdf-controls" class="viewbar-group" hidden>
           <button type="button" class="btn icon-only" id="page-prev" data-icon="prev" data-no-cap aria-label="Previous page" title="Previous page (←)" data-hotkey="prevPage" data-title="Previous page"></button>
           <input id="page-input" type="number" min="1" value="1" class="num" aria-label="Page">
@@ -161,14 +167,6 @@
           <button type="button" class="btn active" id="toggle-overlay" title="Show the grid and colorbar overlay" aria-pressed="true">Overlay</button>
         </span>
       </div>
-      <footer class="statusbar" id="statusbar">
-        <span id="status-pos"></span>
-        <span id="status-swatch" class="swatch" hidden></span>
-        <span id="status-color"></span>
-        <span id="status-cell"></span>
-        <span class="spacer"></span>
-        <span id="status-msg"></span>
-      </footer>
     </div>
   </main>
   <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title"></dialog>

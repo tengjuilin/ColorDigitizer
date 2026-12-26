@@ -140,7 +140,7 @@ export function extractMap(img: PixelImage, panel: Panel): MapResult {
 
 // Per-channel median of nu × nv pixels spread over the bin centred at
 // (u, v) of size du × dv. Page points put pixel i at [i, i + 1), as in the
-// status bar, so a point is read at p − 0.5. (sampleCell in core/grid.ts
+// readout, so a point is read at p − 0.5. (sampleCell in core/grid.ts
 // reads pixel i at i; with full-size bins that reaches half a pixel past
 // the plot area.)
 // Reused typed buffers (one pass per channel, sorted in place), so reading a

@@ -59,7 +59,7 @@ Tool contexts reach the cards through small modules built with `createToolContex
 
 ## What stays imperative
 
-- Extract: the viewer, overlays and `interact.ts`; the mode, view and status bars (updated on every pointer move); toast, empty state, dropzone and top bar; the results tables (up to 1000 × 1000 cells, hover highlight `td.hl`); the profile plot and the sweep (writes through refs each frame, no notify); the colorbar strip.
+- Extract: the viewer, overlays and `interact.ts`; the mode and view bars (the view bar's readout is updated on every pointer move); toast, empty state, dropzone and top bar; the results tables (up to 1000 × 1000 cells, hover highlight `td.hl`); the profile plot and the sweep (writes through refs each frame, no notify); the colorbar strip.
 
 A component hosts these through a ref and draws in a layout effect. Never let React and imperative code write the same attribute or class of one element.
 

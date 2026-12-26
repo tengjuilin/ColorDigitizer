@@ -322,7 +322,7 @@ table.ticks tr.invalid input,
   font-size: var(--fs-sm);
 }
 
-/* Source, page and zoom controls, one row above the status bar */
+/* Image size, readout under the pointer, page and zoom controls */
 .viewbar {
   display: flex;
   align-items: center;
@@ -364,7 +364,7 @@ table.ticks tr.invalid input,
 }
 .viewbar select {
   width: auto;
-  padding: 2px 6px;
+  padding: 2px 26px 2px 8px;
 }
 #page-count {
   color: var(--muted);
@@ -382,20 +382,17 @@ table.ticks tr.invalid input,
 .source-info {
   color: var(--muted);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-  flex: 1 1 160px;
 }
 
-.statusbar {
+/* Position, color and value under the pointer. Its width never depends on its text, so moving the pointer
+   cannot wrap the view bar and resize the viewer; a long value is cut with an ellipsis. */
+.readout {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 28px;
-  padding: 4px 12px;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
+  gap: var(--space-2);
+  flex: 1 1 200px;
+  min-width: 0;
+  margin-left: var(--space-1);
   font-family: var(--mono);
   font-size: var(--fs-sm);
   color: var(--muted);
@@ -408,16 +405,20 @@ table.ticks tr.invalid input,
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   display: inline-block;
+  flex: none;
 }
 #status-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text);
 }
 
-/* Above the view bar and status bar (about 72 px together), so it never covers the zoom controls; above
+/* Above the view bar (about 36 px), so it never covers the zoom controls; above
    popovers too. */
 .toast {
   position: fixed;
-  bottom: 88px;
+  bottom: 52px;
   left: 50%;
   transform: translateX(-50%);
   padding: 10px 16px;

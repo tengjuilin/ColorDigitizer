@@ -8,7 +8,7 @@ import { barTicksAfterDrag, dragRectCorner } from './drag-math.ts';
 
 // Pointer input on the viewer: clicks while placing the grid, colorbar and
 // ticks, dragging handles (grid corners, colorbar ends, the bar, ticks) and
-// the status bar under the pointer. Tool handles go to the tool's hooks.
+// the readout under the pointer (view bar). Tool handles go to the tool's hooks.
 //
 // w is the workspace's private context (workspace.ts). Other modules'
 // functions are called through it at call time (setMode, commit, changed, focusTick, ...).
@@ -201,7 +201,7 @@ export function setupWorkspaceInteract(w: WorkspaceContext): InteractMembers {
       if (k) Object.assign(k, pointAtT(cb.start!, cb.end!, projectT(cb.start!, cb.end!, p)));
     }
     w.changed({ light: true });
-    // The viewer reports no hover while a handle is dragged: without this the status line kept the readout from
+    // The viewer reports no hover while a handle is dragged: without this the readout kept the text from
     // before the drag (a slice's old share) until the pointer moved again after the drop.
     onHover(p);
   }

@@ -152,7 +152,7 @@ export function sampleProfile(img: PixelImage, panel: Panel, profile: Profile): 
   if (length < 1) return { error: 'Profile is too short.' };
   const { read } = prepareColorbar(img, panel);
   const n = Math.round(length) + 1;
-  // Page points put pixel i at [i, i + 1), as in the status bar; the
+  // Page points put pixel i at [i, i + 1), as in the readout; the
   // colorbar sampler reads pixel i at i.
   const line = sampleColorbar(
     img,

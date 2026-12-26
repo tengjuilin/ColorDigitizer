@@ -108,6 +108,7 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 - One field per row: label on the left, control on the right (`Field`). Textareas use `Field stack` (label above). Never put a button on a field's row.
 - Labels are short, in sentence case, and name the object ("Measurement", not "Show"). Units go in the label in parentheses: `Bin size (px)`, `Width (± px)`, `Speed (px/s)`. A number with a selectable unit uses `InputPair` (Length [1][cm]) and no Unit label. Explanations go in `title`.
 - Numbers are short and right-aligned; selects and text inputs fill the column.
+- The arrow of a select is `--select-arrow` (`base.css`): the button icons' stroke and size in the muted color, 8 px from the edge. Never the browser's own arrow.
 - Select options are plain text: `Log10`, not `Log₁₀`; `Divide by max`, not `÷ each max`. Put explanations in the option's or field's `title`, not in parentheses in the option.
 - Placeholders show an example value (`sk-or-…`, `0.5`), never an instruction.
 - Bind inputs with `BoundInput` / `BoundSelect` (keeps the draft while typing); an API key uses `SecretInput`.
@@ -166,8 +167,8 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 
 ## 9. Pages and bars
 
-- **Top bar** (both pages): brand (logo + name, linking to the landing page, with `title`), the tool switch, then page actions. On the extract page: Open file… (primary), the file name, then Undo, Redo, Export project (.zip), Settings, each with an icon.
-- **View bar**: page flips, zoom − / % / +, Fit, Crosshair, Overlay; size and page count on the left. The file name is shown once, in the top bar.
+- **Top bar** (both pages): brand (logo + name, linking to the landing page, with `title`), the tool switch, then page actions. On the extract page: Open (primary), the file name, the status message ("Rendering page 2…"), then Undo, Redo, Save (the project as a .zip), Settings, each with an icon. Open and Save have text; the others are icon-only (user, 2026-12-25).
+- **View bar**: page flips, zoom − / % / +, Fit, Crosshair, Overlay; on the left the image size, then the readout under the pointer (x, y, color, value), then the page controls. It is the only bar under the viewer (user, 2026-12-25). The readout's width does not depend on its text, so hovering never resizes the viewer. The file name is shown once, in the top bar.
 - **Settings dialog**: a nav of sections (Agent, Matching, View, Hotkeys, Colors, Apps, Import and export), each pane a column of `Field`s with the same rules as the sidebar. Reset buttons read "Reset all X" and are danger, last. Export and Import pair up: "Export settings (.zip)" / "Import settings (.zip)".
 - **Apps** (Settings → Apps; user, 2026-12-25): which tools the navigation bar and the landing page (links and cards) show. Plot and Polar are off by default. An app that is off still opens from a link or undo, and its tab shows while it is the one in use. The last app that is on cannot be turned off. "App" is the word for a tool in this setting only. Every link to a tool carries `data-tool-link`; a new default also goes in the `hidden` attributes of both HTML pages.
 - **Landing page**: one card per tool that is on in Settings → Apps, titled with the tool's name as in the tool switch (Heatmap, ROI, Map), a one-line description, three bullets and an "Open the X tool →" link. Its bar uses the extract page's `.tool-switch`, with no tool current. The card images share one style (user, 2026-12-25): flat shapes in the logo's blues, the picked or read part in orange, no text, no colorbars, the same drawn area (`landing.css`).

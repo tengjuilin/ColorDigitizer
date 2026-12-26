@@ -110,7 +110,7 @@ export function MapResultsCard() {
       <Fields>
         <Field
           label="Coordinates"
-          title="How x and y are reported in the CSVs and the status bar: axis values (with axis ticks), pixels from the plot's top-left corner, or scale-bar lengths from that corner. Shared with the profile plot's X axis."
+          title="How x and y are reported in the CSVs and the view bar: axis values (with axis ticks), pixels from the plot's top-left corner, or scale-bar lengths from that corner. Shared with the profile plot's X axis."
         >
           {/* With one axis calibrated, 'axis' reports the other in length or pixels. */}
           <UnitsSelect

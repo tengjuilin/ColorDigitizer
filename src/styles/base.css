@@ -57,6 +57,9 @@
   --z-popover: 20;
   --z-toast: 30;
   --z-alert: 99;
+  /* The arrow of a select: the stroke of the button icons in --muted. An SVG image cannot read a token, so its
+     color is repeated here and in the two dark rules below. */
+  --select-arrow: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23646b76' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 9l7 7 7-7'/></svg>");
   --shadow: 0 1px 2px rgba(20, 24, 32, 0.06), 0 2px 8px rgba(20, 24, 32, 0.06);
   --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -66,6 +69,12 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --select-arrow: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa1ac' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 9l7 7 7-7'/></svg>");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --select-arrow: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa1ac' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 9l7 7 7-7'/></svg>");
+  }
 }
 
 * {
@@ -152,6 +161,16 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Takes the free space of the top bar, so a message never moves or wraps the buttons. */
+.status-msg {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
 
 /* Buttons & fields */
 .btn {
@@ -228,6 +247,16 @@ textarea {
   padding: 5px 8px;
   min-height: var(--control-h);
   width: 100%;
+}
+/* Our own arrow instead of the browser's: as large as a button icon, as far from the edge as the text. */
+select {
+  appearance: none;
+  padding-right: 26px;
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 14px;
+  text-overflow: ellipsis;
 }
 textarea {
   resize: vertical;
@@ -484,7 +513,7 @@ input[type="checkbox"] {
   --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 12a9 9 0 1 0 3-6.7M3 4v5h5'/></svg>");
 }
 .btn[data-icon="settings"] {
-  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7h9M17 7h3M4 17h3M11 17h9'/><circle cx='15' cy='7' r='2'/><circle cx='9' cy='17' r='2'/></svg>");
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M10.2 4.8L10.4 1.9L13.6 1.9L13.8 4.8L15.8 5.7L18.0 3.7L20.3 6.0L18.3 8.2L19.2 10.2L22.1 10.4L22.1 13.6L19.2 13.8L18.3 15.8L20.3 18.0L18.0 20.3L15.8 18.3L13.8 19.2L13.6 22.1L10.4 22.1L10.2 19.2L8.2 18.3L6.0 20.3L3.7 18.0L5.7 15.8L4.8 13.8L1.9 13.6L1.9 10.4L4.8 10.2L5.7 8.2L3.7 6.0L6.0 3.7L8.2 5.7z'/><circle cx='12' cy='12' r='3'/></svg>");
 }
 
 .btn[data-icon="check"] {
