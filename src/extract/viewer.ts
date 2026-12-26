@@ -12,8 +12,8 @@ import { isFormField, isPressable } from './typing.ts';
 // onDragStart/onDragMove/onDragEnd instead of panning (drawing tools).
 
 const DRAG_THRESHOLD = 4;
-// The zoom and crosshair without Settings (cb.view): an 8× zoom 132 px across, 1 px lines.
-const VIEW: ViewSettings = { zoom: 8, zoomSize: 132, zoomCrosshair: true, crosshairWidth: 1 };
+// The zoom and crosshair without Settings (cb.view): a 4× zoom 200 px across, 1 px lines.
+const VIEW: ViewSettings = { zoom: 4, zoomSize: 200, zoomCrosshair: true, crosshairWidth: 1 };
 
 interface PointerState {
   id: number;

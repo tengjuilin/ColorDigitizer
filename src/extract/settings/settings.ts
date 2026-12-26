@@ -133,7 +133,7 @@ export function hexToRgb(hex: string): Rgb {
 }
 
 // The zoom (loupe) and crosshair; bounds keep the zoom useful and on screen.
-export const VIEW_DEFAULTS: ViewSettings = { zoom: 8, zoomSize: 132, zoomCrosshair: true, crosshairWidth: 1 };
+export const VIEW_DEFAULTS: ViewSettings = { zoom: 4, zoomSize: 200, zoomCrosshair: true, crosshairWidth: 1 };
 export const VIEW_LIMITS = {
   zoom: [2, 32],
   zoomSize: [64, 400],
