@@ -115,6 +115,28 @@ export function createInstanceCache() {
   };
 }
 
+/** The bounds of a copy's outline, kept with the copy (its outline never changes, see createInstanceCache). */
+export function instanceBounds(inst: RoiInstance): Box {
+  let b = boundsCache.get(inst);
+  if (!b) {
+    b = boundsOf(inst.outline);
+    boundsCache.set(inst, b);
+  }
+  return b;
+}
+const boundsCache = new WeakMap<RoiInstance, Box>();
+
+/**
+ * Whether p is inside a copy, as pointInPolygon tells, but reading the outline only near it: a hover asks this of
+ * every copy of every region. The margin keeps a point on the very edge with pointInPolygon, whose rounding decides.
+ */
+export function pointInInstance(p: Point, inst: RoiInstance) {
+  const b = instanceBounds(inst);
+  const m = 1e-3;
+  if (p.x < b.x0 - m || p.x > b.x1 + m || p.y < b.y0 - m || p.y > b.y1 + m) return false;
+  return pointInPolygon(p, inst.outline);
+}
+
 export function pointInPolygon(p: Point, poly: Point[]) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {

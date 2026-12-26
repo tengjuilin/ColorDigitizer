@@ -2,7 +2,7 @@
 // Matching takes about 30 ms (identifyColorbar with `within` skips maps that cannot win), waits until the bar
 // stops moving and is cached per bar position; the tick values only decide the direction. The result goes into a
 // module cache and a state bump re-renders the card.
-import { cmapData, suggestColormap } from 'colormeris';
+import { cmapData, mapColors, suggestColormap } from 'colormeris';
 import { useEffect, useState } from 'react';
 import { makeValueFn, sampleColorbar } from '@/core/imaging/colorbar.ts';
 import { ticksWithT } from '@/core/project/project.ts';
@@ -19,6 +19,24 @@ export function resetBarMatchCache() {
   cache = null;
 }
 
+// The first match of a page also decodes the library's thousand maps, a good part of its long task. colormeris keeps
+// them (mapColors), so they are decoded in idle moments while the bar settles: the match starts at the same time as
+// ever and does itself whatever is left. One short step per callback, so a click or a frame never waits for more.
+const DECODE_STEP = 48; // maps, about 2 ms
+let decoding = false;
+
+function decodeLibraryWhenIdle() {
+  if (decoding || typeof requestIdleCallback !== 'function') return;
+  decoding = true;
+  let next = 0;
+  const step = () => {
+    for (const m of cmapData.maps.slice(next, next + DECODE_STEP)) mapColors(m);
+    next += DECODE_STEP;
+    if (next < cmapData.maps.length) requestIdleCallback(step);
+  };
+  requestIdleCallback(step);
+}
+
 /**
  * The latest match while the panel has a bar and no known colormap, else null. After the bar moves, the previous
  * match stays shown until the new one is computed, as before.
@@ -31,6 +49,7 @@ export function useBarMatch(w: WorkspaceContext, panel: Panel): BarMatchResult {
   const panelId = panel.id;
   useEffect(() => {
     if (!key || cache?.key === key) return;
+    decodeLibraryWhenIdle();
     const timer = setTimeout(() => {
       const p = w.app.project.panels.find((x) => x.id === panelId);
       const image = p && w.app.pages.get(p.page)?.imageData;

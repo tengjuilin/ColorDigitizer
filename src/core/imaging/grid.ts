@@ -7,7 +7,8 @@
 // The code lives in src/core/imaging/grid/, one file per concern; this file only
 // re-exports it:
 //   geometry.ts      bilinear mapping, anchors, cell lookup and sample bounds
-//   sampling.ts      readPixel, sampleCell, dotRadius
+//   sampling.ts      readPixel, sampleCell, dotRadius (cellSampler, dotMeasurer: the same for many cells)
+//   median-color.ts  the median color of a list of pixels (cells, map bins)
 //   text.ts          suppressText (text printed in cells)
 //   size-detect.ts   detectGridSize and its edge profile / period helpers
 //   fit-evidence.ts  border evidence along an axis (for fitCellCounts)
@@ -26,7 +27,8 @@ export {
   outerCorners,
   rectCorners,
 } from './grid/geometry.ts';
-export { dotRadius, readPixel, sampleCell } from './grid/sampling.ts';
+export { medianColorAt, pixelBuffer } from './grid/median-color.ts';
+export { cellSampler, dotMeasurer, dotRadius, readPixel, sampleCell } from './grid/sampling.ts';
 export {
   autocorrelation,
   bestCount,

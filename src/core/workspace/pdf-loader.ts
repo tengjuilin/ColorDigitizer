@@ -145,18 +145,33 @@ export function canvasImageData(canvas: HTMLCanvasElement) {
   return canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-export function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
-  return new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not encode PNG.'))), 'image/png'),
-  );
+// canvas.toBlob, without its waits: Chrome encodes in idle time, and a still page has none after a click until a
+// timeout ends the wait (1 to 7 s a picture, for 50 ms of work). Asking for frames meanwhile gives it idle time
+// between them. The picture is the same.
+async function encodeCanvas(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob | null> {
+  let frame = 0;
+  const nextFrame = () => {
+    frame = requestAnimationFrame(nextFrame);
+  };
+  nextFrame();
+  try {
+    return await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+  } finally {
+    cancelAnimationFrame(frame);
+  }
+}
+
+export async function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  const blob = await encodeCanvas(canvas, 'image/png');
+  if (!blob) throw new Error('Could not encode PNG.');
+  return blob;
 }
 
 // canvas.toDataURL without blocking: the browser encodes off the main thread
 // (a 1568 px PNG for the decision model took ~70 ms with toDataURL).
 export async function canvasDataUrl(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<string> {
-  const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(`Could not encode ${type}.`))), type, quality),
-  );
+  const blob = await encodeCanvas(canvas, type, quality);
+  if (!blob) throw new Error(`Could not encode ${type}.`);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);

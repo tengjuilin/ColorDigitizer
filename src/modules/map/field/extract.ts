@@ -3,9 +3,9 @@
 // colorbar. The values (extractFieldValues) depend only on the image, corners, colorbar, settings and bin; the
 // coordinates (coords.ts fieldCoords) are added apart, so the Map tool caches the values alone.
 
-import { deltaE76, medianInPlace, onWhite } from 'colormeris';
+import { deltaE76 } from 'colormeris';
 import { colorAtT } from '@/core/imaging/colorbar.ts';
-import { bilinear, gridPixelSize, invertBilinear, readPixel } from '@/core/imaging/grid.ts';
+import { gridPixelSize, invertBilinear, medianColorAt, pixelBuffer, readPixel } from '@/core/imaging/grid.ts';
 import { colorbarProblem } from '@/core/project/project.ts';
 import type {
   ColorbarSample,
@@ -58,12 +58,20 @@ export function colorbarLevels(samples: ColorbarSample[]) {
 export function extractFieldValues(img: PixelImage, panel: Panel): FieldValues | ErrorResult {
   const error = mapProblem(panel);
   if (error) return { error };
-  const { samples, read } = prepareColorbar(img, panel);
+  const { samples, read, readLevels } = prepareColorbar(img, panel);
   const { width, height, rows, cols } = mapSize(panel);
   const corners = panel.grid.corners!;
   // Pixels read per bin side: one per pixel of the bin, at least one.
   const nu = Math.max(1, Math.round(width / cols));
   const nv = Math.max(1, Math.round(height / rows));
+  const onePixel = nu === 1 && nv === 1;
+  const d = img.data;
+  // An opaque pixel is read without making an array for it.
+  const readOne = (q: number) =>
+    d[q + 3] === 255
+      ? readLevels(d[q], d[q + 1], d[q + 2])
+      : read(readPixel(img, (q / 4) % img.width, Math.floor(q / 4 / img.width)));
+  const { maxDeltaE } = panel.settings;
   const n = rows * cols;
   const values = new Float64Array(n);
   const ts = new Float32Array(n);
@@ -79,14 +87,17 @@ export function extractFieldValues(img: PixelImage, panel: Panel): FieldValues |
   };
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const rgb = sampleBin(img, corners, (c + 0.5) / cols, (r + 0.5) / rows, 1 / cols, 1 / rows, nu, nv);
-      const hit = read(rgb);
+      const u = (c + 0.5) / cols;
+      const v = (r + 0.5) / rows;
+      const hit = onePixel
+        ? readOne(pixelAt(img, corners, u, v))
+        : read(sampleBin(img, corners, u, v, 1 / cols, 1 / rows, nu, nv));
       const i = r * cols + c;
       values[i] = hit.value;
       ts[i] = hit.t;
       deltaE[i] = hit.deltaE;
       let f = hit.clip;
-      if (hit.deltaE > panel.settings.maxDeltaE) f |= FLAG_DELTA_E;
+      if (hit.deltaE > maxDeltaE) f |= FLAG_DELTA_E;
       flags[i] = f;
       if (f & FLAG_DELTA_E) stats.flagged++;
       if (f & FLAG_LOW) stats.clippedLow++;
@@ -143,9 +154,6 @@ export function extractMap(img: PixelImage, panel: Panel): MapResult {
 // readout, so a point is read at p − 0.5. (sampleCell in core/imaging/grid.ts
 // reads pixel i at i; with full-size bins that reaches half a pixel past
 // the plot area.)
-// Reused typed buffers (one pass per channel, sorted in place), so reading a
-// bin allocates nothing per pixel.
-let binBuf = [new Float64Array(0), new Float64Array(0), new Float64Array(0)];
 function sampleBin(
   img: PixelImage,
   corners: Corners,
@@ -156,15 +164,9 @@ function sampleBin(
   nu: number,
   nv: number,
 ): Rgb {
-  if (nu === 1 && nv === 1) {
-    const p = bilinear(corners, u, v);
-    return readPixel(img, p.x - 0.5, p.y - 0.5);
-  }
-  const n = nu * nv;
-  if (binBuf[0].length < n) binBuf = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
-  const [r, g, b] = binBuf;
+  const at = pixelBuffer(nu * nv);
   const [tl, tr, br, bl] = corners;
-  const { width: W, height: H, data: d } = img;
+  const { width: W, height: H, data } = img;
   let k = 0;
   for (let j = 0; j < nv; j++) {
     const vv = v + ((j + 0.5) / nv - 0.5) * dv;
@@ -173,25 +175,29 @@ function sampleBin(
     const ly = tl.y + vv * (bl.y - tl.y);
     const sx = tr.x + vv * (br.x - tr.x) - lx;
     const sy = tr.y + vv * (br.y - tr.y) - ly;
-    for (let i = 0; i < nu; i++, k++) {
+    for (let i = 0; i < nu; i++) {
       const uu = u + ((i + 0.5) / nu - 0.5) * du;
-      // readPixel(img, p.x - 0.5, p.y - 0.5), inlined.
+      // The pixel readPixel(img, p.x - 0.5, p.y - 0.5) reads.
       const xi = Math.min(W - 1, Math.max(0, Math.round(lx + uu * sx - 0.5)));
       const yi = Math.min(H - 1, Math.max(0, Math.round(ly + uu * sy - 0.5)));
-      const q = (yi * W + xi) * 4;
-      const a = d[q + 3] / 255;
-      if (a >= 1) {
-        r[k] = d[q];
-        g[k] = d[q + 1];
-        b[k] = d[q + 2];
-      } else {
-        r[k] = onWhite(d[q], a);
-        g[k] = onWhite(d[q + 1], a);
-        b[k] = onWhite(d[q + 2], a);
-      }
+      at[k++] = (yi * W + xi) * 4;
     }
   }
-  return [medianInPlace(r.subarray(0, n)), medianInPlace(g.subarray(0, n)), medianInPlace(b.subarray(0, n))];
+  return medianColorAt(data, at, k);
+}
+
+// Offset in the image data of the pixel that readPixel(img, p.x - 0.5, p.y - 0.5) reads at p = bilinear(corners,
+// u, v), written out: with bins of one pixel, every pixel of the plot area goes through it.
+function pixelAt({ width: W, height: H }: PixelImage, [tl, tr, br, bl]: Corners, u: number, v: number) {
+  const a = (1 - u) * (1 - v);
+  const b = u * (1 - v);
+  const c = u * v;
+  const d = (1 - u) * v;
+  const x = a * tl.x + b * tr.x + c * br.x + d * bl.x;
+  const y = a * tl.y + b * tr.y + c * br.y + d * bl.y;
+  const xi = Math.min(W - 1, Math.max(0, Math.round(x - 0.5)));
+  const yi = Math.min(H - 1, Math.max(0, Math.round(y - 0.5)));
+  return (yi * W + xi) * 4;
 }
 
 // RGBA pixels (one per bin) of the reconstruction: each value repainted with

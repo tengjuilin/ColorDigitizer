@@ -211,7 +211,11 @@ export function AgentCard() {
   // Questions come from the API (async), so they are fetched after changes settle and after a run.
   const refreshQuestions = useCallback(async () => {
     if (!w.app.sourceCanvas) return setQuestions([]);
-    const r = await agentDeps().api.run('get_questions');
+    const { api } = agentDeps();
+    // Only answered questions can be escalated. Asking builds the results of every panel, so not after each edit
+    // of a project that has no answers.
+    if (api.log?.().decisions.length === 0) return setQuestions([]);
+    const r = await api.run('get_questions');
     setQuestions(((r.ok ? r.result : []) as Question[]).filter((q) => q.escalated));
   }, [w]);
   const version = store.getFullVersion();

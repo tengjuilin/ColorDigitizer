@@ -80,6 +80,15 @@ export function setupPolarTool(ws: Workspace) {
     const s = ws.activePanel().polar.series.find((x) => x.id === id);
     return s ? hex(s.rgb) : PALETTE[0];
   };
+  // seriesColor for one redraw, looking each series up once: there can be thousands of points.
+  function seriesColors() {
+    const colors = new Map<string, string>();
+    return (id: string) => {
+      let c = colors.get(id);
+      if (c === undefined) colors.set(id, (c = seriesColor(id)));
+      return c;
+    };
+  }
   function activeSeries() {
     const polar = ws.activePanel().polar;
     return polar.series.find((s) => s.id === state.seriesId) ?? polar.series[0] ?? null;
@@ -213,16 +222,17 @@ export function setupPolarTool(ws: Workspace) {
     } else {
       drawRadialTicks(ctx, v, polar, c);
       drawAngleTicks(ctx, v, polar, c);
+      const colorOf = seriesColors();
       for (const q of polar.points) {
         const s = v.toScreen(q);
         const sel = state.selected?.kind === 'point' && state.selected.id === q.id;
         ctx.beginPath();
         ctx.arc(s.x, s.y, sel ? 6 : 4, 0, TAU);
         if (sel) {
-          ctx.fillStyle = seriesColor(q.seriesId);
+          ctx.fillStyle = colorOf(q.seriesId);
           ctx.fill();
         }
-        strokeDual(ctx, seriesColor(q.seriesId), sel ? 2 : 1.5);
+        strokeDual(ctx, colorOf(q.seriesId), sel ? 2 : 1.5);
       }
     }
     drawHandle(ctx, v, c, lineColor(), 'circle');

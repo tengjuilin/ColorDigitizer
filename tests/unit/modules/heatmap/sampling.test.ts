@@ -238,3 +238,49 @@ test('off-map cells have no value and a reason; cells past an end clamp to it', 
   assert.deepEqual(res.counts, { cells: 5, ok: 1, flagged: 0, clamped: 1, offMap: 3, empty: 0, open: 1 });
   assert.ok(Math.abs(res.clampedShare - 0.2) < 1e-12);
 });
+
+// Colors and matches are kept between extractions of one image: a panel changed in place must give what a first
+// extraction of it gives (a new image object with the same pixels has nothing kept).
+test('extractPanel after any change in place equals a first extraction', () => {
+  const { img, panel } = setup(rectCorners({ x: 20, y: 20 }, { x: 120, y: 220 }), 8, 4);
+  setPixel(img, 40, 40, [250, 0, 250]);
+  panel.colorbar.ticks = [
+    { x: 158, y: 200, value: 2 },
+    { x: 152, y: 40, value: 8 },
+  ];
+  const { grid, colorbar, settings } = panel;
+  const changes: Record<string, () => void> = {
+    nothing: () => {},
+    'a corner': () => (grid.corners![0].x += 3.25),
+    'a corner back': () => (grid.corners![0].x -= 3.25),
+    rows: () => (grid.rows = 9),
+    cols: () => (grid.cols = 5),
+    'sample size': () => (grid.sampleFraction = 0.9),
+    'cell shape': () => (grid.shape = 'circle'),
+    'corner anchor': () => (grid.anchor = 'centers'),
+    'the bar': () => (colorbar.start!.y -= 10),
+    'its width': () => (colorbar.halfWidth += 2),
+    'a tick value': () => (colorbar.ticks[0]!.value = 3),
+    'a tick position': () => (colorbar.ticks[1]!.y! += 4),
+    'the scale': () => (colorbar.scale = 'log10'),
+    'the largest distance': () => (settings.maxDeltaE = 1),
+    'the distance formula': () => (settings.distance = 'de76'),
+    'a known colormap': () => (colorbar.colormap = { name: 'viridis', reversed: false }),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    change();
+    assert.deepStrictEqual(extractPanel(img, panel), extractPanel({ ...img }, panel), `after changing ${name}`);
+  }
+});
+
+test('extractPanel gives new cells each time, so a result can be edited', () => {
+  const { img, panel } = setup(rectCorners({ x: 20, y: 20 }, { x: 120, y: 220 }), 3, 3);
+  panel.colorbar.ticks = [
+    { x: 158, y: 200, value: 2 },
+    { x: 152, y: 40, value: 8 },
+  ];
+  const first = extractPanel(img, panel) as HeatmapResult;
+  const value = first.cells[0][0].value;
+  first.cells[0][0].value = 99;
+  assert.equal((extractPanel(img, panel) as HeatmapResult).cells[0][0].value, value);
+});

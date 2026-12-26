@@ -38,7 +38,15 @@ function paintStrip(canvas: HTMLCanvasElement, colors: Rgb[]) {
   const ctx2d = canvas.getContext('2d');
   if (!ctx2d || typeof ImageData === 'undefined') return; // jsdom has no canvas
   const img = new ImageData(canvas.width, 1);
-  colors.forEach((c, i) => img.data.set([c[0], c[1], c[2], 255], i * 4));
+  // Written one by one: the list paints a thousand strips when it opens, and an array per color doubled that time.
+  const px = img.data;
+  let j = 0;
+  for (const c of colors) {
+    px[j++] = c[0];
+    px[j++] = c[1];
+    px[j++] = c[2];
+    px[j++] = 255;
+  }
   ctx2d.putImageData(img, 0, 0);
 }
 

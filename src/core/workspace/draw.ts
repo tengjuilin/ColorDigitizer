@@ -6,15 +6,23 @@ import type { Point, ViewerApi } from '@/shared/types/index.ts';
 /** The dark line under every colored stroke. */
 const OUTLINE = 'rgba(0,0,0,0.65)';
 
-/** Strokes the current path in `color` over a slightly wider dark outline; `dash` for previews. */
-export function strokeDual(ctx: CanvasRenderingContext2D, color: string, width: number, dash?: number[]) {
+/** Strokes the current path (or `path`) in `color` over a slightly wider dark outline; `dash` for previews. */
+export function strokeDual(
+  ctx: CanvasRenderingContext2D,
+  color: string,
+  width: number,
+  dash?: number[],
+  path?: Path2D,
+) {
   ctx.setLineDash(dash || []);
   ctx.lineWidth = width + 2;
   ctx.strokeStyle = OUTLINE;
-  ctx.stroke();
+  if (path) ctx.stroke(path);
+  else ctx.stroke();
   ctx.lineWidth = width;
   ctx.strokeStyle = color;
-  ctx.stroke();
+  if (path) ctx.stroke(path);
+  else ctx.stroke();
   ctx.setLineDash([]);
 }
 
@@ -26,6 +34,43 @@ export function addPolygon(path: CanvasRenderingContext2D | Path2D, v: ViewerApi
     else path.lineTo(s.x, s.y);
   });
   if (close) path.closePath();
+}
+
+// Polygons per part of a polygonsPath: small enough that closing one stays cheap, large enough that adding the
+// parts together does not cost more than it saves.
+const PART = 16;
+
+/**
+ * One path with a closed polygon per item of `items` (`outline` gives its page points). The same path as
+ * addPolygon on each, but its time grows with the number of polygons, not with its square: Chrome measures the
+ * whole path again on every closePath, which took 30 ms for a heatmap of 60 × 80 cells. So the polygons are
+ * closed in small paths, which are then joined. They must stay one path: outlines are translucent, and where
+ * neighbors touch, separate strokes would blend twice.
+ */
+export function polygonsPath<T>(v: ViewerApi, items: readonly T[], outline: (item: T) => Point[]): Path2D {
+  const path = new Path2D();
+  for (let i = 0; i < items.length; i += PART) {
+    const part = new Path2D();
+    for (let k = i; k < Math.min(i + PART, items.length); k++) addPolygon(part, v, outline(items[k]));
+    path.addPath(part);
+  }
+  return path;
+}
+
+/**
+ * Keeps what `build` made for an object (a result, a region's copies) while the view and `key` are unchanged, so
+ * a redraw for a new hovered cell does not build thousands of polygons again. `key` holds what the paths depend
+ * on besides the view and the object's identity; what is mutated in place must be in it by value.
+ */
+export function createViewCache<O extends object, P>() {
+  const cache = new WeakMap<O, { scale: number; ox: number; oy: number; key: string; paths: P }>();
+  return (v: ViewerApi, owner: O, key: string, build: () => P): P => {
+    const hit = cache.get(owner);
+    if (hit && hit.scale === v.scale && hit.ox === v.ox && hit.oy === v.oy && hit.key === key) return hit.paths;
+    const paths = build();
+    cache.set(owner, { scale: v.scale, ox: v.ox, oy: v.oy, key, paths });
+    return paths;
+  };
 }
 
 /** Starts a new path with the closed polygon through page points `pts`. */

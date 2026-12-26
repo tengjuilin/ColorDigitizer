@@ -111,6 +111,28 @@ test('extractMap reads a smooth field at native resolution and in bins', () => {
   assert.deepEqual([binned.xs[0], binned.ys[24]], [2, 98]);
 });
 
+test('extractMap reads a transparent pixel as its blend with white, in bins of one pixel and more', () => {
+  const { img, panel } = scene();
+  const clear = { ...img, data: img.data.slice() };
+  for (const [x, y] of [
+    [20, 10],
+    [57, 41],
+    [219, 109],
+  ]) {
+    const i = (y * img.width + x) * 4;
+    clear.data[i + 3] = 100;
+    for (let ch = 0; ch < 3; ch++) img.data[i + ch] = Math.round(255 + (clear.data[i + ch] - 255) * (100 / 255));
+  }
+  for (const bin of [1, 2]) {
+    panel.map.bin = bin;
+    const [a, b] = [okMap(extractMap(clear, panel)), okMap(extractMap(img, panel))];
+    const at = Math.floor(31 / bin) * a.cols + Math.floor(37 / bin);
+    assert.equal(a.values[0], b.values[0]);
+    assert.equal(a.values[at], b.values[at]);
+    assert.equal(a.values.at(-1), b.values.at(-1));
+  }
+});
+
 test('extractMap refuses more values than MAX_MAP_CELLS', () => {
   const { panel } = scene();
   panel.grid.corners = rectCorners({ x: 0, y: 0 }, { x: 2000, y: 1000 });

@@ -2,8 +2,17 @@ import { rgbToHex } from 'colormeris';
 import { colorAtT } from '@/core/imaging/colorbar.ts';
 import { bilinear, cellSamplePolygon, outerCorners } from '@/core/imaging/grid.ts';
 import { effectiveLabels, gridGeometry } from '@/core/project/project.ts';
-import { addPolygon } from '@/core/workspace/draw.ts';
-import type { Cell, HeatmapResult, Panel, ToolHooks, ViewerApi, Workspace } from '@/shared/types/index.ts';
+import { createViewCache, polygonsPath } from '@/core/workspace/draw.ts';
+import type {
+  Cell,
+  Grid,
+  HeatmapCell,
+  HeatmapResult,
+  Panel,
+  ToolHooks,
+  ViewerApi,
+  Workspace,
+} from '@/shared/types/index.ts';
 import { formatNumber } from '@/shared/utils/tables.ts';
 import { heatmapPanelFiles } from './heatmap-files.ts';
 import { boundPrefix, highlightTableCell, luminance, OFF_MAP } from './results-table.ts';
@@ -61,6 +70,41 @@ export function setupHeatmapTool(ws: Workspace) {
     return hit;
   }
 
+  // The cells of a result that `kindOf` puts in each kind, in reading order, kept per result like the colors above.
+  // Marks and shades are apart because every frame of a corner or colorbar drag has a new result, whose cells may be
+  // too small for the shades to be drawn.
+  function cellsByKind<K extends string>(kindOf: (c: HeatmapCell) => K | null) {
+    const cache = new WeakMap<HeatmapResult, Partial<Record<K, [number, number][]>>>();
+    return (result: HeatmapResult) => {
+      let hit = cache.get(result);
+      if (!hit) {
+        const kinds: Partial<Record<K, [number, number][]>> = (hit = {});
+        result.cells.forEach((row, r) =>
+          row.forEach((c, k) => {
+            const kind = kindOf(c);
+            if (kind) (kinds[kind] ??= []).push([r, k]);
+          }),
+        );
+        cache.set(result, hit);
+      }
+      return hit;
+    };
+  }
+  // An empty cell is never flagged.
+  const marksOf = cellsByKind((c) => (c.empty ? 'empty' : c.flagged ? 'flagged' : null));
+  const shadesOf = cellsByKind((c) => (c.empty ? null : luminance(c.rgb!) > 0.45 ? 'light' : 'dark'));
+
+  // The outlines of `cells` as one path. With dot centers they follow each dot's radius from the result.
+  const cellsPath = (v: ViewerApi, grid: Grid, cells: [number, number][], result: Partial<HeatmapResult>) =>
+    polygonsPath(v, cells, ([r, k]) => cellSamplePolygon(grid, r, k, result.cells?.[r]?.[k]?.radius ?? null));
+
+  // The paths on screen, kept per result while the view and the grid stay the same (a new cell under the pointer
+  // redraws the overlay). The grid is mutated in place, so its values are in the key.
+  const reconPaths = createViewCache<HeatmapResult, [string, Path2D][]>();
+  const samplePaths = createViewCache<Partial<HeatmapResult>, { light: Path2D; dark: Path2D; unknown: Path2D }>();
+  const flagPaths = createViewCache<HeatmapResult, Path2D>();
+  const gridKey = (grid: Grid) => JSON.stringify(gridGeometry(grid));
+
   // Reconstruction: repaint each sampled area with the color its value maps to,
   // one path and fill per color.
   function drawUnderGrid(ctx: CanvasRenderingContext2D, v: ViewerApi, panel: Panel, active: boolean) {
@@ -68,11 +112,12 @@ export function setupHeatmapTool(ws: Workspace) {
     const result = ws.resultFor(panel) as HeatmapResult;
     if (!result.cells) return;
     const g = panel.grid;
-    for (const [hex, cells] of reconColorsFor(result)) {
-      ctx.beginPath();
-      for (const [r, k] of cells) addPolygon(ctx, v, cellSamplePolygon(g, r, k, result.cells[r][k].radius));
+    const paths = reconPaths(v, result, gridKey(g), () =>
+      Array.from(reconColorsFor(result), ([hex, cells]) => [hex, cellsPath(v, g, cells, result)]),
+    );
+    for (const [hex, path] of paths) {
       ctx.fillStyle = hex;
-      ctx.fill();
+      ctx.fill(path);
     }
   }
 
@@ -82,9 +127,8 @@ export function setupHeatmapTool(ws: Workspace) {
     if (!active) return;
     const g = panel.grid;
     const c = outerCorners(g);
-    // With dot centers the sampled circles follow each dot's radius from the result.
     const result = ws.resultFor(panel) as Partial<HeatmapResult>;
-    const radius = (r: number, k: number) => result.cells?.[r]?.[k]?.radius ?? null;
+    const done = result.cells ? (result as HeatmapResult) : null;
     const cellPx = Math.min(
       (Math.hypot(c[1].x - c[0].x, c[1].y - c[0].y) / g.cols) * v.scale,
       (Math.hypot(c[3].x - c[0].x, c[3].y - c[0].y) / g.rows) * v.scale,
@@ -92,17 +136,14 @@ export function setupHeatmapTool(ws: Workspace) {
     if (cellPx > 10 && !app.showRecon) {
       // The outline adapts to the sampled color: dark on light cells, white on
       // dark ones. Before there is a result, white dashes over a dark line.
-      const light = new Path2D();
-      const dark = new Path2D();
-      const unknown = new Path2D();
-      for (let r = 0; r < g.rows; r++) {
-        for (let k = 0; k < g.cols; k++) {
-          const cell = result.cells?.[r][k];
-          if (cell?.empty) continue;
-          const path = !cell ? unknown : luminance(cell.rgb!) > 0.45 ? light : dark;
-          addPolygon(path, v, cellSamplePolygon(g, r, k, radius(r, k)));
-        }
-      }
+      const { light, dark, unknown } = samplePaths(v, result, gridKey(g), () => {
+        const shades = done ? shadesOf(done) : {};
+        return {
+          light: cellsPath(v, g, shades.light ?? [], result),
+          dark: cellsPath(v, g, shades.dark ?? [], result),
+          unknown: cellsPath(v, g, done ? [] : allCells(g), result),
+        };
+      });
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = 'rgba(0,0,0,0.6)';
       ctx.stroke(unknown);
@@ -114,29 +155,21 @@ export function setupHeatmapTool(ws: Workspace) {
       ctx.stroke(unknown);
       ctx.setLineDash([]);
     }
-    if (!result.cells) return;
-    ctx.beginPath();
-    for (let r = 0; r < g.rows; r++) {
-      for (let k = 0; k < g.cols; k++) {
-        if (result.cells[r][k].flagged) addPolygon(ctx, v, cellSamplePolygon(g, r, k, radius(r, k)));
-      }
-    }
+    if (!done) return;
+    const { flagged = [], empty = [] } = marksOf(done);
     ctx.lineWidth = 2;
     ctx.strokeStyle = ws.COLORS.flag;
-    ctx.stroke();
+    ctx.stroke(flagPaths(v, done, gridKey(g), () => cellsPath(v, g, flagged, done)));
     // Empty cells (no dot found) get a small cross at their center.
     if (cellPx > 6) {
       ctx.beginPath();
       const s = Math.min(5, cellPx / 6);
-      for (let r = 0; r < g.rows; r++) {
-        for (let k = 0; k < g.cols; k++) {
-          if (!result.cells[r][k].empty) continue;
-          const p = v.toScreen(bilinear(c, (k + 0.5) / g.cols, (r + 0.5) / g.rows));
-          ctx.moveTo(p.x - s, p.y - s);
-          ctx.lineTo(p.x + s, p.y + s);
-          ctx.moveTo(p.x + s, p.y - s);
-          ctx.lineTo(p.x - s, p.y + s);
-        }
+      for (const [r, k] of empty) {
+        const p = v.toScreen(bilinear(c, (k + 0.5) / g.cols, (r + 0.5) / g.rows));
+        ctx.moveTo(p.x - s, p.y - s);
+        ctx.lineTo(p.x + s, p.y + s);
+        ctx.moveTo(p.x + s, p.y - s);
+        ctx.lineTo(p.x - s, p.y + s);
       }
       // Dark with a white border, so it shows on the usual white background and on dark figures.
       ctx.lineWidth = 3.5;
@@ -146,6 +179,12 @@ export function setupHeatmapTool(ws: Workspace) {
       ctx.strokeStyle = 'rgba(0,0,0,0.75)';
       ctx.stroke();
     }
+  }
+
+  function allCells(g: Grid) {
+    const cells: [number, number][] = [];
+    for (let r = 0; r < g.rows; r++) for (let k = 0; k < g.cols; k++) cells.push([r, k]);
+    return cells;
   }
 
   function hoverText(panel: Panel, cell: Cell | null) {

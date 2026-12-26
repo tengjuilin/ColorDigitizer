@@ -87,12 +87,24 @@ export function cellAt(grid: Grid, p: Point) {
 // radius (centers mode, in image pixels) the bounds follow the dot: a circle
 // of sampleFraction × radius, or the square inscribed in it.
 export function cellSampleBounds(grid: Grid, row: number, col: number, radius: number | null = null) {
+  return sampleBounds(grid, row, col, radius, radius ? gridPixelSize(outerCorners(grid)) : null);
+}
+
+// cellSampleBounds with the grid's pixel size given (needed with a radius), so
+// a loop over all cells measures the grid once.
+export function sampleBounds(
+  grid: Grid,
+  row: number,
+  col: number,
+  radius: number | null,
+  size: { width: number; height: number } | null,
+) {
   const uc = (col + 0.5) / grid.cols;
   const vc = (row + 0.5) / grid.rows;
   let hu = grid.sampleFraction / 2 / grid.cols;
   let hv = grid.sampleFraction / 2 / grid.rows;
   if (radius) {
-    const { width, height } = gridPixelSize(outerCorners(grid));
+    const { width, height } = size!;
     const r = radius * grid.sampleFraction * (grid.shape === 'circle' ? 1 : Math.SQRT1_2);
     hu = r / width;
     hv = r / height;

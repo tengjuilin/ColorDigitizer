@@ -33,11 +33,12 @@ function makeColorReader(samples: ColorbarSample[], valueAt: (t: number) => numb
   const last = samples[samples.length - 1].lab;
   // The bar may have been placed from its high end: low and high are about values, not about which end came first.
   const [atStart, atEnd] = valueAt(0) <= valueAt(1) ? [FLAG_LOW, FLAG_HIGH] : [FLAG_HIGH, FLAG_LOW];
-  return (rgb: Rgb): ColorHit => {
-    const r = Math.round(rgb[0]);
-    const g = Math.round(rgb[1]);
-    const b = Math.round(rgb[2]);
+  // Neighbouring pixels mostly share a color, so the last one is looked at before the cache.
+  let lastKey = -1;
+  let lastHit: ColorHit | null = null;
+  const readLevels = (r: number, g: number, b: number): ColorHit => {
     const key = (r << 16) | (g << 8) | b;
+    if (key === lastKey) return lastHit!;
     let hit = cache.get(key);
     if (!hit) {
       const lab = rgbToLab([r, g, b]);
@@ -47,8 +48,12 @@ function makeColorReader(samples: ColorbarSample[], valueAt: (t: number) => numb
       hit = { t, value: valueAt(t), deltaE, clip };
       cache.set(key, hit);
     }
+    lastKey = key;
+    lastHit = hit;
     return hit;
   };
+  const read = (rgb: Rgb) => readLevels(Math.round(rgb[0]), Math.round(rgb[1]), Math.round(rgb[2]));
+  return { read, readLevels };
 }
 
 // The colorbar's samples and color reader depend only on the image, the
@@ -59,6 +64,8 @@ const PREPARED_KEEP = 4;
 export interface PreparedColorbar {
   samples: ColorbarSample[];
   read: (rgb: Rgb) => ColorHit;
+  /** read() for whole channel levels (0–255), without an array. */
+  readLevels: (r: number, g: number, b: number) => ColorHit;
 }
 const preparedCache: { img: PixelImage; key: string; value: PreparedColorbar }[] = [];
 
@@ -74,7 +81,7 @@ export function prepareColorbar(img: PixelImage, panel: Panel): PreparedColorbar
   }
   const samples = colorbarSamples(img, cb);
   const valueAt = makeValueFn(ticksWithT(cb), cb.scale);
-  const value = { samples, read: makeColorReader(samples, valueAt!, panel.settings) };
+  const value = { samples, ...makeColorReader(samples, valueAt!, panel.settings) };
   preparedCache.unshift({ img, key, value });
   preparedCache.length = Math.min(preparedCache.length, PREPARED_KEEP);
   return value;

@@ -78,6 +78,15 @@ export function setupPlotTool(ws: Workspace) {
 
   const axisColor = (key: PlotAxisKey) => ws.color(key === 'x' ? 'axisX' : 'axisY') as string;
   const seriesColor = (id: string) => seriesHex(ws.activePanel().plot, id);
+  // seriesColor for one redraw, looking each series up once: there can be thousands of points.
+  function seriesColors() {
+    const colors = new Map<string, string>();
+    return (id: string) => {
+      let c = colors.get(id);
+      if (c === undefined) colors.set(id, (c = seriesColor(id)));
+      return c;
+    };
+  }
 
   function activeSeries() {
     const plot = ws.activePanel().plot;
@@ -172,16 +181,17 @@ export function setupPlotTool(ws: Workspace) {
     ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     for (const key of axesOf(plot)) drawAxis(ctx, v, plot[key], key);
+    const colorOf = seriesColors();
     for (const q of plot.points) {
       const s = v.toScreen(q);
       const sel = q.id === state.selected;
       ctx.beginPath();
       ctx.arc(s.x, s.y, sel ? 6 : 4, 0, Math.PI * 2);
       if (sel) {
-        ctx.fillStyle = seriesColor(q.seriesId);
+        ctx.fillStyle = colorOf(q.seriesId);
         ctx.fill();
       }
-      strokeDual(ctx, seriesColor(q.seriesId), sel ? 2 : 1.5);
+      strokeDual(ctx, colorOf(q.seriesId), sel ? 2 : 1.5);
     }
     drawCategories(ctx, v, panel);
   }

@@ -39,7 +39,7 @@ import {
   geomToBox,
   gridBoxSize,
   offsetKey,
-  pointInPolygon,
+  pointInInstance,
   type RoiInstance,
   roiControlPoints,
   roiFromLocal,
@@ -324,7 +324,7 @@ export function setupRoiTool(ws: Workspace) {
     const order = [...panel.rois].sort((a, b) => Number(b.id === state.selectedId) - Number(a.id === state.selectedId));
     for (const roi of order) {
       for (const inst of instances(roi, panel.grid)) {
-        if (pointInPolygon(p, inst.outline)) return { roi, row: inst.row, col: inst.col };
+        if (pointInInstance(p, inst)) return { roi, row: inst.row, col: inst.col };
       }
     }
     return null;

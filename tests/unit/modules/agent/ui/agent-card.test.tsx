@@ -9,7 +9,7 @@ import { createPanel, createProject } from '@/core/project/project.ts';
 import { WsContext } from '@/core/react/use-workspace.ts';
 import { notify } from '@/core/workspace/store.ts';
 import { AgentCard } from '@/modules/agent/ui/agent-card.tsx';
-import { setAgentDeps } from '@/modules/agent/ui/agent-deps.ts';
+import { agentDeps, setAgentDeps } from '@/modules/agent/ui/agent-deps.ts';
 import { defaultSettings } from '@/shared/settings/settings.ts';
 import type { Panel, RunEventData, RunSettings, Workspace, WorkspaceContext } from '@/shared/types/index.ts';
 import { SettingsProvider } from '@/shared/ui/index.ts';
@@ -357,4 +357,31 @@ test('a new rejection of the same panel starts with its own note, not the previo
   panel.review = { status: 'rejected', by: 'agent', note: '', resultHash: 'h2' } as never;
   notify();
   assert.equal(note().value, '');
+});
+
+test('without answers in the log the card does not ask for the open questions', async () => {
+  const { calls, setQuestions } = setup();
+  const { api, ...deps } = agentDeps();
+  const decisions: unknown[] = [];
+  setAgentDeps({ ...deps, api: { ...api, log: () => ({ actions: [], decisions }) } as never });
+  setQuestions([
+    {
+      id: 'accept:p1:x',
+      type: 'confirm_extraction',
+      panelId: 'p1',
+      prompt: 'Does the extraction look right?',
+      answerSchema: { enum: ['accept', 'reject'] },
+      escalated: { answer: 'accept', confidence: 0.4, source: 'agent' },
+    },
+  ]);
+  const settle = () => act(async () => new Promise((r) => setTimeout(r, 350)));
+  act(() => notify());
+  await settle();
+  assert.equal(calls.filter(([n]) => n === 'get_questions').length, 0);
+  assert.equal(el('agent-review').hidden, true);
+  decisions.push({});
+  act(() => notify());
+  await settle();
+  assert.equal(calls.filter(([n]) => n === 'get_questions').length, 1);
+  assert.equal(el('agent-review').hidden, false);
 });

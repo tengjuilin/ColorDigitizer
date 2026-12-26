@@ -20,6 +20,16 @@ export default defineConfig({
         index: resolve(root, 'index.html'),
         extract: resolve(root, 'extract.html'),
       },
+      // The packages extract.html starts with, in files of their own: the browser downloads and compiles them side by
+      // side (Vite preloads them in the HTML), and a new version of the app leaves them in the cache.
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'colormeris', test: /node_modules[\\/]colormeris[\\/]/ }, // mostly its 1 MB of colormaps
+            { name: 'vendor', test: /node_modules[\\/](react|react-dom|scheduler|jszip)[\\/]/ },
+          ],
+        },
+      },
     },
   },
   test: {

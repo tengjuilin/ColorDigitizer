@@ -1,10 +1,18 @@
 import { readPixel } from '@/core/imaging/grid.ts';
 import { boxLabel, colorbarProblem } from '@/core/project/project.ts';
-import { addPolygon, drawHandle, outlinedText, polyPath, strokeDual } from '@/core/workspace/draw.ts';
+import {
+  addPolygon,
+  createViewCache,
+  drawHandle,
+  outlinedText,
+  polygonsPath,
+  polyPath,
+  strokeDual,
+} from '@/core/workspace/draw.ts';
 import { drawScaleBar, drawScalePreview } from '@/modules/sidebar/scale-bar.ts';
 import { hexToRgb } from '@/shared/settings/settings.ts';
 import type { Cell, Mode, Panel, Point, Roi, RoiResult, RoiRow, ViewerApi } from '@/shared/types/index.ts';
-import { boxGeom, roiControlPoints, roiFromLocal, shapeOutline } from './geometry.ts';
+import { boxGeom, instanceBounds, type RoiInstance, roiControlPoints, roiFromLocal, shapeOutline } from './geometry.ts';
 import { metricFor, metricValue, panelClassifier, shortNumber } from './quantify.ts';
 import type { RoiToolContext } from './roi-tool.ts';
 
@@ -16,14 +24,29 @@ import type { RoiToolContext } from './roi-tool.ts';
 export function setupRoiOverlay(rctx: RoiToolContext) {
   const { ws, state } = rctx;
 
+  // The copies of a region as one path, kept while they (roi-tool.ts makes a new array when one changes) and the
+  // view stay the same.
+  const copiesPath = createViewCache<RoiInstance[], Path2D>();
+
+  // result → its rows by region and box, kept per result: the overlay looks up each copy's row on every redraw.
+  const rowMaps = new WeakMap<RoiResult, Map<string, RoiRow>>();
+  function rowsByInstance(result: RoiResult) {
+    let hit = rowMaps.get(result);
+    if (!hit) {
+      hit = new Map();
+      if (!result.error) for (const r of result.rows) hit.set(`${r.roi.id}|${r.row},${r.col}`, r);
+      rowMaps.set(result, hit);
+    }
+    return hit;
+  }
+
   function drawOverlay(ctx: CanvasRenderingContext2D, v: ViewerApi, panel: Panel) {
     // A mask of another image keeps that image in memory: drop it, also when no new one is drawn. The image itself,
     // not its page number: another file can have a page 1 of the same size.
     if (state.mask && state.mask.img !== ws.app.imageData) state.mask = null;
     if (state.showMask) drawMask(ctx, v, panel);
     const result = ws.resultFor(panel) as RoiResult;
-    const byInstance = new Map<string, RoiRow>();
-    if (!result.error) for (const r of result.rows) byInstance.set(`${r.roi.id}|${r.row},${r.col}`, r);
+    const byInstance = rowsByInstance(result);
     ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
     ctx.textBaseline = 'bottom';
     for (const roi of panel.rois) {
@@ -32,25 +55,23 @@ export function setupRoiOverlay(rctx: RoiToolContext) {
       // All copies of a region as one path: one fill and stroke per region,
       // not per copy.
       const instances = rctx.instances(roi, panel.grid);
-      ctx.beginPath();
-      for (const inst of instances) addPolygon(ctx, v, inst.outline);
+      const path = copiesPath(v, instances, '', () => polygonsPath(v, instances, (inst) => inst.outline));
       if (selected) {
         ctx.globalAlpha = 0.15;
         ctx.fillStyle = color;
-        ctx.fill();
+        ctx.fill(path);
         ctx.globalAlpha = 1;
       }
-      strokeDual(ctx, color, selected ? 2.5 : 1.5);
+      strokeDual(ctx, color, selected ? 2.5 : 1.5, undefined, path);
       for (const inst of instances) {
         // Label with the current metric when the copy is big enough on screen.
-        const xs = inst.outline.map((q) => q.x);
-        const ys = inst.outline.map((q) => q.y);
-        const widthPx = (Math.max(...xs) - Math.min(...xs)) * v.scale;
+        const { x0, y0, x1 } = instanceBounds(inst);
+        const widthPx = (x1 - x0) * v.scale;
         if (widthPx < 36) continue;
         const r = byInstance.get(`${roi.id}|${inst.row},${inst.col}`) || byInstance.get(`${roi.id}|null,null`);
         const value = r ? metricValue(r.stats, metricFor(state.metric, !!panel.scale)) : null;
         const label = value === null || value === undefined ? roi.name : `${roi.name}: ${shortNumber(value)}`;
-        const s = v.toScreen({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.min(...ys) });
+        const s = v.toScreen({ x: (x0 + x1) / 2, y: y0 });
         const w = ctx.measureText(label).width;
         outlinedText(ctx, label, s.x - w / 2, s.y - 3, color);
       }

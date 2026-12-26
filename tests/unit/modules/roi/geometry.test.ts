@@ -15,6 +15,8 @@ import {
   fromBox,
   geomToBox,
   gridBoxSize,
+  instanceBounds,
+  pointInInstance,
   pointInPolygon,
   polygonArea,
   roiControlPoints,
@@ -244,4 +246,38 @@ test('dragRegion: a single region stays inside the limit', () => {
   const r = dragRegion(roi, grid, null, null, roi.geom, { dx: 0, dy: 0 }, 100, -200, { nudge: true, limit: lim });
   assert.equal(r.offset, null);
   assert.deepEqual(r.geom, { cx: 130, cy: 10, rx: 20, ry: 10 });
+});
+
+test('pointInInstance agrees with pointInPolygon, on the edges of the bounds too', () => {
+  const grid = { corners: rectCorners({ x: 10.3, y: 20.7 }, { x: 110.9, y: 95.1 }), rows: 2, cols: 3 } as Grid;
+  const rois = [
+    createRoi('ellipse', { cx: 0.5, cy: 0.5, rx: 0.4, ry: 0.3 }),
+    createRoi('rect', { cx: 0.4, cy: 0.6, rx: 0.3, ry: 0.2 }),
+    createRoi('polygon', {
+      points: [
+        { x: 0.1, y: 0.2 },
+        { x: 0.9, y: 0.1 },
+        { x: 0.5, y: 0.5 },
+        { x: 0.8, y: 0.9 },
+      ],
+    }),
+  ];
+  let inside = 0;
+  for (const inst of rois.flatMap((roi) => roiInstances(roi, grid))) {
+    const b = instanceBounds(inst);
+    assert.deepEqual(b, boundsOf(inst.outline));
+    const xs = [b.x0, b.x1, b.x0 - 1e-9, b.x1 + 1e-9, b.x0 - 5, b.x1 + 5, (b.x0 + b.x1) / 2];
+    const ys = [b.y0, b.y1, b.y0 - 1e-9, b.y1 + 1e-9, b.y0 - 5, b.y1 + 5, (b.y0 + b.y1) / 2];
+    for (let i = 1; i < 10; i++) {
+      xs.push(b.x0 + ((b.x1 - b.x0) * i) / 10);
+      ys.push(b.y0 + ((b.y1 - b.y0) * i) / 10);
+    }
+    for (const x of xs)
+      for (const y of ys) {
+        const p = { x, y };
+        assert.equal(pointInInstance(p, inst), pointInPolygon(p, inst.outline), `${x}, ${y}`);
+        if (pointInInstance(p, inst)) inside++;
+      }
+  }
+  assert.ok(inside > 100);
 });
