@@ -42,6 +42,8 @@ export function toggleTickMode(w: WorkspaceContext) {
 // values at once; typing the figure's range replaces them.
 export function chooseColormap(w: WorkspaceContext, name: string, reversed: boolean) {
   const cb = w.activePanel().colorbar;
+  // The bar on the page is optional now, so a request to click its ends (started by placing the grid) goes.
+  if (!cb.colormap && w.app.mode?.type === 'colorbar') w.setMode(null);
   const addEnds = !cb.ticks.length;
   const ids = addEnds ? [w.newTickId(), w.newTickId()] : [];
   const [lo, hi] = isLogScale(cb.scale) ? [1, 10] : [0, 1];

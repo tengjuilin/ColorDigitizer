@@ -152,7 +152,7 @@ const AGENT_DEFAULTS: AgentSettings = {
   labels: '',
   prompt: '',
   labelsPrompt: '',
-  mode: 'agent',
+  mode: 'decision',
   decision: '',
   decisionPrompt: '',
   chartPrompts: { plot: { agent: '', decision: '' }, polar: { agent: '', decision: '' } },
@@ -192,7 +192,7 @@ export function normalizeSettings(raw: Raw): Settings {
     // Custom prompts; empty means the built-in one.
     prompt: str(a.prompt),
     labelsPrompt: str(a.labelsPrompt),
-    mode: a.mode === 'decision' ? 'decision' : 'agent',
+    mode: a.mode === 'agent' || a.mode === 'decision' ? a.mode : d.mode,
     decision: str(a.decision),
     decisionPrompt: str(a.decisionPrompt),
     chartPrompts: {

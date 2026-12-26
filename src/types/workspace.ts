@@ -252,6 +252,8 @@ export interface ToolHooks {
   onKey?: (e: KeyboardEvent) => boolean | undefined;
   /** Mode texts for placing the grid. */
   gridTexts?: string[];
+  /** Opening a figure starts placing the grid, and a placed grid the colorbar ends (heatmap tool). */
+  guided?: boolean;
   /** The grid is one plot area (map tool): no size detection, inner lines or cell highlight. */
   plotArea?: boolean;
   /** Fixed sections the tool does not use (sections.ts FIXED_SECTIONS): the chart tools have no colorbar. */
@@ -331,6 +333,8 @@ export interface WorkspaceContext {
 
   // ---- interact.ts
   onClick: (p: Point, e: PointerEvent) => void;
+  /** In a guided tool: starts placing the grid, or the colorbar ends once there is a grid. */
+  startNextStep: () => void;
   hitTest: (p: Point, tol: number) => Handle | null;
   onHandleDrag: (handle: Handle, p: Point, e: PointerEvent) => void;
   onHandleDrop: (handle: Handle) => void;
@@ -374,7 +378,15 @@ export type HistoryMembers = Pick<WorkspaceContext, 'pushHistory' | 'clearHistor
 export type OverlayMembers = Pick<WorkspaceContext, 'drawOverlay'>;
 export type InteractMembers = Pick<
   WorkspaceContext,
-  'onClick' | 'hitTest' | 'onHandleDrag' | 'onHandleDrop' | 'onHover' | 'handlePoint' | 'applyDetectedSize' | 'snapAxis'
+  | 'onClick'
+  | 'startNextStep'
+  | 'hitTest'
+  | 'onHandleDrag'
+  | 'onHandleDrop'
+  | 'onHover'
+  | 'handlePoint'
+  | 'applyDetectedSize'
+  | 'snapAxis'
 >;
 export type ColorbarCardMembers = Pick<WorkspaceContext, 'focusTick'>;
 export type PanelsMembers = Pick<WorkspaceContext, 'addPanel' | 'removePanel' | 'isEmptyPanel' | 'ensurePagePanel'>;

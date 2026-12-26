@@ -56,11 +56,12 @@ export async function scriptModel(page: Page, turns: Call[][], before?: (request
   return requests;
 }
 
-/** Open a figure and point the agent at the scripted proxy, which needs no key. */
+/** Open a figure and point the agent at the scripted proxy, which needs no key. Agent only: no decision model here. */
 export async function openWithProxy(app: App, file: Parameters<App['open']>[0] = calibrationFile('viridis')) {
   await app.goto('heatmap');
   await app.open(file);
   await expect(app.page.locator('#agent-run')).toBeDisabled();
+  await app.page.locator('#agent-mode-agent').click();
   await app.openSettings('agent');
   await app.fill('#agent-base', BASE);
   await app.page.keyboard.press('Escape');

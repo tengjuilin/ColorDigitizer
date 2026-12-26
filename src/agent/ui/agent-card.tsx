@@ -158,6 +158,7 @@ export function AgentCard() {
     api.policy.minConfidence = cfg.minConfidence;
     const controller = new AbortController();
     abort.current = controller;
+    ws.setMode(null); // the agent places now, so a step waiting for a click ends
     const decision = cfg.mode === 'decision';
     const prompts =
       runTool === 'heatmap' ? { agent: cfg.prompt, decision: cfg.decisionPrompt } : cfg.chartPrompts[runTool];
