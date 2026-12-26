@@ -75,7 +75,8 @@ export interface RoiToolState {
   showMask: boolean;
   /** "Copy new regions into every grid box". */
   replicate: boolean;
-  mask: { key: string; img: ImageData; canvas: HTMLCanvasElement } | null;
+  /** The signal mask of the image it was last drawn for; weak, so it goes with its file also while another tool is on. */
+  mask: WeakMap<ImageData, { key: string; canvas: HTMLCanvasElement }> | null;
   metric: keyof RoiStats;
 }
 
@@ -109,7 +110,7 @@ export function setupRoiTool(ws: Workspace) {
     draft: null, // {shape, a, b, equal} while dragging a new ellipse/rect
     showMask: false,
     replicate: true,
-    mask: null, // {key, img, canvas}
+    mask: null, // page image → {key, canvas}, one at a time
     metric: 'sum',
   };
   const selectedRoi = () => ws.activePanel().rois.find((r) => r.id === state.selectedId) || null;

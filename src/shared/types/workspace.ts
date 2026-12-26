@@ -134,7 +134,7 @@ export interface AppState {
   mode: Mode | null;
   /** Panel id → {key, result} (resultFor). */
   cache: Map<string, { key: string; result: PanelResult }>;
-  /** Page number → rendered page. */
+  /** Page number → rendered page, the one shown last at the end. Old ones without panels are dropped (page-memory.ts). */
   pages: Map<number, PageImage>;
   /** `${tool}|${page}` → id of the panel last active there. */
   lastActive: Map<string, string | undefined>;

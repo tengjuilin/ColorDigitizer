@@ -23,10 +23,14 @@ export interface PixelClass {
   flagged: boolean;
 }
 
-/** makeClassifier's result: classify(rgb), and classify.pixel(i) for pixel i of `img`, remembered. */
+/**
+ * makeClassifier's result: classify(rgb), and for pixel i of `img` classify.pixel(i), remembered, or classify.once(i),
+ * not remembered (for a pass over the whole image).
+ */
 export interface Classifier {
   (rgb: Rgb): PixelClass;
   pixel: (i: number) => PixelClass;
+  once: (i: number) => PixelClass;
   img: PixelImage;
 }
 
@@ -60,6 +64,9 @@ export function pixelArea(scale: ScaleBar | null): number | null {
   return perPx * perPx;
 }
 
+// Pixels per block of a classifier's memory: 2^14 (64 KB), a few rows of a page.
+const BLOCK_BITS = 14;
+
 // Classifier for pixels: returns {value, signal, deltaE}. Results are cached
 // per color since overlays repeat colors heavily.
 export function makeClassifier(img: PixelImage, panel: Panel): Classifier {
@@ -91,24 +98,25 @@ export function makeClassifier(img: PixelImage, panel: Panel): Classifier {
   // Same as classify(readPixel(img, x, y)) for pixel i = y * width + x, but
   // remembered per pixel (index into hits, 0 = not read yet): dragging a
   // region re-reads mostly the same pixels, and an array read is much
-  // cheaper than the color lookup. 4 bytes per pixel, made on first use.
-  let byPixel: Int32Array | null = null;
-  classify.pixel = (i: number) => {
-    byPixel ??= new Int32Array(img.width * img.height);
-    const k = byPixel[i];
-    if (k) return hits[k - 1];
+  // cheaper than the color lookup. 4 bytes per pixel, in blocks made on
+  // first use: only the rows with regions take memory, not the whole image.
+  const blocks: (Int32Array | undefined)[] = [];
+  const indexAt = (i: number) => {
     const d = img.data;
     const q = i * 4;
     const a = d[q + 3];
-    let n: number;
-    if (a === 255) n = indexOf(d[q], d[q + 1], d[q + 2]);
-    else {
-      const f = a / 255;
-      n = indexOf(Math.round(onWhite(d[q], f)), Math.round(onWhite(d[q + 1], f)), Math.round(onWhite(d[q + 2], f)));
-    }
-    byPixel[i] = n;
-    return hits[n - 1];
+    if (a === 255) return indexOf(d[q], d[q + 1], d[q + 2]);
+    const f = a / 255;
+    return indexOf(Math.round(onWhite(d[q], f)), Math.round(onWhite(d[q + 1], f)), Math.round(onWhite(d[q + 2], f)));
   };
+  classify.pixel = (i: number) => {
+    const b = i >>> BLOCK_BITS;
+    const block = (blocks[b] ??= new Int32Array(1 << BLOCK_BITS));
+    const at = i & ((1 << BLOCK_BITS) - 1);
+    const k = block[at] || (block[at] = indexAt(i));
+    return hits[k - 1];
+  };
+  classify.once = (i: number) => hits[indexAt(i) - 1];
   classify.img = img;
   return classify;
 }
@@ -171,7 +179,7 @@ function quantCacheFor(img: PixelImage, panel: Panel): QuantEntry {
 }
 
 // The shared classifier for this image, colorbar and settings (also used by
-// the signal mask, so it reuses the colors and pixels already read).
+// the signal mask, so it reuses the colors already read).
 export function panelClassifier(img: PixelImage, panel: Panel) {
   return quantCacheFor(img, panel).classify;
 }

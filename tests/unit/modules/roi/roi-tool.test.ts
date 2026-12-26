@@ -80,19 +80,14 @@ test('an image that is no longer shown is not kept in memory', async () => {
   mean(page(0.5)); // the tool itself is still alive
 });
 
-test('the signal mask of another image is dropped, also when it is not drawn again', async () => {
+test('the signal mask is dropped when it is not shown', async () => {
   const { panel, app, hooks } = setup();
   const { useRoiContext } = await import('@/modules/roi/cards/roi-context.ts');
   const { state } = useRoiContext();
-  const canvas = {} as HTMLCanvasElement;
   const shown = page(0.5) as unknown as ImageData;
   Object.assign(app, { imageData: shown });
-  state.mask = { key: 'k', img: shown, canvas };
+  state.mask = new WeakMap([[shown, { key: 'k', canvas: {} as HTMLCanvasElement }]]);
   panel.rois = [];
-  const draw = () => hooks.drawOverlay!({} as CanvasRenderingContext2D, {} as ViewerApi, panel, [panel]);
-  draw();
-  assert.equal(state.mask?.canvas, canvas);
-  Object.assign(app, { imageData: page(0.5) });
-  draw();
-  assert.ok(!state.mask);
+  hooks.drawOverlay!({} as CanvasRenderingContext2D, {} as ViewerApi, panel, [panel]);
+  assert.equal(state.mask, null);
 });

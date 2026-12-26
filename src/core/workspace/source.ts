@@ -12,6 +12,7 @@ import type {
   WorkspaceContext,
 } from '@/shared/types/index.ts';
 import { isFormField } from '@/shared/utils/typing.ts';
+import { pagesToDrop } from './page-memory.ts';
 import {
   canvasImageData,
   fileKind,
@@ -146,9 +147,20 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
     app.project.source!.height = entry.canvas.height;
     app.project.source!.pageScale = entry.scale;
     w.viewer.setSource(entry.canvas, { keepView });
+    app.pages.delete(page); // to the end: the pages are in the order they were shown
+    app.pages.set(page, entry);
+    dropOldPages();
     w.onHover(null);
     updateSourceUi();
     w.changed();
+  }
+
+  // Forget pages that a flip back can render again. Pages from a project zip without its PDF cannot be; pages with
+  // panels stay for their results, also those only undo brings back.
+  function dropOldPages() {
+    if (!app.pdfDoc) return;
+    const inUse = new Set([app.project, ...app.history, ...app.future].flatMap((x) => x.panels.map((p) => p.page)));
+    for (const page of pagesToDrop(app.pages.keys(), inUse)) app.pages.delete(page);
   }
 
   // Rendered image of a page, rendering it from the PDF when needed.

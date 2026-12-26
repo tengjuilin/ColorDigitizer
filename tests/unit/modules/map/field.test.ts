@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { cmap, makeImage, paintColorbar, setPixel, VIRIDISH } from '@tests/helpers/images.ts';
 import { test } from 'vitest';
 import { colorAtT, sampleColorbar } from '@/core/imaging/colorbar.ts';
@@ -584,4 +586,21 @@ test('reconPixels repaints each bin with its colorbar color', () => {
     const want = Uint8ClampedArray.from([...colorAtT(res.samples, res.t[i]), 255]);
     assert.deepEqual(Array.from(px.subarray(i * 4, i * 4 + 4)), Array.from(want));
   }
+});
+
+test('an image that was read is not kept in memory', async () => {
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc') as () => void;
+  const read = () => {
+    const { img, panel } = scene();
+    assert.ok(!extractFieldValues(img, panel).error);
+    return new WeakRef(img);
+  };
+  const ref = read();
+  // A WeakRef holds its target until the task that made it ends.
+  for (let i = 0; i < 20 && ref.deref(); i++) {
+    await new Promise((r) => setTimeout(r));
+    gc();
+  }
+  assert.ok(!ref.deref()); // not assert.equal: a failure would print the whole image
 });

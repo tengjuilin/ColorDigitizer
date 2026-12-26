@@ -58,8 +58,9 @@ function makeColorReader(samples: ColorbarSample[], valueAt: (t: number) => numb
 
 // The colorbar's samples and color reader depend only on the image, the
 // colorbar and the distance. Profiles are read again on every drag or sweep
-// frame, so the last few are kept: each keeps its color cache warm, and
-// rebuilding the 256 samples per profile would cost more than reading it.
+// frame, so the last few of each image are kept: each keeps its color cache
+// warm, and rebuilding the 256 samples per profile would cost more than
+// reading it. Weak: a page image takes tens of MB, and must go with its file.
 const PREPARED_KEEP = 4;
 export interface PreparedColorbar {
   samples: ColorbarSample[];
@@ -67,22 +68,24 @@ export interface PreparedColorbar {
   /** read() for whole channel levels (0–255), without an array. */
   readLevels: (r: number, g: number, b: number) => ColorHit;
 }
-const preparedCache: { img: PixelImage; key: string; value: PreparedColorbar }[] = [];
+const preparedCache = new WeakMap<PixelImage, { key: string; value: PreparedColorbar }[]>();
 
 /** The panel's colorbar samples and color reader for img (the colorbar must be usable: colorbarProblem passed). */
 export function prepareColorbar(img: PixelImage, panel: Panel): PreparedColorbar {
   const cb = panel.colorbar;
   const key = JSON.stringify([cb, panel.settings.distance]);
-  const at = preparedCache.findIndex((e) => e.img === img && e.key === key);
+  let kept = preparedCache.get(img);
+  if (!kept) preparedCache.set(img, (kept = []));
+  const at = kept.findIndex((e) => e.key === key);
   if (at >= 0) {
-    const [hit] = preparedCache.splice(at, 1);
-    preparedCache.unshift(hit);
+    const [hit] = kept.splice(at, 1);
+    kept.unshift(hit);
     return hit.value;
   }
   const samples = colorbarSamples(img, cb);
   const valueAt = makeValueFn(ticksWithT(cb), cb.scale);
   const value = { samples, ...makeColorReader(samples, valueAt!, panel.settings) };
-  preparedCache.unshift({ img, key, value });
-  preparedCache.length = Math.min(preparedCache.length, PREPARED_KEEP);
+  kept.unshift({ key, value });
+  kept.length = Math.min(kept.length, PREPARED_KEEP);
   return value;
 }

@@ -96,3 +96,31 @@ test('a second undo before the first page flip is done ends on its own page and 
   assert.deepEqual(where(), ['heatmap', 1, h2.id, 'h2']);
   assert.equal(ws.activePanel().grid.rows, 4);
 });
+
+test('pages looked at long ago are dropped, but not those with panels, in the undo history, or without a PDF', async () => {
+  const { ws, app, h1, h2, p1, p2 } = setup();
+  const pages = () => [...app.pages.keys()];
+  const flip = async (...to: number[]) => {
+    for (const n of to) await ws.goToPage(n);
+  };
+  const reset = () => (app.pages = new Map([1, 2, 3, 4, 5, 6, 7].map((n) => [n, page()])));
+  app.project.source!.pageCount = 7;
+  reset();
+  await flip(3, 4, 5, 6, 7);
+  assert.equal(pages().length, 7); // a project zip without its PDF: nothing could render them again
+
+  app.pdfDoc = {} as typeof app.pdfDoc;
+  await flip(6, 5);
+  assert.deepEqual(pages(), [1, 2, 7, 6, 5]);
+
+  // The panels of page 2 deleted: undo can still bring them back.
+  reset();
+  ws.pushHistory();
+  app.project.panels = app.project.panels.filter((p) => p !== p1 && p !== p2);
+  await flip(6, 7);
+  assert.deepEqual(pages(), [1, 2, 5, 6, 7]);
+  app.history = [];
+  await flip(6);
+  assert.deepEqual(pages(), [1, 5, 7, 6]);
+  assert.ok(app.project.panels.includes(h1) && app.project.panels.includes(h2));
+});

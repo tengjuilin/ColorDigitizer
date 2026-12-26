@@ -123,6 +123,49 @@ test('quick page flips end on the page that was asked for', async ({ app, page }
   await expect(page.locator('#panel-page-note')).toHaveText('on page 5');
 });
 
+test('a page looked at long ago is shown again, and panels of other pages keep their results', async ({
+  app,
+  page,
+}) => {
+  await app.goto('heatmap');
+  await app.open(examplePdf);
+  // The share of color values of the picture that differ from the one kept as `name`; without one, it is kept.
+  const differs = (name: string) =>
+    page.locator('#viewer canvas.viewer-canvas').evaluate((el, key) => {
+      const c = el as HTMLCanvasElement;
+      const now = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      const kept = window as unknown as Record<string, Uint8ClampedArray>;
+      const then = (kept[key] ??= now);
+      let n = then.length === now.length ? 0 : now.length;
+      for (let k = 0; k < now.length; k++) if (now[k] !== then[k]) n++;
+      return n / now.length;
+    }, name);
+  const flip = async (n: number) => {
+    await app.fill('#page-input', n);
+    await expect(page.locator('#panel-page-note')).toHaveText(`on page ${n}`);
+    await page.locator('#zoom-fit').click();
+    await page.mouse.move(5, 5);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  };
+  await flip(2);
+  await app.startPlacing('#grid-place');
+  await app.click({ x: 200, y: 200 });
+  await app.click({ x: 800, y: 600 });
+  const errorOfPage2 = () =>
+    page.evaluate(async () => {
+      const r = (await window.colordigitizer!.run('get_state')) as unknown as { result: unknown };
+      return JSON.stringify(r.result).includes('is not rendered yet');
+    });
+  await flip(3);
+  await differs('page3');
+  for (const n of [4, 5, 6, 7, 8]) await flip(n);
+  expect(await differs('page3')).toBeGreaterThan(0.02);
+  expect(await errorOfPage2()).toBe(false);
+  await flip(3);
+  // pdf.js does not render a page twice the same: about 0.02% of the values differ a little.
+  expect(await differs('page3')).toBeLessThan(0.001);
+});
+
 const A4: [number, number] = [595, 842];
 const A2: [number, number] = [1191, 1684];
 

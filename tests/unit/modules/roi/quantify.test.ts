@@ -14,7 +14,7 @@ import {
   shortNumber,
 } from '@/modules/roi/quantify.ts';
 import { roiCsv } from '@/modules/roi/roi-files.ts';
-import type { Panel, Roi, RoiResult, RoiStats } from '@/shared/types/index.ts';
+import type { Panel, Rgb, Roi, RoiResult, RoiStats } from '@/shared/types/index.ts';
 
 const close = (a: number, b: number, eps: number) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 
@@ -66,6 +66,18 @@ test('grayscale pixels are background and colored pixels read through the colorb
   const c = classify(cmap(VIRIDISH, 0.5));
   assert.equal(c.signal, true);
   close(c.value, 50, 1);
+});
+
+test('a pixel reads the same remembered, not remembered, and by its color', () => {
+  const { img, panel } = scene();
+  const classify = makeClassifier(img, panel);
+  const n = img.width * img.height;
+  for (let i = 0; i < n; i += 7) {
+    const byColor = classify([...img.data.subarray(i * 4, i * 4 + 3)] as Rgb);
+    assert.deepEqual(classify.once(i), byColor);
+    assert.deepEqual(classify.pixel(i), byColor);
+    assert.deepEqual(classify.pixel(i), byColor); // from memory
+  }
 });
 
 test('replicated square ROI measures each box', () => {

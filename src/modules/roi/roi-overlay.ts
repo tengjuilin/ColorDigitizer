@@ -16,6 +16,9 @@ import { boxGeom, instanceBounds, type RoiInstance, roiControlPoints, roiFromLoc
 import { metricFor, metricValue, panelClassifier, shortNumber } from './quantify.ts';
 import type { RoiToolContext } from './roi-tool.ts';
 
+// Rows of the signal mask painted at once.
+const MASK_ROWS = 256;
+
 // ROI tool, DOM: what the tool draws over the image (regions with their
 // labels, edit handles, the scale bar, the signal mask, previews while
 // drawing) and the readout hover text. Set up by roi-tool.ts.
@@ -41,10 +44,9 @@ export function setupRoiOverlay(rctx: RoiToolContext) {
   }
 
   function drawOverlay(ctx: CanvasRenderingContext2D, v: ViewerApi, panel: Panel) {
-    // A mask of another image keeps that image in memory: drop it, also when no new one is drawn. The image itself,
-    // not its page number: another file can have a page 1 of the same size.
-    if (state.mask && state.mask.img !== ws.app.imageData) state.mask = null;
+    // The mask is as large as the page: it goes when it is not shown (making it again takes a moment).
     if (state.showMask) drawMask(ctx, v, panel);
+    else state.mask = null;
     const result = ws.resultFor(panel) as RoiResult;
     const byInstance = rowsByInstance(result);
     ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
@@ -116,31 +118,38 @@ export function setupRoiOverlay(rctx: RoiToolContext) {
     const img = ws.app.imageData!;
     const tint = [ws.color('roiSignal') as string, ws.color('roiFlagged') as string];
     const key = JSON.stringify([panel.colorbar, panel.settings, tint]);
-    if (state.mask?.key !== key) {
+    // Looked up by the image itself, not its page number: another file can have a page 1 of the same size.
+    let mask = state.mask?.get(img);
+    if (mask?.key !== key) {
       const classify = panelClassifier(img, panel);
       const at =
         classify.img === img
-          ? classify.pixel
+          ? classify.once
           : (i: number) => classify(readPixel(img, i % img.width, Math.floor(i / img.width)));
       const canvas = document.createElement('canvas');
       canvas.width = img.width;
       canvas.height = img.height;
       const mctx = canvas.getContext('2d')!;
-      const out = mctx.createImageData(img.width, img.height);
-      // Write whole pixels through a 32-bit view (in the platform's byte order).
-      const px = new Uint32Array(out.data.buffer);
       const rgba = (...c: number[]) => new Uint32Array(new Uint8ClampedArray(c).buffer)[0];
       const signal = rgba(...hexToRgb(tint[0]), 120);
       const flagged = rgba(...hexToRgb(tint[1]), 170);
-      for (let i = 0; i < px.length; i++) {
-        const c = at(i);
-        if (c.signal) px[i] = c.flagged ? flagged : signal;
+      // In strips: a second buffer of the page's size would take as much memory as the page.
+      for (let y = 0; y < img.height; y += MASK_ROWS) {
+        const out = mctx.createImageData(img.width, Math.min(MASK_ROWS, img.height - y));
+        // Write whole pixels through a 32-bit view (in the platform's byte order).
+        const px = new Uint32Array(out.data.buffer);
+        const first = y * img.width;
+        for (let i = 0; i < px.length; i++) {
+          const c = at(first + i);
+          if (c.signal) px[i] = c.flagged ? flagged : signal;
+        }
+        mctx.putImageData(out, 0, y);
       }
-      mctx.putImageData(out, 0, 0);
-      state.mask = { key, img, canvas };
+      mask = { key, canvas };
+      state.mask = new WeakMap([[img, mask]]);
     }
     ctx.imageSmoothingEnabled = v.scale < 2;
-    ctx.drawImage(state.mask!.canvas, v.ox, v.oy, img.width * v.scale, img.height * v.scale);
+    ctx.drawImage(mask.canvas, v.ox, v.oy, img.width * v.scale, img.height * v.scale);
   }
 
   function hoverText(panel: Panel, cell: Cell | null, p: Point) {
