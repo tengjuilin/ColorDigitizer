@@ -76,3 +76,28 @@ test('importing settings without a key does not send the own key to the URL in t
   await expect(page.locator('#agent-base')).toHaveValue('');
   await expect(page.locator('#agent-key')).toHaveValue(KEY);
 });
+
+test('the Apps setting decides what the navigation bar and the landing page show', async ({ app, page }) => {
+  const shown = () => page.locator('nav [data-tool-link]:visible').allTextContents();
+  await page.goto('index.html');
+  expect(await shown()).toEqual(['Heatmap', 'ROI', 'Map']);
+  await expect(page.locator('.tool-card:visible')).toHaveCount(3);
+
+  // A link to an app that is off opens it, with its tab, until another app is in use.
+  await app.goto('plot');
+  await expect(page).toHaveTitle(/Plot/);
+  expect(await shown()).toEqual(['Heatmap', 'ROI', 'Map', 'Plot']);
+  await app.tool('roi');
+  expect(await shown()).toEqual(['Heatmap', 'ROI', 'Map']);
+
+  await app.openSettings('apps');
+  await page.locator('#set-app-polar').check();
+  await page.locator('#set-app-map').uncheck();
+  await page.keyboard.press('Escape');
+  expect(await shown()).toEqual(['Heatmap', 'ROI', 'Polar']);
+  await page.reload();
+  expect(await shown()).toEqual(['Heatmap', 'ROI', 'Polar']);
+  await page.goto('index.html');
+  await expect(page.locator('.tool-card:visible h2')).toHaveText(['Heatmap', 'ROI', 'Polar']);
+  expect(await shown()).toEqual(['Heatmap', 'ROI', 'Polar']);
+});

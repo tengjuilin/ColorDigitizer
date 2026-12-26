@@ -12,6 +12,10 @@ import {
 } from './app.ts';
 
 test('the landing page leads to every tool', async ({ app, page }) => {
+  // Plot and Polar are off by default; this turns them on in Settings.
+  await app.goto('heatmap');
+  await app.tool('plot');
+  await app.tool('polar');
   for (const [name, tool] of [
     ['Heatmap', 'heatmap'],
     ['ROI', 'roi'],
@@ -25,7 +29,6 @@ test('the landing page leads to every tool', async ({ app, page }) => {
     await expect(page.locator('#dropzone')).toBeVisible();
     await expect(page.locator('[role=alert]')).toHaveCount(0);
   }
-  expect(app).toBeTruthy();
 });
 
 test('the example buttons open their files', async ({ app, page }) => {

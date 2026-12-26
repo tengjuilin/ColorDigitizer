@@ -19,6 +19,7 @@ import type {
 } from '../../types/index.ts';
 import { createProject } from '../project/project.ts';
 import { mountCards } from '../react/mount-cards.tsx';
+import { updateAppLinks } from '../settings/app-links.ts';
 import { COLOR_DEFAULTS, defaultSettings } from '../settings/settings.ts';
 import { Viewer } from '../viewer.ts';
 import { setupWorkspaceTickFocus } from './cards/tick-focus.ts';
@@ -302,6 +303,7 @@ export function createWorkspace(): Workspace {
       if (a.dataset.toolLink === kind) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
+    updateAppLinks(ws.settings.apps);
     if (tool.title) document.title = tool.title;
     // Keep the URL (#heatmap / #roi / #map / #plot / #polar) in step, e.g. when undo switches tools.
     if (location.hash !== `#${kind}`) history.replaceState(null, '', `#${kind}`);

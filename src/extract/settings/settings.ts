@@ -1,6 +1,7 @@
 import type JSZipType from 'jszip';
 import type {
   AgentSettings,
+  AppItem,
   ColorItem,
   HotkeyAction,
   MatchingSettings,
@@ -16,13 +17,15 @@ import type {
 type Raw = any;
 
 // App settings (pure): the agent connection, matching defaults per tool,
-// the zoom and crosshair, hotkeys and overlay colors. Kept in localStorage by settings-dialog.ts and
+// the zoom and crosshair, hotkeys, overlay colors and the apps shown. Kept in localStorage by settings-dialog.ts and
 // saved to or read from a settings zip (settings.json inside). Unlike
 // project.json these belong to the user, not to a figure.
 
 export const SETTINGS_SCHEMA = 'figextract-settings';
 export const SETTINGS_VERSION = 1;
 export const SETTINGS_FILE = 'settings.json';
+/** localStorage key; the landing page reads it too (pages/landing.ts). */
+export const SETTINGS_STORE = 'figextract.settings';
 
 // Hotkeys. A combo is a string such as "G", "Mod+Shift+Z" or "ArrowLeft";
 // Mod is Ctrl, or ⌘ on a Mac. An action can have several combos.
@@ -132,6 +135,16 @@ export function hexToRgb(hex: string): Rgb {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+// Apps in the order of the navigation bar. The defaults are also in the HTML of both pages (hidden links).
+export const APPS: AppItem[] = [
+  { id: 'heatmap', label: 'Heatmap', title: 'One value per grid cell', on: true },
+  { id: 'roi', label: 'ROI', title: 'Signal inside regions of interest', on: true },
+  { id: 'map', label: 'Map', title: 'Near-continuous images and line profiles', on: true },
+  { id: 'plot', label: 'Plot', title: 'Bar, box, scatter and line plots', on: false },
+  { id: 'polar', label: 'Polar', title: 'Pies, donuts and polar scatter plots', on: false },
+];
+const defaultApps = () => Object.fromEntries(APPS.map((a) => [a.id, a.on])) as Settings['apps'];
+
 // The zoom (loupe) and crosshair; bounds keep the zoom useful and on screen.
 export const VIEW_DEFAULTS: ViewSettings = { zoom: 4, zoomSize: 200, zoomCrosshair: true, crosshairWidth: 1 };
 export const VIEW_LIMITS = {
@@ -166,6 +179,7 @@ export function defaultSettings(): Settings {
     matching: structuredClone(MATCHING_DEFAULTS),
     plot: { snap: true },
     view: { ...VIEW_DEFAULTS },
+    apps: defaultApps(),
     hotkeys: Object.fromEntries(HOTKEY_ACTIONS.map((a) => [a.id, [...a.keys]])),
     colors: structuredClone(COLOR_DEFAULTS),
   };
@@ -221,6 +235,12 @@ export function normalizeSettings(raw: Raw): Settings {
   }
   out.view.zoomSize = Math.round(out.view.zoomSize);
   out.view.zoomCrosshair = v.zoomCrosshair !== false;
+  for (const { id } of APPS) {
+    const on = raw.apps?.[id];
+    if (typeof on === 'boolean') out.apps[id] = on;
+  }
+  // With every app off there would be nothing to open.
+  if (!Object.values(out.apps).some(Boolean)) out.apps = defaultApps();
   const hk = raw.hotkeys || {};
   for (const action of HOTKEY_ACTIONS) {
     const keys = hk[action.id];

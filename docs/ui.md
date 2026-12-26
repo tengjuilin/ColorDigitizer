@@ -168,8 +168,9 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 
 - **Top bar** (both pages): brand (logo + name, linking to the landing page, with `title`), the tool switch, then page actions. On the extract page: Open file… (primary), the file name, then Undo, Redo, Export project (.zip), Settings, each with an icon.
 - **View bar**: page flips, zoom − / % / +, Fit, Crosshair, Overlay; size and page count on the left. The file name is shown once, in the top bar.
-- **Settings dialog**: a nav of sections (Agent, Matching, View, Hotkeys, Colors, Import and export), each pane a column of `Field`s with the same rules as the sidebar. Reset buttons read "Reset all X" and are danger, last. Export and Import pair up: "Export settings (.zip)" / "Import settings (.zip)".
-- **Landing page**: one card per tool, titled with the tool's name as in the tool switch (Heatmap, ROI, Map), a one-line description, three bullets and an "Open the X tool →" link.
+- **Settings dialog**: a nav of sections (Agent, Matching, View, Hotkeys, Colors, Apps, Import and export), each pane a column of `Field`s with the same rules as the sidebar. Reset buttons read "Reset all X" and are danger, last. Export and Import pair up: "Export settings (.zip)" / "Import settings (.zip)".
+- **Apps** (Settings → Apps; user, 2026-12-25): which tools the navigation bar and the landing page (links and cards) show. Plot and Polar are off by default. An app that is off still opens from a link or undo, and its tab shows while it is the one in use. The last app that is on cannot be turned off. "App" is the word for a tool in this setting only. Every link to a tool carries `data-tool-link`; a new default also goes in the `hidden` attributes of both HTML pages.
+- **Landing page**: one card per tool that is on in Settings → Apps, titled with the tool's name as in the tool switch (Heatmap, ROI, Map), a one-line description, three bullets and an "Open the X tool →" link. Its bar uses the extract page's `.tool-switch`, with no tool current. The card images share one style (user, 2026-12-25): flat shapes in the logo's blues, the picked or read part in orange, no text, no colorbars, the same drawn area (`landing.css`).
 
 ## 10. Checklist for a new or changed card
 

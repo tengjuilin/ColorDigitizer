@@ -1,5 +1,6 @@
 import type { Settings, SettingsUi, ToolKind, Workspace } from '../../types/index.ts';
 import { flushSafely } from '../../ui/flush.ts';
+import { updateAppLinks } from './app-links.ts';
 import {
   defaultSettings,
   formatCombo,
@@ -7,24 +8,24 @@ import {
   isMacPlatform,
   MATCHING_DEFAULTS,
   normalizeSettings,
+  SETTINGS_STORE,
 } from './settings.ts';
 import { createDialogUi, type SettingsCtl } from './settings-ctl.ts';
 import { mountSettingsDialog } from './settings-ui.tsx';
 
-// Settings dialog: agent connection, matching defaults, hotkeys, overlay colors, and settings zips. This file
+// Settings dialog: agent connection, matching defaults, hotkeys, overlay colors, apps, and settings zips. This file
 // owns the settings object (ws.settings, see settings.ts for its shape), its storage and change listeners,
 // and the <dialog> element; the content is React (settings-ui.tsx and the *-pane.tsx files). Every change is
 // saved in localStorage at once. The API key is only stored when "Remember" is ticked, otherwise it lasts for
 // this visit.
 
-const STORE = 'figextract.settings';
 const OLD_AGENT_STORE = 'figextract.agent'; // before the dialog, the Agent card saved here
 
 const isMac = isMacPlatform(navigator);
 
 function loadStored(): Settings {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORE) as string);
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_STORE) as string);
     if (raw) return normalizeSettings(raw);
     const old = JSON.parse(localStorage.getItem(OLD_AGENT_STORE) as string);
     if (old) return normalizeSettings({ agent: { ...old, rememberKey: !!old.key } });
@@ -45,7 +46,7 @@ export function setupSettings(ws: Workspace): SettingsUi {
     const stored = structuredClone(settings);
     if (!stored.agent.rememberKey) stored.agent.key = '';
     try {
-      localStorage.setItem(STORE, JSON.stringify(stored));
+      localStorage.setItem(SETTINGS_STORE, JSON.stringify(stored));
       localStorage.removeItem(OLD_AGENT_STORE);
     } catch {
       // Storage can be unavailable (private windows, file://); settings then last for this visit.
@@ -88,6 +89,10 @@ export function setupSettings(ws: Workspace): SettingsUi {
   }
   listeners.push(applyCssColors);
   applyCssColors();
+
+  // The navigation bar shows the apps that are on; setTool updates it when the app in use changes.
+  listeners.push(() => updateAppLinks(settings.apps));
+  updateAppLinks(settings.apps);
 
   // Tooltips name the current keys: data-title, with {key} where the keys go (otherwise they are added in
   // parentheses). Buttons also show the first key as a key cap (data-key, drawn by CSS). Buttons rendered by

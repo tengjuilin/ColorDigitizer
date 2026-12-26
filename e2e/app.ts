@@ -79,8 +79,15 @@ export class App {
     await expect(this.page.locator('#status-msg')).toHaveText('');
   }
 
+  /** Switch to a tool with the navigation bar; an app that is off is turned on in Settings first. */
   async tool(tool: Tool) {
-    await this.page.locator(`[data-tool-link="${tool}"]`).click();
+    const link = this.page.locator(`[data-tool-link="${tool}"]`);
+    if (!(await link.isVisible())) {
+      await this.openSettings('apps');
+      await this.page.locator(`#set-app-${tool}`).check();
+      await this.page.getByRole('button', { name: 'Close settings' }).click();
+    }
+    await link.click();
     await expect(this.page).toHaveURL(new RegExp(`#${tool}$`));
   }
 

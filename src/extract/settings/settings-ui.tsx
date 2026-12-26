@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import type { SettingsSource } from '../../types/index.ts';
 import { IconBtn, SettingsProvider } from '../../ui/index.ts';
 import { AgentPane } from './agent-pane.tsx';
+import { AppsPane } from './apps-pane.tsx';
 import { ColorsPane } from './colors-pane.tsx';
 import { HotkeysPane } from './hotkeys-pane.tsx';
 import { MatchingPane } from './matching-pane.tsx';
@@ -50,9 +51,15 @@ const TABS: [id: string, label: string, title: string, Content: () => React.Reac
     ColorsPane,
   ],
   [
+    'apps',
+    'Apps',
+    'Apps shown in the navigation bar and on the landing page. An app that is off still opens from a link, and its tab shows while it is in use.',
+    AppsPane,
+  ],
+  [
     'transfer',
     'Import and export',
-    'All settings (agent, matching, view, hotkeys and colors) in one zip, to load in another browser',
+    'All settings (agent, matching, view, hotkeys, colors and apps) in one zip, to load in another browser',
     TransferPane,
   ],
 ];

@@ -1,5 +1,5 @@
 // App settings (extract/settings/settings.ts): the agent connection, matching
-// defaults per tool, hotkeys and overlay colors. They belong to the user, not
+// defaults per tool, hotkeys, overlay colors and the apps shown. They belong to the user, not
 // to a figure, and live in localStorage and settings zips.
 
 import type { PlotKind } from './chart.ts';
@@ -68,6 +68,8 @@ export interface Settings {
   matching: Record<ToolKind, MatchingSettings>;
   plot: PlotToolSettings;
   view: ViewSettings;
+  /** Apps shown in the navigation bar and on the landing page; at least one is on. */
+  apps: Record<ToolKind, boolean>;
   /** Action id → combos such as "G" or "Mod+Shift+Z". */
   hotkeys: Record<string, string[]>;
   /** COLOR_ITEMS id → color. */
@@ -88,6 +90,14 @@ export interface HotkeyAction {
   keys: string[];
   tool?: ToolKind;
   always?: boolean;
+}
+
+/** An app of the navigation bar (APPS); `on` is the default. */
+export interface AppItem {
+  id: ToolKind;
+  label: string;
+  title: string;
+  on: boolean;
 }
 
 /** An overlay color (COLOR_ITEMS); `value` is the default. */

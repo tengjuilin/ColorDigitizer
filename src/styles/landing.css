@@ -1,22 +1,5 @@
 /* index.html: the landing page. Needs base.css. */
 
-/* Top bar: the tools as plain links. No tool is current here, so a segmented
-   control (extract.html's .tool-switch) would show a choice with nothing chosen. */
-.tool-links {
-  display: flex;
-  gap: var(--space-3);
-}
-.tool-links a {
-  color: var(--muted);
-  text-decoration: none;
-  font-size: var(--fs-md);
-  font-weight: 550;
-}
-.tool-links a:hover {
-  color: var(--accent);
-  text-decoration: underline;
-}
-
 /* Landing page */
 .landing {
   flex: 1;
@@ -92,7 +75,44 @@
   border-radius: var(--radius);
   background: var(--surface-2);
 }
-.landing .fineprint {
-  color: var(--muted);
-  font-size: var(--fs-md);
+
+/* Card images, one style: the figure in the logo's blues (c1 pale to c4 dark), and what the tool picks or
+   reads in it in orange. All fill the same 105 x 78 area in the middle of the 240 x 120 view box. */
+.tool-card .c1 {
+  fill: var(--brand-1);
+}
+.tool-card .c2 {
+  fill: var(--brand-3);
+}
+.tool-card .c3 {
+  fill: var(--brand-2);
+}
+.tool-card .c4 {
+  fill: var(--brand-4);
+}
+.tool-card .s1 {
+  stop-color: var(--brand-1);
+}
+.tool-card .s2 {
+  stop-color: var(--brand-3);
+}
+.tool-card .s3 {
+  stop-color: var(--brand-2);
+}
+.tool-card .s4 {
+  stop-color: var(--brand-4);
+}
+.tool-card .axis {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+.tool-card .mark {
+  fill: none;
+  stroke: var(--bar-color);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.tool-card .dot {
+  fill: var(--bar-color);
 }

@@ -61,6 +61,17 @@ test('normalizeSettings clamps the zoom and crosshair', () => {
   assert.deepEqual(normalizeSettings({}).view, VIEW_DEFAULTS);
 });
 
+test('normalizeSettings: Plot and Polar are off by default, and one app is always on', () => {
+  const defaults = { heatmap: true, roi: true, map: true, plot: false, polar: false };
+  assert.deepEqual(normalizeSettings({}).apps, defaults);
+  assert.deepEqual(normalizeSettings({ apps: { roi: false, plot: true, polar: 'yes' } }).apps, {
+    ...defaults,
+    roi: false,
+    plot: true,
+  });
+  assert.deepEqual(normalizeSettings({ apps: { heatmap: false, roi: false, map: false } }).apps, defaults);
+});
+
 test('normalizeCombo orders modifiers and refuses fixed keys', () => {
   assert.equal(normalizeCombo('shift+ctrl+z'), 'Mod+Shift+Z');
   assert.equal(normalizeCombo('Cmd++'), 'Mod++');

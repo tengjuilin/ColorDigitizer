@@ -13,7 +13,8 @@ let dialogShown = 0;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear();
-  document.body.innerHTML = `<button id="btn-settings"></button><button id="host" data-hotkey="grid" data-title="Grid ({key})"></button>
+  document.body.innerHTML = `<nav><a data-tool-link="heatmap" aria-current="page"></a><a data-tool-link="roi"></a><a data-tool-link="map"></a><a data-tool-link="plot"></a><a data-tool-link="polar"></a></nav>
+    <button id="btn-settings"></button><button id="host" data-hotkey="grid" data-title="Grid ({key})"></button>
     <dialog id="settings-dialog"></dialog>`;
   dialogShown = 0;
   const d = document.getElementById('settings-dialog') as HTMLDialogElement;
@@ -50,7 +51,7 @@ const stored = () => JSON.parse(localStorage.getItem('figextract.settings') ?? '
 test('nothing renders until the first open; open shows the dialog on the requested tab', () => {
   const { ui } = setup();
   assert.equal(document.querySelector('.settings-pane'), null);
-  assert.equal(document.querySelectorAll('[data-settings-tab]').length, 6);
+  assert.equal(document.querySelectorAll('[data-settings-tab]').length, 7);
   act(() => ui.open('hotkeys'));
   assert.equal(dialogShown, 1);
   assert.equal((document.querySelector('[data-settings-pane="hotkeys"]') as HTMLElement).hidden, false);
@@ -143,6 +144,27 @@ test('colors: input applies live without saving, change saves, Reset restores', 
   fireEvent.click(reset);
   assert.equal(JSON.stringify(ui.get().colors), before);
   assert.equal(reset.disabled, true);
+});
+
+test('apps: a box shows or hides the link and is saved; the app in use and the last app stay', () => {
+  const { ui } = setup();
+  const shown = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-tool-link]')]
+      .filter((a) => !a.hidden)
+      .map((a) => a.dataset.toolLink);
+  assert.deepEqual(shown(), ['heatmap', 'roi', 'map']);
+  act(() => ui.open('apps'));
+  fireEvent.click(el('set-app-plot'));
+  assert.deepEqual(shown(), ['heatmap', 'roi', 'map', 'plot']);
+  assert.equal(stored().apps.plot, true);
+  // Heatmap is in use, so its link stays when it is off.
+  for (const id of ['heatmap', 'roi', 'map']) fireEvent.click(el(`set-app-${id}`));
+  assert.deepEqual(shown(), ['heatmap', 'plot']);
+  assert.equal(el('set-app-plot').disabled, true);
+  assert.equal(el('set-app-roi').disabled, false);
+  fireEvent.click(el('apps-reset'));
+  assert.deepEqual(shown(), ['heatmap', 'roi', 'map']);
+  assert.equal(stored().apps.plot, false);
 });
 
 test('agent: the key lives on the settings while typing, and is stored only with Remember', async () => {
