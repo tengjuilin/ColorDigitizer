@@ -1,6 +1,6 @@
 // Polar angle calibration (pure): which angle value a page direction around the center carries. Page angles are
 // radians from +x toward +y, and y points down, so a growing page angle turns clockwise on screen. Two angle ticks
-// give the zero and the direction (user decision, FEATURE.md); without them the panel's fallback zero and direction
+// give the zero and the direction (user decision); without them the panel's fallback zero and direction
 // hold (12 o'clock, clockwise by default).
 
 import type { Point } from '../../types/index.ts';
