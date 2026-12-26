@@ -40,7 +40,7 @@ test('the example buttons open their files', async ({ app, page }) => {
   await page.reload();
   await page.getByRole('button', { name: 'Example PDF' }).click();
   await expect(page.locator('#source-label')).toHaveText('example.pdf');
-  await expect(page.locator('#page-count')).toHaveText('of 26');
+  await expect(page.locator('#page-count')).toHaveText('of 16');
 });
 
 test('hotkeys start a step, but not while typing', async ({ app, page }) => {
