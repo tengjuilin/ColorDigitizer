@@ -6,6 +6,7 @@ const KEY = 'test-key-not-a-real-one';
 test('a changed hotkey works at once and after a reload', async ({ app, page }) => {
   await app.goto('heatmap');
   await app.open(calibrationFile('viridis'));
+  await page.keyboard.press('Escape'); // the step the app started
   await app.openSettings('hotkeys');
   const row = page.locator('#hotkey-list tr', { hasText: 'Place grid corners or plot area' });
   await row.getByRole('button', { name: /change/i }).click();
@@ -17,6 +18,7 @@ test('a changed hotkey works at once and after a reload', async ({ app, page }) 
 
   await page.reload();
   await app.open(calibrationFile('viridis'));
+  await page.keyboard.press('Escape');
   await page.keyboard.press('g');
   await expect(page.locator('#grid-place')).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('q');

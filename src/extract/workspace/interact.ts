@@ -40,6 +40,7 @@ export function setupWorkspaceInteract(w: WorkspaceContext): InteractMembers {
           panel.grid.corners = rectCorners(a, b);
           if (!w.tool().plotArea) applyDetectedSize(panel);
         });
+        startNextStep();
       } else w.updateModebar();
     } else if (mode.type === 'colorbar') {
       const q = mode.points.length === 1 && !e.altKey ? snapAxis(mode.points[0], p) : p;
@@ -71,6 +72,15 @@ export function setupWorkspaceInteract(w: WorkspaceContext): InteractMembers {
       w.commit((pn) => pn.colorbar.ticks.push({ id, ...pointAtT(start!, end!, t), value: NaN }));
       w.focusTick(id);
     }
+  }
+
+  // Heatmap (ToolHooks.guided): start placing what the panel still misses, first the grid, then the colorbar. A
+  // known colormap needs no bar on the page.
+  function startNextStep() {
+    if (!w.tool().guided) return;
+    const { grid, colorbar } = w.activePanel();
+    if (!grid.corners) w.setMode('grid');
+    else if (!colorbar.start && !colorbar.colormap) w.setMode('colorbar');
   }
 
   // Prefill rows/columns from the colors inside the grid.
@@ -244,5 +254,15 @@ export function setupWorkspaceInteract(w: WorkspaceContext): InteractMembers {
     w.viewer.requestDraw();
   }
 
-  return { onClick, hitTest, onHandleDrag, onHandleDrop, onHover, handlePoint, applyDetectedSize, snapAxis };
+  return {
+    onClick,
+    startNextStep,
+    hitTest,
+    onHandleDrag,
+    onHandleDrop,
+    onHover,
+    handlePoint,
+    applyDetectedSize,
+    snapAxis,
+  };
 }

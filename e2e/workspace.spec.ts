@@ -43,6 +43,7 @@ test('the example buttons open their files', async ({ app, page }) => {
 test('hotkeys start a step, but not while typing', async ({ app, page }) => {
   await app.goto('heatmap');
   await app.open(calibrationFile('viridis'));
+  await page.keyboard.press('Escape'); // the step the app started
   await page.keyboard.press('g');
   await expect(page.locator('#grid-place')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
@@ -82,7 +83,7 @@ test('PDF: panels stay on their page, and a new resolution moves them along', as
   await page.locator('#page-next').click();
   await expect(page.locator('#page-input')).toHaveValue('2');
   await expect(page.locator('#page-prev')).toBeEnabled();
-  await page.locator('#grid-place').click();
+  await app.startPlacing('#grid-place');
   await app.click({ x: 200, y: 200 });
   await app.click({ x: 800, y: 600 });
   await app.fill('#panel-name', 'On page two');
@@ -145,7 +146,7 @@ test('a new resolution keeps the grids in place, also on a page larger than the 
   await expect(page.locator('#source-info')).toHaveText('2380 × 3368 px');
   const placeHalf = async () => {
     const { w, h } = await pageSize(app);
-    await page.locator('#grid-place').click();
+    await app.startPlacing('#grid-place');
     await app.click({ x: w * 0.25, y: h * 0.25 });
     await app.click({ x: w * 0.5, y: h * 0.5 });
     return w;
@@ -176,7 +177,7 @@ test('a new resolution keeps the grids in place, also on a page larger than the 
 test('a resolution change between two clicks moves the first one along', async ({ app, page }) => {
   await app.goto('heatmap');
   await app.open(pdfFile('a4.pdf', [A4]));
-  await page.locator('#grid-place').click();
+  await app.startPlacing('#grid-place');
   await app.click({ x: 300, y: 300 });
   await page.locator('#scale-select').selectOption('2');
   await expect(page.locator('#source-info')).toHaveText('1190 × 1684 px');

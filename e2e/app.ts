@@ -154,8 +154,15 @@ export class App {
 
   // ---- calibration steps shared by the heatmap, ROI and map tools
 
+  /** Press a placing button, unless the app started that step by itself (Heatmap): pressed again, it cancels. */
+  async startPlacing(button: '#grid-place' | '#bar-place') {
+    const place = this.page.locator(button);
+    if ((await place.getAttribute('aria-pressed')) !== 'true') await place.click();
+    await expect(place).toHaveAttribute('aria-pressed', 'true');
+  }
+
   async placeGrid(g: CalibrationTruth['grid']) {
-    await this.page.locator('#grid-place').click();
+    await this.startPlacing('#grid-place');
     await this.click({ x: g.x0, y: g.y0 });
     await this.click({ x: g.x1, y: g.y1 });
   }
@@ -163,7 +170,7 @@ export class App {
   /** Both ends of the colorbar, then its ticks (the app starts placing them by itself). */
   async placeColorbar(t: CalibrationTruth) {
     const x = (t.colorbar.x0 + t.colorbar.x1) / 2;
-    await this.page.locator('#bar-place').click();
+    await this.startPlacing('#bar-place');
     await this.click({ x, y: t.colorbar.y1 - 1 });
     await this.click({ x, y: t.colorbar.y0 });
     for (const k of t.ticks) {

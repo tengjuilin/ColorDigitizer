@@ -25,6 +25,7 @@ export function setupHeatmapTool(ws: Workspace) {
     panelProblem,
     panelFiles: (panels, results, bases) => panels.flatMap((p, i) => heatmapPanelFiles(p, results[i], bases[i])),
     sections: ['sec-hm-results'],
+    guided: true,
     gridTexts: ['Click the outer top-left corner of the heatmap.', 'Click the outer bottom-right corner.'],
     drawUnderGrid,
     drawOverGrid,

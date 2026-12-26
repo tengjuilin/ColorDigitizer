@@ -54,6 +54,7 @@ function setup(opts: { key?: string; base?: string; loaded?: boolean; pageCount?
     settings,
     currentPage: () => 2,
     toast: (m: string) => toasts.push(m),
+    setMode: () => {},
     zoomToPoints: () => {},
     reviewStatus: (p: Panel) => reviews.get(p) ?? null,
   } as unknown as Workspace;
@@ -120,11 +121,15 @@ const flush = () => act(async () => {});
 
 test('mode toggle is pressed, saves, and shows the decision model; hidden while running', async () => {
   const { settings, saved } = setup();
-  assert.equal(el('agent-mode-agent').getAttribute('aria-pressed'), 'true');
+  assert.equal(el('agent-mode-decision').getAttribute('aria-pressed'), 'true'); // the default
+  assert.equal(el('agent-decision-field').hidden, false);
+  fireEvent.click(el('agent-mode-agent'));
+  assert.equal(settings.agent.mode, 'agent');
+  notify();
   assert.equal(el('agent-decision-field').hidden, true);
   fireEvent.click(el('agent-mode-decision'));
   assert.equal(settings.agent.mode, 'decision');
-  assert.equal(saved.length, 1);
+  assert.equal(saved.length, 2);
   notify();
   assert.equal(el('agent-mode-decision').getAttribute('aria-pressed'), 'true');
   assert.equal(el('agent-mode-decision').className, 'btn active');
@@ -160,6 +165,7 @@ test('model fields: commit saves the trimmed id, datalist ids exist', () => {
 
 test('run: passes cacheless request settings through, shows log, cost and Stop; ends with Done', async () => {
   const { runs, policy, settings } = setup();
+  settings.agent.mode = 'agent';
   settings.agent.minConfidence = 0.8;
   settings.agent.maxSteps = 12;
   fireEvent.click(el('agent-run'));

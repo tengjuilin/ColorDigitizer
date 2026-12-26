@@ -1,4 +1,4 @@
-import { calibrationFile, calibrationTruth, expect, expectClose, test } from './app.ts';
+import { calibrationFile, calibrationTruth, examplePdf, expect, expectClose, test } from './app.ts';
 
 for (const name of ['viridis', 'jet', 'coolwarm']) {
   test(`${name}: grid and colorbar by hand give the values of the figure`, async ({ app, page }) => {
@@ -80,4 +80,42 @@ test('dragging a grid corner re-reads the cells, and undo puts it back', async (
   expect((await app.download('#dl-csv')).text).toBe(before);
   await page.locator('#btn-redo').click();
   expect((await app.download('#dl-csv')).text).not.toBe(before);
+});
+
+test('opening a figure starts the grid, and the grid starts the colorbar ends', async ({ app, page }) => {
+  const { grid: g } = await calibrationTruth('viridis');
+  const pressed = (id: string, on: boolean) => expect(page.locator(id)).toHaveAttribute('aria-pressed', String(on));
+  await app.goto('heatmap');
+  await app.open(calibrationFile('viridis'));
+  await pressed('#grid-place', true);
+  await app.click({ x: g.x0, y: g.y0 });
+  await app.click({ x: g.x1, y: g.y1 });
+  await expect(page.locator('#grid-state')).toHaveText(`${g.rows} × ${g.cols}`);
+  await pressed('#grid-place', false);
+  await pressed('#bar-place', true);
+  // A known colormap needs no bar: the step ends, and a grid placed again does not bring it back.
+  await page.locator('#bar-source').selectOption('colormap');
+  await pressed('#bar-place', false);
+  await app.placeGrid(g);
+  await pressed('#bar-place', false);
+});
+
+test('PDF: the grid step follows a page flip until it is cancelled', async ({ app, page }) => {
+  await app.goto('heatmap');
+  await app.open(examplePdf);
+  const place = page.locator('#grid-place');
+  await expect(place).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#page-next').click();
+  await expect(page.locator('#panel-page-note')).toHaveText('on page 2');
+  await expect(place).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await page.locator('#page-next').click();
+  await expect(page.locator('#panel-page-note')).toHaveText('on page 3');
+  await expect(place).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('the other tools wait for the user', async ({ app, page }) => {
+  await app.goto('map');
+  await app.open(calibrationFile('viridis'));
+  await expect(page.locator('#modebar')).toBeHidden();
 });

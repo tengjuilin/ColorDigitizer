@@ -109,6 +109,7 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
       app.pages = new Map([[1, { canvas, imageData: canvasImageData(canvas), scale: project.source.pageScale }]]);
       app.cache.clear();
       showPage(1);
+      w.startNextStep();
       w.status('');
       sha256Hex(file).then((h) => (project.source!.sha256 = h));
       return true;
@@ -222,6 +223,8 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
       const entry = await ensurePage(page);
       if (app.project.source !== s) return; // another file was opened meanwhile
       if (!entry) throw new Error('the page image is not available');
+      // The figure is rarely on the page a PDF opens at: a grid not begun yet is placed on the page flipped to.
+      const placingGrid = app.mode?.type === 'grid' && !app.mode.points.length;
       w.setMode(null);
       const oldPage = s.page;
       const leaving = w.activePanel();
@@ -239,6 +242,7 @@ export function setupWorkspaceSource(w: WorkspaceContext): SourceMembers {
       app.tableCell = null;
       app.hoverCell = null;
       showPage(page);
+      if (placingGrid && !w.activePanel().grid.corners) w.startNextStep();
       w.status('');
     } catch (err) {
       console.error(err);
