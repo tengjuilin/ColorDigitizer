@@ -34,7 +34,8 @@ export type BtnIcon =
   | 'rect'
   | 'polygon'
   | 'agent'
-  | 'decision';
+  | 'decision'
+  | 'github';
 
 export interface BtnProps extends ComponentProps<'button'> {
   variant?: 'default' | 'primary' | 'danger' | 'subtle';

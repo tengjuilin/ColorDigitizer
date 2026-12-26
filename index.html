@@ -23,12 +23,14 @@
       <a href="extract.html#plot" data-tool-link="plot" hidden>Plot</a>
       <a href="extract.html#polar" data-tool-link="polar" hidden>Polar</a>
     </nav>
+    <span class="spacer"></span>
+    <a class="btn icon-only subtle" data-icon="github" href="https://github.com/tengjuilin/ColorDigitizer" target="_blank" rel="noopener" title="Source code on GitHub (opens in a new tab)" aria-label="Source code on GitHub"></a>
   </header>
   <main class="landing">
     <div class="landing-inner">
       <div>
-        <h1>Turn figures back into numbers</h1>
-        <p class="lede">Load a PDF or image, tell ColorDigitizer where the colorbar or the axes are, and read the values out. Pick a tool:</p>
+        <h1>ColorDigitizer</h1>
+        <p class="lede">Extract numerical data from colors</p>
       </div>
 
       <div class="tool-cards">
@@ -40,13 +42,11 @@
             <rect class="mark" x="95" y="48" width="24" height="24" rx="3"/>
           </svg>
           <h2>Heatmap</h2>
-          <p>One value per cell from gridded heatmaps.</p>
+          <p>Extract numerical values from heatmaps.</p>
           <ul>
-            <li>Rows and columns detected automatically</li>
-            <li>Several heatmaps per figure, across PDF pages</li>
-            <li>CSV matrix and per-cell diagnostics</li>
+            <li>Heatmaps</li>
+            <li>Bubble plots</li>
           </ul>
-          <span class="go">Open the heatmap tool →</span>
         </a>
 
         <a class="tool-card" href="extract.html#roi" data-tool-link="roi">
@@ -57,13 +57,12 @@
             <circle class="mark" cx="98" cy="53" r="22"/><circle class="mark" cx="146" cy="70" r="17"/>
           </svg>
           <h2>ROI</h2>
-          <p>Signal inside regions of interest drawn on images, such as IVIS luminescence.</p>
+          <p>Extract signal from regions of interest.</p>
           <ul>
-            <li>Ellipses, rectangles and polygons, mixed freely</li>
-            <li>Draw once, copied into every animal's box</li>
-            <li>Total, mean, max and signal area; optional scale bar</li>
+            <li>IVIS luminescence</li>
+            <li>IVIS fluorescence</li>
+            <li>Images</li>
           </ul>
-          <span class="go">Open the ROI tool →</span>
         </a>
 
         <a class="tool-card" href="extract.html#map" data-tool-link="map">
@@ -74,13 +73,11 @@
             <circle class="dot" cx="84" cy="45" r="4.5"/><circle class="dot" cx="157" cy="75" r="4.5"/>
           </svg>
           <h2>Map</h2>
-          <p>Near-continuous images, such as spectroscopy maps and fluorescence images.</p>
+          <p>Extract slices from near-continuous images.</p>
           <ul>
-            <li>One value per pixel, or medians over bins</li>
-            <li>Calibrated x and y axes, linear or log</li>
-            <li>Line profiles, ΔE and clipping flags</li>
+            <li>Images</li>
+            <li>Spectroscopy maps</li>
           </ul>
-          <span class="go">Open the map tool →</span>
         </a>
 
         <a class="tool-card" href="extract.html#plot" data-tool-link="plot" hidden>
@@ -96,7 +93,6 @@
             <li>Bar tops, error ends, box lines and markers</li>
             <li>Agent finds the bars and reads the labels</li>
           </ul>
-          <span class="go">Open the plot tool →</span>
         </a>
 
         <a class="tool-card" href="extract.html#polar" data-tool-link="polar" hidden>
@@ -113,7 +109,6 @@
             <li>Slices detected, printed percents checked</li>
             <li>Radius and angle axes from labelled ticks</li>
           </ul>
-          <span class="go">Open the polar tool →</span>
         </a>
       </div>
     </div>

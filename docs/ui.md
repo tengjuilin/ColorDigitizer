@@ -45,7 +45,7 @@ Code that draws on a canvas resolves a token through an element's computed `colo
 | `--control-h` | 32 px | top bar, empty state, dialogs |
 | `--control-h-sm` | 28 px | every control in the sidebar and the view bar |
 | `--space-1..3` | 4 / 8 / 12 px | gaps and paddings; 16 px and up are multiples of `--space-2` |
-| `--fs-xs` / `--fs-sm` / `--fs-md` / `--fs-base` / `--fs-lg` | 11 / 12 / 13 / 14 / 16 px | badges and key caps / fields, hints, tables / card titles, buttons / body / dialog title |
+| `--fs-xs` / `--fs-sm` / `--fs-md` / `--fs-base` / `--fs-lg` / `--fs-xl` | 11 / 12 / 13 / 14 / 16 / 20 px | badges and key caps / fields, hints, tables / card titles, buttons / body / dialog title / landing page tagline |
 | `--radius-sm` / `--radius-md` / `--radius` / `--radius-lg` / `--radius-pill` | 4 / 6 / 8 / 12 / 999 px | tags, key caps / buttons, inputs, notices / cards, dialogs / landing cards, empty state / chips, badges |
 | `--z-sticky` / `--z-popover` / `--z-toast` / `--z-alert` | 2 / 20 / 30 / 99 | table heads / the colormap picker list / toasts / the start-up error banner |
 
@@ -85,7 +85,7 @@ Always `Btn`, `MainStep` or `IconBtn` from `src/ui/`; never a raw `<button class
 
 Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in the cards; the view has zoom.
 
-- **Icons**: every button has `icon` (`data-icon`), drawn by a CSS mask in `base.css`. Available: `place`, `plus`, `minus`, `zoom`, `trash`, `close`, `download`, `copy`, `detect`, `type`, `ai`, `ruler`, `line`, `layers`, `play`, `pause`, `stop`, `reset`, `settings`, `check`, `undo`, `redo`, `prev`, `next`, `upload`, `ellipse`, `rect`, `polygon`, `agent`, `decision`. A new icon is a 24 × 24 stroke SVG in the same style, added to `BtnIcon` and `base.css` together.
+- **Icons**: every button has `icon` (`data-icon`), drawn by a CSS mask in `base.css`. Available: `place`, `plus`, `minus`, `zoom`, `trash`, `close`, `download`, `copy`, `detect`, `type`, `ai`, `ruler`, `line`, `layers`, `play`, `pause`, `stop`, `reset`, `settings`, `check`, `undo`, `redo`, `prev`, `next`, `upload`, `ellipse`, `rect`, `polygon`, `agent`, `decision`, `github`. A new icon is a 24 × 24 stroke SVG in the same style, added to `BtnIcon` and `base.css` together.
 - **Icon-only buttons** (`IconBtn`, with `label` as tooltip and accessible name) sit in the card head: Panels + and trash; the trash that removes or deletes the card's object (Grid / Plot area, Colorbar, Scale, the selected region or profile). A head trash for a selected item is hidden without a selection; one for a calibration object is disabled while there is nothing to remove.
 - **Row remove** (tick tables): `Btn variant="subtle" icon="close"` with `aria-label` and `title` "Remove tick", no text.
 - **Guided steps** (Heatmap, ROI and Map; user, 2026-12-25): opening a figure starts *Place grid corners* (*Place plot area* in Map), and a placed grid starts *Place colorbar ends* when the panel has no colorbar or known colormap (`ToolHooks.guided`). Esc cancels, and a cancelled step does not come back by itself.
@@ -167,11 +167,11 @@ Never `ghost` or `.small` in the sidebar or the dialog. No *Zoom to* buttons in 
 
 ## 9. Pages and bars
 
-- **Top bar** (both pages): brand (logo + name, linking to the landing page, with `title`), the tool switch, then page actions. On the extract page: Open (primary), the file name, the status message ("Rendering page 2…"), then Undo, Redo, Save (the project as a .zip), Settings, each with an icon. Open and Save have text; the others are icon-only (user, 2026-12-25).
+- **Top bar** (both pages): brand (logo + name, linking to the landing page, with `title`), the tool switch, then page actions. On the extract page: Open (primary), the file name, the status message ("Rendering page 2…"), then Undo, Redo, Save (the project as a .zip), Settings, each with an icon. Last on both pages is the GitHub icon, a link to the repository in a new tab. It is GitHub's solid mark in the text color; it and the Settings gear are 20 px, larger than the other icons (user, 2026-12-25). Open and Save have text; the others are icon-only (user, 2026-12-25).
 - **View bar**: page flips, zoom − / % / +, Fit, Crosshair, Overlay; on the left the image size, then the readout under the pointer (x, y, color, value), then the page controls. It is the only bar under the viewer (user, 2026-12-25). The readout's width does not depend on its text, so hovering never resizes the viewer. The file name is shown once, in the top bar.
 - **Settings dialog**: a nav of sections (Agent, Matching, View, Hotkeys, Colors, Apps, Import and export), each pane a column of `Field`s with the same rules as the sidebar. Reset buttons read "Reset all X" and are danger, last. Export and Import pair up: "Export settings (.zip)" / "Import settings (.zip)".
 - **Apps** (Settings → Apps; user, 2026-12-25): which tools the navigation bar and the landing page (links and cards) show. Plot and Polar are off by default. An app that is off still opens from a link or undo, and its tab shows while it is the one in use. The last app that is on cannot be turned off. "App" is the word for a tool in this setting only. Every link to a tool carries `data-tool-link`; a new default also goes in the `hidden` attributes of both HTML pages.
-- **Landing page**: one card per tool that is on in Settings → Apps, titled with the tool's name as in the tool switch (Heatmap, ROI, Map), a one-line description, three bullets and an "Open the X tool →" link. Its bar uses the extract page's `.tool-switch`, with no tool current. The card images share one style (user, 2026-12-25): flat shapes in the logo's blues, the picked or read part in orange, no text, no colorbars, the same drawn area (`landing.css`).
+- **Landing page**: one card per tool that is on in Settings → Apps, titled with the tool's name as in the tool switch (Heatmap, ROI, Map), a one-line description of what it extracts, and bullets naming the kinds of figures. The whole card is the link, with no separate link line (user, 2026-12-25). Its bar uses the extract page's `.tool-switch`, with no tool current. The card images share one style (user, 2026-12-25): flat shapes in the logo's blues, the picked or read part in orange, no text, no colorbars, the same drawn area (`landing.css`).
 
 ## 10. Checklist for a new or changed card
 
